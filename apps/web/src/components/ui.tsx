@@ -37,6 +37,10 @@ export function SendIcon() {
   return <svg className="size-3.5" viewBox="0 0 14 14" fill="none" aria-hidden><path d="M7 11.5v-9M3.2 6.2 7 2.4l3.8 3.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
+export function StopIcon() {
+  return <svg className="size-3.5" viewBox="0 0 14 14" fill="currentColor" aria-hidden><rect x="2.5" y="2.5" width="9" height="9" rx="1.8" /></svg>;
+}
+
 export function Spinner({ className }: { className?: string }) {
   return (
     <svg className={cx("animate-spin", className ?? "size-4")} viewBox="0 0 24 24" fill="none" aria-hidden>

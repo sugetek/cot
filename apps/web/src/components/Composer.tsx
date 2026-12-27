@@ -4,7 +4,7 @@ import { del, get, post, type Command, type ImageData, type QueuedMessage } from
 import { useDraft } from "../lib/draft";
 import { loadImages, useImages } from "../lib/images";
 import { AttachButton, Attachments } from "./Attachments";
-import { Button, cx, ErrorText, floatCls, sendCls, SendIcon, Spinner, useToast } from "./ui";
+import { Button, cx, ErrorText, floatCls, sendCls, SendIcon, Spinner, StopIcon, useToast } from "./ui";
 import { ariaKeys, tip, useCommands, useShortcut } from "../lib/keys";
 
 type Suggestion = { insert: string; label: string; note?: string };
@@ -89,6 +89,8 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
     box.current?.focus();
   };
   const empty = !text.trim() && !img.images.length;
+  // One button: Stop, until there is something to send.
+  const canStop = starting || (running && empty && !send.isPending);
   const write = () => box.current?.focus();
   useShortcut("compose", write);
   useCommands([{ id: "compose", label: "Write a message", group: "Message", keys: "compose", run: write }]);
@@ -164,9 +166,14 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
           />
           <div className="flex items-end gap-1">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1"><AttachButton onFiles={img.add} />{left}<span className="ml-auto" />{children}</div>
-            {(running || starting) && <Button size="sm" variant="secondary" onClick={onStop} busy={stopping} {...(running && tip("Stop the agent"))}>Stop</Button>}
-            {(!(running || starting) || (running && !empty)) && (
-              <button type="button" aria-label={running ? "Send when the agent is done" : "Send"} onClick={submit} disabled={send.isPending || empty}
+            {canStop ? (
+              // The second click of a double click on Send must not stop the turn.
+              <button key="stop" type="button" {...(running && tip("Stop the agent"))} aria-label="Stop" onClick={(e) => { if (e.detail < 2) onStop(); }} disabled={stopping}
+                className={sendCls}>
+                {stopping ? <Spinner className="size-3.5" /> : <StopIcon />}
+              </button>
+            ) : (
+              <button key="send" type="button" aria-label={running ? "Send when the agent is done" : "Send"} onClick={submit} disabled={send.isPending || empty}
                 className={sendCls}>
                 {send.isPending ? <Spinner className="size-3.5" /> : <SendIcon />}
               </button>
