@@ -268,7 +268,14 @@ func TestBrowserForgetsTheLastApp(t *testing.T) {
 	if res, _ := f.do(t, "GET", "/", with); res.Header.Get("Clear-Site-Data") != "" {
 		t.Error("the same app lost its storage")
 	}
-	f.pool.taken[7801].used = time.Now().Add(-time.Hour)
+	// The browser has the answer slightly before the proxy lets go of the port.
+	for free := false; !free; time.Sleep(time.Millisecond) {
+		f.pool.mu.Lock()
+		if free = f.pool.taken[7801].active == 0; free {
+			f.pool.taken[7801].used = time.Now().Add(-time.Hour)
+		}
+		f.pool.mu.Unlock()
+	}
 	if _, err := f.pool.Lease("alice", "s2", 3000); err != nil {
 		t.Fatal(err)
 	}
