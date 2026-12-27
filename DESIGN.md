@@ -206,7 +206,7 @@ People work with sessions. Never show or name the sandbox behind one.
 - Never signal status by colour alone; keep the word next to it, or in the heading above it.
 - Put `ink-soft` on `canvas`, `ground`, `raised`, `selected` or `message` only. On tints use the matching `-text` colour. On machine panels the dimmest text is `machine-ink-soft`.
 - `live` is for dots, not text.
-- The app icon is a placeholder. Take no colours from it.
+- The app icon is a cloud with a terminal prompt (`>_`) for a face: near-white on a near-black tile, in both themes, with no hue. A thin light edge keeps the tile visible on the dark canvas.
 
 ## Themes
 
