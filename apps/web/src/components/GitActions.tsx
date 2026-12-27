@@ -6,8 +6,8 @@ import { Chevron, cx, floatCls, menuItemCls, Popover, useToast } from "./ui";
 import { tip, useCommands } from "../lib/keys";
 
 // Above the message box when there is work: asks the agent to commit, push or
-// open a pull request.
-export function GitActions({ s }: { s: Session }) {
+// open a pull request. details: they are shown, and list the pull requests.
+export function GitActions({ s, details }: { s: Session; details?: boolean }) {
   const toast = useToast();
   const qc = useQueryClient();
   const repos = s.changes?.git ?? [];
@@ -17,7 +17,7 @@ export function GitActions({ s }: { s: Session }) {
     onError: (e) => toast((e as Error).message, "error"),
   });
   const [first, ...others] = gitActions(repos);
-  const prs = repos.filter(hasOpenPR);
+  const prs = details ? [] : repos.filter(hasOpenPR);
   useCommands([first, ...others].filter(Boolean).map((a) => ({ id: `git-${a}`, label: gitLabel(a, repos), group: "Git", run: () => ask.mutate(a) })));
   if (!first && !prs.length) return null;
   const part = "inline-flex h-8 items-center text-label font-normal transition-colors duration-150 enabled:hover:bg-fill disabled:opacity-60";

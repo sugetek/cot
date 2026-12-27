@@ -923,7 +923,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot }
           Jump to latest <Chevron open className="-mr-0.5" />
         </button>
       )}
-      {!running && status !== "starting" && sess.data && <GitActions s={sess.data} />}
+      {!running && status !== "starting" && sess.data && <GitActions s={sess.data} details={details} />}
       </div>
       </div>
       </div>
