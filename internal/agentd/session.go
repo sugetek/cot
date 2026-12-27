@@ -481,21 +481,24 @@ func (s *Session) readQuota() {
 	defer cancel()
 	var res json.RawMessage
 	if err := s.conn.Call(ctx, "quota/status", map[string]any{}, &res); err == nil {
-		s.onQuota(res)
+		s.onQuota(res, false)
 	}
 }
 
-// onQuota passes on a quota snapshot that differs from the last one.
-func (s *Session) onQuota(raw json.RawMessage) {
+// onQuota passes on a quota snapshot that differs from the last one. The
+// answer to readQuota may arrive after a pushed one, which is newer.
+func (s *Session) onQuota(raw json.RawMessage, pushed bool) {
 	var q proto.QuotaPayload
 	if json.Unmarshal(raw, &q) != nil || len(q.Pools) == 0 || string(q.Pools) == "null" {
 		return
 	}
 	s.mu.Lock()
-	same := s.quota == string(q.Pools)
-	s.quota = string(q.Pools)
+	skip := s.quota == string(q.Pools) || !pushed && s.quota != ""
+	if !skip {
+		s.quota = string(q.Pools)
+	}
 	s.mu.Unlock()
-	if !same {
+	if !skip {
 		s.emit(proto.KindQuota, q, true)
 	}
 }
@@ -784,7 +787,7 @@ func (s *Session) handle(ctx context.Context, method string, params json.RawMess
 	case "session/request_permission":
 		return s.onPermission(ctx, params)
 	case "quota/status_update":
-		s.onQuota(params)
+		s.onQuota(params, true)
 		return nil, nil
 	}
 	return nil, &acp.Error{Code: acp.CodeMethodNotFound, Message: "method not supported by cot: " + method}

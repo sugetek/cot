@@ -312,9 +312,9 @@ export function SessionPage() {
       <header data-tauri-drag-region="deep" className={cx(barCls.replace("flex-wrap", "flex-nowrap"), "col-start-1 row-start-1", details && "col-span-2")}>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="hidden min-w-0 shrink items-center gap-2 text-ink-soft sm:flex" title={s.repos?.join("\n")}>
+            <span className="hidden min-w-0 shrink items-center gap-2 text-ink-soft sm:flex" title={repoNames(s).join("\n")}>
               <Monogram name={place(s)} /><span className="truncate">{place(s)}</span>
-              {(s.repos?.length ?? 0) > 1 && <span className="shrink-0 text-caption">+{s.repos!.length - 1}</span>}
+              {repoNames(s).length > 1 && <span className="shrink-0 text-caption">+{repoNames(s).length - 1}</span>}
               <span aria-hidden className="mx-0.5">/</span>
             </span>
             <h1 className="min-w-12 shrink-[0.5] truncate text-title" title={s.title}>{s.title || "New session"}</h1>
@@ -380,8 +380,10 @@ export function SessionPage() {
 }
 
 const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+// The repositories picked for a session, or else those found in its sandbox.
+const repoNames = (s: Session) => (s.repos?.length ? s.repos : (s.changes?.git ?? []).map((r) => r.name));
 // The repository the agent works in, or else the environment.
-const place = (s: Session) => (s.repos?.length ? baseName(s.repos[0]) : s.cwd && s.cwd !== "/home/dev" ? baseName(s.cwd) : s.environment);
+const place = (s: Session) => (repoNames(s).length ? baseName(repoNames(s)[0]) : s.cwd && s.cwd !== "/home/dev" ? baseName(s.cwd) : s.environment);
 
 // Tells projects apart at a glance: the hue comes from the name.
 function Monogram({ name }: { name: string }) {
@@ -411,12 +413,12 @@ function SessionRow({ s }: { s: Session }) {
   const waiting = s.status === "waiting_permission";
   const busy = s.status === "running" || s.status === "starting";
   const title = s.title || "New session";
-  const more = (s.repos?.length ?? 0) - 1;
+  const repos = repoNames(s);
   const pr = s.changes?.git?.find((r) => r.pr)?.pr;
   const step = (waiting || busy) && s.step;
   return (
     <NavLink
-      to={`/sessions/${s.id}`} title={[title, ...(step ? [step] : []), ...(s.repos?.length ? s.repos : [place(s)])].join("\n")}
+      to={`/sessions/${s.id}`} title={[title, ...(step ? [step] : []), ...repos].join("\n")}
       className={({ isActive }) => cx("block rounded-control px-2 py-2 transition-colors duration-150", isActive ? "rim bg-selected" : "hover:bg-fill")}
     >
       {({ isActive }) => {
@@ -424,11 +426,8 @@ function SessionRow({ s }: { s: Session }) {
         return (
           <>
             <div className="flex items-center gap-2 text-caption text-ink-soft">
-              <Monogram name={place(s)} />
-              <span className="flex min-w-0 flex-1 gap-1.5" data-testid="place">
-                <span className="truncate">{place(s)}</span>
-                {more > 0 && <span className="shrink-0 tabular-nums" aria-label={`and ${more} more`}>+{more}</span>}
-              </span>
+              {repos.length > 0 && <Monogram name={place(s)} />}
+              <span className="min-w-0 flex-1 truncate" data-testid="repos">{repos.join(", ") || "No repository"}</span>
               <span className="shrink-0 tabular-nums">{timeAgo(s.active_at).replace(" ago", "")}</span>
               {/* Only a mark: the group's heading says it in words. */}
               {waiting || busy ? <span aria-hidden className={cx("size-1.5 shrink-0 rounded-full", waiting ? "bg-warning-text" : "animate-live bg-live")} /> : done && <DoneMark />}
