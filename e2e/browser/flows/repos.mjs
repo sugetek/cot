@@ -21,7 +21,7 @@ export default async function ({ page, url, shot, step }) {
   await page.getByLabel("First message").press("Enter");
   await page.waitForURL(/\/sessions\//, { timeout: 120000 });
   await page.getByTestId("agent-message").first().waitFor({ timeout: 90000 });
-  await page.getByTestId("session-list").getByTestId("place").getByText("+1").waitFor({ timeout: 20000 });
+  await page.getByTestId("session-list").getByTestId("repos").getByText("acme/app, acme/web", { exact: true }).waitFor({ timeout: 20000 });
   const tip = await page.getByTestId("session-list").getByRole("link").first().getAttribute("title");
   if (!tip.includes("acme/app\nacme/web")) throw new Error("the repositories are not listed: " + tip);
   await options(page).click();
