@@ -128,11 +128,16 @@ func TestReadImage(t *testing.T) {
 func TestBuiltinSkills(t *testing.T) {
 	mine := &store.Skill{Name: "cot-show-images", Body: "mine"}
 	got := withBuiltinSkills([]*store.Skill{mine})
-	if len(got) != 1 || got[0] != mine {
+	if len(got) != len(builtinSkills) || got[0] != mine {
 		t.Fatalf("a user's skill must win over the built-in one: %v", got)
 	}
 	got = withBuiltinSkills(nil)
-	if len(got) != 1 || !strings.Contains(got[0].Body, "![") {
+	if len(got) != 2 || !strings.Contains(got[0].Body, "![") || got[1].Name != "cot-commit-pr" || !strings.Contains(got[1].Body, "Never force-push") {
 		t.Fatalf("built-in skills: %v", got)
+	}
+	for _, k := range got {
+		if err := checkSkill(k); err != nil {
+			t.Errorf("%s: %v", k.Name, err)
+		}
 	}
 }

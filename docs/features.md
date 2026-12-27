@@ -76,7 +76,7 @@ Cot shares environments across a team while strictly isolating each user's crede
 
 Customize agent behavior across sessions without rebuilding environments:
 
-- **Skills:** Create personal skills or admin-managed global skills (personal overrides global on name collision) via form or `.zip` upload (`SKILL.md` plus supporting scripts, references, and templates up to 10 MB / 500 files). Cot syncs skills into the active agent's skills directory each time a session starts (`~/.claude/skills`, Codex's `skills`, or `~/.agents/skills`) and cleans up deleted ones. Cot adds its own `cot-show-images` skill unless you have one of that name.
+- **Skills:** Create personal skills or admin-managed global skills (personal overrides global on name collision) via form or `.zip` upload (`SKILL.md` plus supporting scripts, references, and templates up to 10 MB / 500 files). Cot syncs skills into the active agent's skills directory each time a session starts (`~/.claude/skills`, Codex's `skills`, or `~/.agents/skills`) and cleans up deleted ones. Cot adds its own `cot-show-images` and `cot-commit-pr` (how to commit, push and open a pull request) skills, unless you have one of the same name.
 - **MCP Servers:** Configure personal or global **stdio** (command inside the sandbox) or **HTTP** (URL) MCP servers—with JSON paste from a server's README. Secrets are referenced as `${NAME}` in environment variables or headers and interpolated from each user's runtime environment when the agent starts, so shared servers automatically use each user's own tokens.
 
 ## Automations
