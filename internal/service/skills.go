@@ -231,7 +231,7 @@ func skillsTar(skills []*store.Skill) string {
 }
 
 // builtinSkills come with Cot. They tell agents what the session's page can
-// do, which no agent knows by itself. A user's skill of the same name wins.
+// do and how to hand over work from it, which no agent knows by itself. A user's skill of the same name wins.
 var builtinSkills = []*store.Skill{{
 	Name:        "cot-show-images",
 	Description: "Show the user an image, such as a screenshot, chart or diagram, in the Cot chat. Use when you made or found an image the user should see, or the user asks to see one.",
@@ -245,6 +245,60 @@ To show an image, save it as a PNG, JPEG, GIF or WebP file of at most 10 MB and 
 - Keep the file where it is: the page reads it every time the message is shown.
 - Images from other web sites are not shown; link to them instead.
 - Write a short description in the brackets, and say in text what the image shows.`,
+}, {
+	Name:        "cot-commit-pr",
+	Description: "Commit, push, and open or update a pull request from a Cot session. Use when the user or the task asks to commit, push, or create or update a PR, including through Cot's Git buttons.",
+	Body: `Do only the steps you were asked for: a request to commit is not a request to push, and a request to push is not a request to open a pull request. With several repositories, do this in each one that has changes.
+
+## Rules
+
+- Never commit or push to the base branch. The base is the branch the user named, or else the remote's default branch.
+- Never force-push, and do not rewrite commits that are already pushed.
+- Never print GH_TOKEN, or put it in a remote URL, a file or a commit.
+- Do not skip hooks with --no-verify. If a hook fails, fix the cause, or stop and report it.
+
+## Commit
+
+1. Run git status, read the whole diff, including untracked files, and look at the last ten or so commits.
+2. If you are on the base branch or a detached HEAD, create a branch first. Otherwise stay on the current one: Cot made it for this session.
+3. Stage files by name. Leave out secrets, build output and your own scratch files, and say what you left out. Include changes you did not make if the user asked for all changes; otherwise ask about them.
+4. Split the work only where the parts stand alone. One commit is usually right.
+5. Write the message in the repository's own style, from its instructions (AGENTS.md, CLAUDE.md, CONTRIBUTING.md) and its history. If it has none:
+   - Subject: what changes for someone using the code, in the imperative, under about 70 characters.
+   - Body: why the change was needed, and anything the diff does not show. Leave it out if the subject says enough.
+
+Git already has the user's name and email. Do not change the git configuration.
+
+## Push
+
+Push to origin under the branch's own name, and set the upstream: git push -u origin HEAD. Cot finds the pull request by that name.
+
+If the push is rejected because the remote branch has new commits, fetch and merge them, run the affected tests again, and push. If a conflict has no clear answer, stop and ask.
+
+## Pull request
+
+1. Check whether the branch already has an open pull request. If so, push to it, and update its title and description if they no longer match the work. Do not open a second one.
+2. Read every commit and the full diff against the base, not only your last change.
+3. Use the repository's pull request template if there is one. Otherwise write:
+   - Title: the result of the change, specific enough to recognize in a list.
+   - First paragraph: the problem, and what is different now.
+   - Then only what a reviewer needs: decisions that could have gone another way, risks, migrations or manual steps, and linked issues.
+   - Testing: what you ran and its result, and what you did not test.
+4. Write the description to a file outside the repository and pass that file, so that the shell does not change the Markdown: gh pr create --base BASE --title TITLE --body-file FILE. If gh is not installed, use the GitHub API with GH_TOKEN from the environment.
+5. Open it as a draft if the user asked for one or if the work is unfinished. Do not merge it, request reviewers or turn on auto-merge unless asked.
+
+Describe the final state of the code, not the route you took to it. Do not list every file, and do not claim a check you did not run.
+
+## If GitHub refuses
+
+- No GH_TOKEN, or a login error: ask the user to connect GitHub in Settings → Credentials.
+- 403 or 404: the token probably lacks access to this repository. It needs read and write access to Contents and Pull requests.
+
+Keep the local commits, and say which steps were done and which were not.
+
+## Reply
+
+Give the link to each pull request, or the branch and commit if there is none. Add anything you left out, and any check that failed or did not run. Do not repeat the description.`,
 }}
 
 func withBuiltinSkills(skills []*store.Skill) []*store.Skill {

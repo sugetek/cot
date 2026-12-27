@@ -40,7 +40,7 @@ export function gitRequest(a: GitAction, repos: RepoChanges[]) {
     ...steps.map((s) => s.line),
     "",
     [
-      "Follow the repository's conventions for messages.",
+      "Use the cot-commit-pr skill if you have it. Follow the repository's conventions for messages.",
       "Never commit or push to the base branch: create a branch first if you are on it. Never force-push.",
       any("pr") && "Open the pull request with gh, or with the GitHub API and $GH_TOKEN if gh is not there. Never print the token. Reply with the link.",
       !any("pr") && !any("push") && "Do not push.",
