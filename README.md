@@ -80,3 +80,5 @@ git tag v0.1.0 && git push origin v0.1.0
 | `scripts/install.sh`, `scripts/install-mac.sh`, `scripts/host-setup`, `scripts/dev-vm` | Release installer, Mac app installer, Linux host bootstrap & systemd units, macOS Lima dev VM |
 | `.github/workflows` | CI and release workflows |
 | `e2e` | End-to-end test suites (CLI isolation and browser sessions) |
+
+<!-- Dummy change -->
