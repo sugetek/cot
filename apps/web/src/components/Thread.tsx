@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { get, imageURL, post, sandboxImageURL, streamSession, type Command, type Environment, type Session, type SessionEvent, type Usage } from "../lib/api";
@@ -679,9 +680,10 @@ export function PlanPanel({ plan }: { plan?: PlanDoc }) {
   );
 }
 
-export function Thread({ id, onPlan, planShown, onShowPlan, details }: {
+export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot }: {
   id: string;
-  details?: boolean; // the details beside the chat have the Git actions
+  details?: boolean; // shown beside the chat: they have the plan and context usage
+  usageSlot?: HTMLElement | null; // where in the details
   // Told the newest plan, so that the page can show it beside the chat.
   onPlan?: (p: PlanDoc | undefined) => void;
   planShown?: boolean;
@@ -812,8 +814,21 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details }: {
     onMode: (m: string) => setMode.mutate(m),
   };
 
+  const meters = (
+    <>
+      <PlanMeter harness={sess.data?.harness} inline={details} />
+      <ContextMeter
+        inline={details}
+        usage={st.usage ?? sess.data?.usage}
+        busy={running || status === "starting" || compact.isPending}
+        onCompact={st.commands.some((c) => c.name === "compact") ? () => compact.mutate() : undefined}
+      />
+    </>
+  );
+
   return (
     <div className="flex h-full flex-col">
+      {details && usageSlot && createPortal(meters, usageSlot)}
       <div className="relative min-h-0 flex-1">
       <div
         ref={scroller}
@@ -908,7 +923,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details }: {
           Jump to latest <Chevron open className="-mr-0.5" />
         </button>
       )}
-      {!details && !running && status !== "starting" && sess.data && <GitActions s={sess.data} />}
+      {!running && status !== "starting" && sess.data && <GitActions s={sess.data} />}
       </div>
       </div>
       </div>
@@ -933,12 +948,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details }: {
         stopping={cancel.isPending}
         left={<OptionSelects part="mode" {...options} />}
       >
-        <PlanMeter harness={sess.data?.harness} />
-        <ContextMeter
-          usage={st.usage ?? sess.data?.usage}
-          busy={running || status === "starting" || compact.isPending}
-          onCompact={st.commands.some((c) => c.name === "compact") ? () => compact.mutate() : undefined}
-        />
+        {!details && meters}
         <AgentPicker harness={sess.data?.harness} disabled={running || status === "starting" || switchAgent.isPending} onPick={(h) => switchAgent.mutate(h)} />
         <OptionSelects part="options" {...options} />
       </Composer>

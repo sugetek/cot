@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { get, type AuthStatus, type QuotaMeter } from "../lib/api";
+import { GaugeIcon, usageRowCls } from "./rows";
 import { cx, Popover } from "./ui";
 
 const isReset = (m: QuotaMeter) => !!m.resetsAt && Date.parse(m.resetsAt) <= Date.now();
@@ -81,14 +82,32 @@ export function PlanMeters({ a, className }: { a: AuthStatus; className?: string
 }
 
 // Next to the composer: the agent's most used plan limit. Hidden until the
-// agent reports its limits; some agents never do.
-export function PlanMeter({ harness }: { harness?: string }) {
+// agent reports its limits; some agents never do. inline: every limit, as rows
+// of the session's details instead.
+export function PlanMeter({ harness, inline }: { harness?: string; inline?: boolean }) {
   const q = useQuery({ queryKey: ["auth"], queryFn: () => get<AuthStatus[]>("/auth") });
   useResets(q.data);
   const a = q.data?.find((x) => x.id === harness);
   const ms = meters(a);
   const top = ms.reduce<QuotaMeter | undefined>((b, m) => (!b || (m.usedPercent ?? 0) > (b.usedPercent ?? 0) ? m : b), undefined);
   if (!harness || !a || !top) return null;
+  if (inline) {
+    return (
+      <div role="group" aria-label={`${a.display_name} plan usage`} data-testid="plan">
+        {ms.map((m) => (
+          <div key={m.meterId} className={usageRowCls}>
+            <GaugeIcon />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate" title={m.label}>{m.label ?? "Plan"}</span>
+              {resets(m.resetsAt) && <span className="block truncate text-caption text-ink-soft">{resets(m.resetsAt)}</span>}
+            </span>
+            <Bar m={m} />
+            <span className={cx("w-9 text-right text-caption tabular-nums", tone(m) === "danger" ? "text-danger-text" : tone(m) === "warning" ? "text-warning-text" : "text-ink-soft")}>{Math.round(m.usedPercent!)}%</span>
+          </div>
+        ))}
+      </div>
+    );
+  }
   const t = tone(top);
   return (
     <Popover testId="plan" label={`${a.display_name}: ${top.label ?? "limit"} ${Math.round(top.usedPercent!)}% used`} panelClass="right-0 bottom-full mb-2 w-96 max-w-[calc(100vw-2rem)] p-3.5"

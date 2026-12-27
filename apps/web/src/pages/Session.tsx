@@ -4,7 +4,7 @@ import { Link, NavLink, useLocation, useNavigate, useParams } from "react-router
 import { del, get, post, type PullRequest, type Session, type Work } from "../lib/api";
 import { useVisible } from "../lib/alerts";
 import { Badge, barCls, Button, Caution, cx, DoneMark, Empty, ErrorText, Field, inputCls, menuItemCls, Modal, Popover, Spinner, timeAgo } from "../components/ui";
-import { ChangesPanel, Totals } from "../components/Changes";
+import { ChangesPanel } from "../components/Changes";
 import { PlanPanel, SessionBadge, Thread, type PlanDoc } from "../components/Thread";
 import { FilesPanel } from "../components/Files";
 import { PreviewPanel } from "../components/Preview";
@@ -222,8 +222,7 @@ export function SessionPage() {
   }, [unread, id, qc]);
 
   const side = useSidePanelWidth();
-  // Panel bars leave room for the buttons that sit over them, however wide
-  // the change totals make them.
+  // Panel bars leave room for the buttons that sit over them.
   const navRef = useRef<HTMLElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   // The details need room beside the chat, and give way to a side panel.
@@ -233,6 +232,7 @@ export function SessionPage() {
   const panelOpen = changes || files || terminal || preview || planOpen;
   const canDetail = roomy && !panelOpen;
   const details = canDetail && wantDetails;
+  const [usageSlot, setUsageSlot] = useState<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
     const nav = navRef.current, grid = gridRef.current;
     if (!nav || !grid) return;
@@ -352,7 +352,7 @@ export function SessionPage() {
           )}
           {hasRepos && (
             <Link {...toggle("/changes", changes, "changes", "Changes")}>
-              <ChangesIcon />{s.changes && s.changes.files > 0 && <Totals c={s.changes} />}
+              <ChangesIcon />
             </Link>
           )}
           <Link {...toggle("/files", files, "files", "Files")}><FilesIcon /></Link>
@@ -365,9 +365,9 @@ export function SessionPage() {
         {s.workspace_status === "error" && (
           <div className="px-4"><ErrorText error="This session's copy of the environment is broken. You can still read the conversation." /></div>
         )}
-        <div className="min-h-0 flex-1"><Thread key={id} id={id} onPlan={setPlan} details={details} planShown={planOpen} onShowPlan={() => nav(`/sessions/${id}/plan`)} /></div>
+        <div className="min-h-0 flex-1"><Thread key={id} id={id} onPlan={setPlan} details={details} usageSlot={usageSlot} planShown={planOpen} onShowPlan={() => nav(`/sessions/${id}/plan`)} /></div>
       </div>
-      {details && <div className="col-start-2 row-start-2 min-h-0 overflow-y-auto pt-1 pr-3 pb-3"><Details s={s} resting={s.status === "idle" || s.status === "ended"} /></div>}
+      {details && <div className="col-start-2 row-start-2 min-h-0 overflow-y-auto pt-1 pr-3 pb-3"><Details s={s} usageRef={setUsageSlot} /></div>}
       {panelOpen && (
         <SidePanel width={side.width} change={side.change} className="col-start-1 row-start-2 xl:col-start-2 xl:row-span-2 xl:row-start-1">
           {changes ? <ChangesPanel key={id} s={s} /> : files ? <FilesPanel key={id} s={s} /> : preview ? <PreviewPanel key={id} s={s} /> : planOpen ? <PlanPanel plan={plan} /> : <SessionTerminal key={id} id={id} />}
