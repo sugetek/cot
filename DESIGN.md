@@ -102,6 +102,7 @@ rounded:
   control: 8px
   tile: 10px
   card: 16px
+  glass: 20px
   pill: 999px
 spacing:
   gutter: 6px
@@ -178,17 +179,15 @@ components:
     rounded: "{rounded.tile}"
     padding: 14px
   composer:
-    backgroundColor: "{colors.raised}"
     textColor: "{colors.ink}"
-    border: "1px {colors.line}"
     typography: "{typography.prose}"
-    rounded: "{rounded.card}"
+    rounded: "{rounded.glass}"
     padding: 8px
 ---
 
 ## Overview
 
-Cot is where people start coding agents, follow their work, approve actions and review changes. The interface is crisp, quiet and almost monochrome: neutral greys on near-white in light, on true black in dark, with one blue for the main action. The agent's work is the most colourful thing on screen.
+Cot is where people start coding agents, follow their work, approve actions and review changes. The interface is crisp, quiet and almost monochrome: neutral greys on near-white in light, on true black in dark, with one blue for the main action. The few things that come forward are glass, with an edge that catches the light. The agent's work is the most colourful thing on screen.
 
 The look and the layout take after [T3 Code](https://github.com/pingdotgg/t3code): its greys, its sidebar of sessions, its details card and its composer. Cot keeps its own name, logo and icons, and is not affiliated with T3 Code. Never copy that project's name, logo or artwork.
 
@@ -196,10 +195,10 @@ People work with sessions. Never show or name the sandbox behind one.
 
 ## Colors
 
-- `canvas` is the page: the thread, the side panel and settings pages sit on it. `ground` is the sidebar, a shade off it in light and the same in dark; a `line` divides the two. `raised` is what comes forward: the composer, approvals, cards, menus and dialogs.
-- `selected` is the open session, section or panel button. `message` is what the user wrote in the thread. Both are plain fills without an edge.
+- `canvas` is the page: the thread, the side panel and settings pages sit on it. `ground` is the sidebar, a shade off it in light and the same in dark; a `line` divides the two. `raised` is for panels, buttons and fields. The composer, approvals, the details, menus and dialogs are glass (see Glass).
+- `selected` is the open session, section or panel button. `message` is what the user wrote in the thread. Both are plain fills; the open session or section and the message also have the glass edge.
 - `machine` and `terminal` hold what a machine prints or reads: code blocks, tool output, diffs, the file editor and the terminal. They follow the theme, light in light and dark in dark, with a `machine-line` edge.
-- Every neutral is a true grey. Do not tint them.
+- Every neutral is a true grey. Do not tint them. The only colour on the page itself is the light behind the glass.
 - `action` is the one colour for the primary button and the send button. Links in agent messages are `link`; links in the app's own text are `ink` with an underline.
 - Hue otherwise means status, and only these: green for live or passed, amber for waiting on the user or asking for their care before they go on, red for failed or destructive, violet (`merged-text`) for a merged pull request.
 - Two exceptions: the syntax colours (`code-*`) on machine panels, and a project's monogram, whose hue comes from its name so that projects can be told apart.
@@ -261,6 +260,18 @@ Light is the default token set above. Dark replaces these values and changes not
 - Switch everything together, including `color-scheme`, scrollbars, form controls and the xterm theme. Switching is instant, without a transition.
 - Components use roles only, never a raw colour or a per-theme exception. Check every new screen in both themes.
 
+## Glass
+
+A bit of shine on what comes forward; everything else stays flat. The values are the `--glass-*`, `--rim*` and `--glow*` variables in `apps/web/src/index.css`, one set per theme.
+
+- **Light:** the page has two still pools of blue light on `canvas` (`.lit`): one at the bottom behind the composer, a fainter one in the top-right corner behind the details. Nothing else on the page is coloured, and the light does not move.
+- **Glass** (`.glass`): the composer, approvals and the details. A translucent white that is stronger at the top, a soft inner gloss, one soft shadow and the edge.
+- **Edge** (`.rim`): a 1px line that is bright in the top-left and bottom-right corners and faint in between. Glass has it, and so do the open session, the open settings section and what the user wrote. Do not put it on an element that scrolls.
+- **Floating glass** (`.glass-float`, through `floatCls`): menus, dialogs, toasts, tooltips and the buttons over the chat. The same look on an opaque `raised`, because text must never show through text.
+- **Gloss** (`gloss`): primary buttons and the enabled send button have a lighter top and a soft glow of their own blue.
+- Do not use `backdrop-filter`. Only still light is behind glass, so a blur would cost frames and change nothing.
+- Code, diffs, the terminal, side panels, settings groups and the sidebar are never glass.
+
 ## Typography
 
 - Three weights, each with one job: 400 for text, 500 for things you act on or pick out (buttons, labels, `title`, the open session), 600 for `heading` and bold in messages. Never go above 600. `display` stays at 400: at its size, weight would shout. Colour stays quiet, so headings carry the structure of a screen.
@@ -280,21 +291,21 @@ Light is the default token set above. Dark replaces these values and changes not
 - The shell is two flat columns: the sidebar on `ground`, a `line`, and the page on `canvas`. The sidebar has the toggle and Cot's name on top, then search and New session in one row, then the sessions, and Settings and Automations as icons at the bottom. The toggle stays in the top-left corner when the sidebar is hidden, with search next to it; in the Mac app it sits beside the window buttons and there is no title bar.
 - A session's header is part of the page, not a panel: the project and the title as a path ("app / Fix the tests") with the session menu next to it, the status, and the buttons of the details and the side panels, which are icons (Changes also shows its totals). In the Mac app it is the title bar and moves the window.
 - A session has three places: the rail of sessions, the thread, and an optional side panel for changes, files, the terminal or a preview of the session's web app. The buttons in the header open and close it; there is no button for the thread, which is always there. The side panel is flat, on `canvas`, and takes the full height of the window, beside the header too; a single `line` divides it from the header and the thread. Where there is no room for both, it covers the thread under the header. The line can be dragged, also with the arrow keys, and Cot remembers the width.
-- **Details:** where there is room beside the chat (1000px without the sidebar) and no side panel is open, a `raised` card on the right says where the agent works (agent, environment, repositories) and what became of it (branch, Git actions, pull requests, changes). Its button in the header hides it, and Cot remembers that. Without it, the environment and the branch stand under the title and the Git actions float over the chat.
+- **Details:** where there is room beside the chat (1000px without the sidebar) and no side panel is open, a glass card on the right says where the agent works (agent, environment, repositories) and what became of it (branch, Git actions, pull requests, changes). Its button in the header hides it, and Cot remembers that. Without it, the environment and the branch stand under the title and the Git actions float over the chat.
 - In the rail, put sessions that wait on the user where they cannot be missed, grouped apart from those that are working. Order follows the conversation: looking at a session never moves it.
 - Inside a panel, separate sections with space first, then a single `line` hairline.
 - Below tablet width, show one place at a time and keep the composer reachable.
 
 ## Elevation & Depth
 
-- Panels, cards and rows are flat. Their edge is an inset 1px `line`, or `machine-line` on machine panels. The composer and approvals add a 1px shadow at most.
+- Panels, cards and rows are flat. Their edge is an inset 1px `line`, or `machine-line` on machine panels. Glass has its own edge and shadow (see Glass).
 - Only things that float get a real shadow: menus, dialogs, toasts and the Git actions over the chat, with one soft neutral shadow and a hairline (`--shadow-float`).
-- Nothing is translucent but the scrim behind a dialog.
+- Nothing is translucent but the glass that lies on the page and the scrim behind a dialog.
 
 ## Shapes
 
 - Buttons, form fields, option pickers, session rows and icon buttons are controls (`control`). Badges, meters and the round send button are pills.
-- Tool output, plans and settings groups are tiles. The composer, approvals, what the user wrote, the details, menus and dialogs are cards. Code inside a tile uses `code`.
+- Tool output, plans and settings groups are tiles. What the user wrote is a card. The composer, approvals, the details, menus and dialogs are `glass`; small floating things keep the shape of a control or a pill. Code inside a tile uses `code`.
 - A nested shape never has a larger radius than its container.
 
 ## Components
@@ -331,6 +342,6 @@ Light is the default token set above. Dark replaces these values and changes not
 - Do keep one accent of attention per screen: what waits on the user.
 - Do reuse the named roles above. If a value is missing, add it here first.
 - Don't use pure black or white for body text; pure black is for the dark canvas only.
-- Don't use heavy shadows or gradients on cards.
+- Don't use heavy shadows. Don't use gradients outside glass, its light and primary buttons.
 - Don't use saturated fills outside status.
 - Don't draw fake window chrome, such as traffic-light buttons, in the web UI.

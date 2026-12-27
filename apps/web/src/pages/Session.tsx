@@ -417,7 +417,7 @@ function SessionRow({ s }: { s: Session }) {
   return (
     <NavLink
       to={`/sessions/${s.id}`} title={[title, ...(step ? [step] : []), ...(s.repos?.length ? s.repos : [place(s)])].join("\n")}
-      className={({ isActive }) => cx("block rounded-control px-2 py-2 transition-colors duration-150", isActive ? "bg-selected" : "hover:bg-fill")}
+      className={({ isActive }) => cx("block rounded-control px-2 py-2 transition-colors duration-150", isActive ? "rim bg-selected" : "hover:bg-fill")}
     >
       {({ isActive }) => {
         const done = s.unread && !isActive;
