@@ -40,7 +40,15 @@ Use the login that the Tailscale admin console shows, such as `you@example.com` 
 
 ## 4. Open it on your Mac
 
-Download `Cot-macos.zip` from the [latest release](https://github.com/tuanna-hsp/cot/releases/latest), unzip it and drag Cot to Applications. The app is not notarized by Apple, so macOS refuses it the first time. Allow it once:
+In Terminal on the Mac (macOS 13 or later), without `sudo`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/tuanna-hsp/cot/main/scripts/install-mac.sh | bash
+```
+
+This puts the latest release of the app in Applications and opens it. If your account may not write there, it uses the Applications folder in your home. Add `-s -- --version v0.3.1` for a given release.
+
+To install it by hand, download `Cot-macos.zip` from the [latest release](https://github.com/tuanna-hsp/cot/releases/latest), unzip it and drag Cot to Applications. The app is not notarized by Apple, so macOS refuses an app that a browser downloaded. Allow it once:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Cot.app
@@ -66,7 +74,8 @@ Sessions keep running while the phone is away. When you open one, its whole thre
 ## Look after it
 
 - **Upgrade:** an admin sees new releases in Settings → General, under Version, and **Update** installs one on the machine that runs Cot and restarts it (its log: `journalctl -u cot-update-<version>`). Or run the install command again (`curl -fsSL https://github.com/tuanna-hsp/cot/releases/latest/download/install.sh | sudo bash`, with `-s -- --yes` to skip the question). It keeps `/etc/cot/cotd.env`, and on a runner its join. Upgrade the runners too, so that they run the same release as Cot. `cot version` and `cotd --version` say which one is installed; add `-s -- --version v0.1.0` for a given one.
-- **Uninstall:** the same command with `-s -- --uninstall`. It keeps the data and the sandboxes.
+- **Update the Mac app:** updating the server does not update the app. Run the [command of step 4](#4-open-it-on-your-mac) again. It quits Cot, replaces the app and opens it again. The app remembers its servers, and sessions keep running meanwhile.
+- **Uninstall:** the upgrade command with `-s -- --uninstall`. It keeps the data and the sandboxes. To remove the Mac app, move it to the Trash.
 - **Back up** `/var/lib/cot` (database, credentials and the device's Tailscale key) and, in a different place, `/etc/cot/secrets.key`. Without that key, saved secrets cannot be read. Sessions and environments are in Incus and need a backup of their own.
 - **Add a teammate:** `cot user add bob --tailscale-login bob@example.com` (or `--unix-uid 1001` for a local account, or `--email bob@example.com` in cloud mode). A Unix account on the box is not needed for Tailscale or Google sign-in.
 - **Build from source:** requires Go and Node 22+ on Linux:

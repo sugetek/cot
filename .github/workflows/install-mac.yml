@@ -1,0 +1,40 @@
+# Runs the Mac installer on a real Mac, with the app of published releases.
+name: Mac installer
+
+on:
+  push:
+    branches: [main]
+    paths: [scripts/install-mac.sh, .github/workflows/install-mac.yml]
+  pull_request:
+    paths: [scripts/install-mac.sh, .github/workflows/install-mac.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    env:
+      APP: /Applications/Cot.app
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install an older release
+        run: |
+          /bin/bash -s -- --version v0.3.0 < scripts/install-mac.sh
+          test "$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")" = 0.3.0
+      - name: Update it while it runs
+        run: |
+          for _ in $(seq 1 20); do old=$(pgrep -f "^$APP/") && break; sleep 1; done
+          test -n "$old"
+          /bin/bash < scripts/install-mac.sh
+          test "$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")" != 0.3.0
+          codesign --verify --deep --strict "$APP"
+          for _ in $(seq 1 20); do new=$(pgrep -f "^$APP/") && break; sleep 1; done
+          test -n "$new" && test "$new" != "$old"
+      - name: A failed download leaves the app alone
+        run: |
+          ! /bin/bash scripts/install-mac.sh --version v0.0.0
+          pgrep -f "^$APP/"
+      - name: Nothing is left behind
+        run: test -z "$(find /Applications -maxdepth 1 -name '.Cot.app*')"

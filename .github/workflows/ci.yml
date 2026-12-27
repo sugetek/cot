@@ -30,4 +30,4 @@ jobs:
           make web
           cd apps/web && npm run typecheck
       - name: Installer
-        run: shellcheck -e SC1091 scripts/install.sh scripts/host-setup/host-setup.sh
+        run: shellcheck -e SC1091 scripts/install.sh scripts/install-mac.sh scripts/host-setup/host-setup.sh
