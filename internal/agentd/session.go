@@ -857,6 +857,7 @@ func (s *Session) onUpdate(raw json.RawMessage) {
 		Used          int64           `json:"used"`
 		Size          int64           `json:"size"`
 		Cost          json.RawMessage `json:"cost"`
+		Title         string          `json:"title"`
 	}
 	if err := json.Unmarshal(raw, &u); err != nil {
 		return
@@ -924,6 +925,11 @@ func (s *Session) onUpdate(raw json.RawMessage) {
 		s.emit(proto.KindAgentPlan, map[string]json.RawMessage{"entries": u.Entries}, true)
 	case "current_mode_update":
 		s.emit(proto.KindModeChanged, map[string]string{"mode_id": u.CurrentModeID}, true)
+	case "session_info_update":
+		// Agents also send this without a title, to report other things.
+		if strings.TrimSpace(u.Title) != "" {
+			s.emit(proto.KindTitle, proto.TitlePayload{Title: u.Title}, true)
+		}
 	case "available_commands_update":
 		s.emit(proto.KindCommandsUpdated, map[string]json.RawMessage{"commands": u.Commands}, true)
 	}

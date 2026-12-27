@@ -270,3 +270,42 @@ func TestFallbackAgentsOldList(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
+
+// Sessions from before title_source keep their names; unnamed ones can still
+// get one.
+func TestMigrateTitleSource(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "t.db")
+	db, err := sql.Open("sqlite", "file:"+p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)`)
+	names, _ := fs.Glob(migrations, "migrations/*.sql")
+	for _, n := range names {
+		if n < "migrations/0026" {
+			body, _ := migrations.ReadFile(n)
+			exec(string(body))
+			exec(`INSERT INTO schema_migrations VALUES (?, '')`, n)
+		}
+	}
+	exec(`INSERT INTO sessions (id, sandbox_id, owner_user_id, harness_id, title, cwd, status, agent_ref, created_at, updated_at)
+		VALUES ('named', 'x', 'alice', 'echo', 'Old name', '', 'idle', '', '', ''), ('unnamed', 'x', 'alice', 'echo', '', '', 'idle', '', '', '')`)
+	db.Close()
+
+	s, err := Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for id, want := range map[string]bool{"named": false, "unnamed": true} {
+		if ok, err := s.SuggestSessionTitle(context.Background(), id, "New", TitleAgent); err != nil || ok != want {
+			t.Fatalf("%s: renamed %v %v, want %v", id, ok, err, want)
+		}
+	}
+}

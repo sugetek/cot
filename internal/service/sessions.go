@@ -27,6 +27,10 @@ import (
 // KindStatus is an ephemeral hub event carrying a session's new status.
 const KindStatus = "session.status"
 
+// KindRenamed is an ephemeral hub event: the session's agent has named it. It
+// follows the change, which proto.KindTitle comes before.
+const KindRenamed = "session.renamed"
+
 // ErrBusy is returned when a session cannot take a prompt right now.
 var ErrBusy = fmt.Errorf("%w: the agent is busy with a turn", store.ErrConflict)
 
@@ -392,6 +396,11 @@ func (s *Service) applyEvent(ctx context.Context, sessionID string, ev proto.Eve
 			_ = s.Store.UpdateSession(ctx, sessionID, store.SessionUpdate{Config: p.Options})
 			s.rememberOptions(ctx, sessionID, "")
 		}
+	case proto.KindTitle:
+		var p proto.TitlePayload
+		if json.Unmarshal(ev.Payload, &p) == nil {
+			s.agentTitle(ctx, sessionID, p.Title)
+		}
 	case proto.KindUsage:
 		_ = s.Store.UpdateSession(ctx, sessionID, store.SessionUpdate{Usage: ev.Payload})
 	case proto.KindQuota:
@@ -630,6 +639,9 @@ func (s *Service) createSession(ctx context.Context, actor *store.User, x *store
 	}
 	e := &store.Session{ID: "s" + ident.Random(8), SandboxID: x.ID, OwnerUserID: actor.ID, HarnessID: h.ID,
 		Title: req.Title, Cwd: req.Cwd, Status: store.SessionStarting}
+	if req.Title != "" {
+		e.TitleSource = store.TitleUser
+	}
 	e.AgentRef = e.ID + "-" + ident.Random(2)
 	if err := s.Store.CreateSession(ctx, e); err != nil {
 		return nil, err

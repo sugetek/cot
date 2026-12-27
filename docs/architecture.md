@@ -167,6 +167,7 @@ A session's web app is untrusted code that runs in the user's browser, so it mus
    - CoW-clones the snapshot, generalizes the clone, writes the root-only agent token, applies resource limits and egress policy, starts the sandbox, and registers proxy secrets in memory.
    - Clones requested repositories inside the sandbox as `dev` onto `cot/...` branches, syncs the user's global + personal skills into the agent's skills directory, runs the environment's startup script (with session secrets), and starts the ACP session in `cot-agent`.
 3. Any queued initial prompt is delivered once the agent is ready.
+4. If the agent sends a title (ACP `session_info_update`), `cotd` takes it only while the title still comes from the prompt (`sessions.title_source`), and ignores one that repeats the prompt. The work branch keeps the name made from the prompt.
 
 ### Session Streaming & Persistence
 
