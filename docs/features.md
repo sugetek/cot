@@ -33,7 +33,7 @@ Cot drives coding agents through the **Agent Client Protocol (ACP)** in one unif
   - Mention workspace files with `@` and invoke agent commands with `/`.
   - View context window usage and compact conversations.
   - See images the agent shows: when a reply points to an image file in the sandbox with Markdown (`![a screenshot](/tmp/shot.png)`), the thread shows it. PNG, JPEG, GIF and WebP up to 10 MB are shown; the file is read each time, so a deleted file shows a note instead, and viewing a paused session resumes it. Cot gives every agent a built-in `cot-show-images` skill that explains this.
-  - Track live account plan limits (such as Claude's 5-hour/weekly limits and Codex rate limits) on the Credentials page and beside the composer.
+  - Track live account plan limits (such as Claude's 5-hour/weekly limits and Codex rate limits) on the Credentials page and beside the composer. Once a limit's reset time passes, usage is hidden until the agent reports it again; a limit that is still used up, such as a full weekly limit after the 5-hour one resets, stays visible.
 - **Attention & notifications:** Sessions that finish or wait for approval while you are elsewhere show an unread indicator and tab count, with optional browser or native desktop notifications.
 
 ## Built-in Workbench

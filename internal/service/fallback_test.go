@@ -202,6 +202,12 @@ func TestUsedUpPools(t *testing.T) {
 	extra := func(state, status string) string {
 		return `{"poolId":"extra_usage","label":"Extra usage","state":"` + state + `","meters":[{"meterId":"monthly_cap","label":"Monthly spend limit","status":"` + status + `"}]}`
 	}
+	// The 5 hours are over; the week is not.
+	past := time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
+	reset := func(week int) string {
+		return `{"poolId":"plan","label":"Plan usage","state":"exhausted","meters":[{"meterId":"five_hour","label":"5-hour limit","usedPercent":100,"resetsAt":"` + past +
+			`","status":"exceeded"},{"meterId":"seven_day","label":"Weekly limit","usedPercent":` + strconv.Itoa(week) + `,"resetsAt":"` + soon + `","status":"ok"}]}`
+	}
 	for _, c := range []struct {
 		name, pools, label string
 	}{
@@ -211,6 +217,8 @@ func TestUsedUpPools(t *testing.T) {
 		{"plan spent, extra usage off", plan(100) + "," + extra("unavailable", "ok"), "5-hour limit"},
 		{"both spent", plan(100) + "," + extra("exhausted", "exceeded"), "5-hour limit"},
 		{"plan left", plan(50), ""},
+		{"5 hours reset, week left", reset(66), ""},
+		{"5 hours reset, week spent", reset(100), "Weekly limit"},
 	} {
 		if err := e.svc.Store.SetAgentQuota(ctx, e.alice.ID, "echo", json.RawMessage("["+c.pools+"]")); err != nil {
 			t.Fatal(err)
