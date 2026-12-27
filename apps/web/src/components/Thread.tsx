@@ -490,7 +490,7 @@ function Approval({ item, onAnswer, busy, planShown, onShowPlan }: {
   useShortcut("deny", by(deny), !busy && !!deny);
 
   return (
-    <div role="group" aria-label="Approval needed" className="rounded-card bg-raised p-3 shadow-composer" data-testid="permission">
+    <div role="group" aria-label="Approval needed" className="glass p-3" data-testid="permission">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <Badge status="waiting_permission">Needs approval</Badge>
         {command !== undefined ? <span className="min-w-0">{typeof raw?.description === "string" && raw.description ? raw.description : "Run this command"}</span>
@@ -636,7 +636,7 @@ function AgentText({ session, text, streaming, answer }: { session: string; text
 
 function UserText({ session, text, images, unsent }: { session: string; text: string; images?: string[]; unsent?: boolean }) {
   return (
-    <div className={cx("max-w-[80%] self-end rounded-card bg-message px-3.5 py-2 text-prose whitespace-pre-wrap [overflow-wrap:anywhere]", unsent && "text-ink-soft")} data-testid={unsent ? undefined : "user-message"}>
+    <div className={cx("max-w-[80%] rim self-end rounded-card bg-message px-3.5 py-2 text-prose whitespace-pre-wrap [overflow-wrap:anywhere]", unsent && "text-ink-soft")} data-testid={unsent ? undefined : "user-message"}>
       {images && (
         <div className={cx("flex flex-wrap gap-2", text ? "mt-1 mb-2" : "my-1")}>
           {images.map((i, n) => (
