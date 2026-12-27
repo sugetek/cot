@@ -125,14 +125,17 @@ func (s *Service) usedUp(ctx context.Context, userID, harnessID string) (string,
 		if p.State == "unavailable" {
 			continue // not set up, such as extra usage that is off
 		}
-		out := ""
+		out, reset := "", false
 		for _, m := range p.Meters {
+			if t, err := time.Parse(time.RFC3339, m.ResetsAt); err == nil && !time.Now().Before(t) {
+				reset = true // so the pool's own state is out of date
+			}
 			if (m.Status == "exceeded" || m.UsedPercent != nil && *m.UsedPercent >= 100) && current(m) {
 				out = m.Label
 				break
 			}
 		}
-		if out == "" && p.State == "exhausted" && time.Since(updated) < 5*time.Hour {
+		if out == "" && !reset && p.State == "exhausted" && time.Since(updated) < 5*time.Hour {
 			out = p.Label
 		}
 		if out == "" {
