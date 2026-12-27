@@ -42,6 +42,43 @@ func titleFrom(text string) string {
 	return t
 }
 
+// agentTitle names a session as its agent suggests, unless it has a name that
+// is not just the start of the prompt.
+func (s *Service) agentTitle(ctx context.Context, sessionID, title string) {
+	e, err := s.Store.GetSession(ctx, sessionID)
+	if err != nil || e.TitleSource != store.TitlePrompt {
+		return
+	}
+	evs, err := s.Store.ListSessionEvents(ctx, sessionID, 0, 0)
+	if err != nil {
+		return
+	}
+	for _, ev := range evs {
+		var m userMessage
+		if ev.Kind == proto.KindUserMessage && json.Unmarshal(ev.Payload, &m) == nil && repeatsPrompt(title, m.Text) {
+			return // a better one may follow
+		}
+	}
+	title = titleFrom(title)
+	if ok, err := s.Store.SuggestSessionTitle(ctx, sessionID, title, store.TitleAgent); err != nil || !ok {
+		return
+	}
+	b, _ := json.Marshal(proto.TitlePayload{Title: title})
+	s.publish(sessionID, &store.SessionEvent{TS: time.Now().UTC().Format(time.RFC3339Nano), Kind: KindRenamed, Payload: b})
+}
+
+// repeatsPrompt reports whether a title is only the prompt, whole or cut off:
+// agents send that when they could not make a title.
+func repeatsPrompt(title, prompt string) bool {
+	title, prompt = strings.Join(strings.Fields(title), " "), strings.Join(strings.Fields(prompt), " ")
+	if title == prompt || strings.HasPrefix(title, handoverTag) {
+		return true
+	}
+	head := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(title, "…"), "..."))
+	// A short title may well start like the prompt; a long one is a cut prompt.
+	return (head != title || len([]rune(title)) >= 100) && strings.HasPrefix(prompt, head)
+}
+
 func checkMessage(text string, images []proto.Image) (string, error) {
 	text = strings.TrimSpace(text)
 	if len(text) > maxPrompt {
@@ -177,7 +214,7 @@ func (s *Service) send(ctx context.Context, x *store.Sandbox, e *store.Session, 
 		req.Images = append(req.Images, proto.Image{MimeType: i.MimeType, Data: i.Data})
 	}
 	if record && e.Title == "" && !strings.HasPrefix(m.Text, "/") {
-		_ = s.Store.SetSessionTitle(ctx, e.ID, titleFrom(m.Text))
+		_, _ = s.Store.SuggestSessionTitle(ctx, e.ID, titleFrom(m.Text), store.TitlePrompt)
 	}
 	// The summary is made before the message is recorded, which the agent gets
 	// anyway. A command goes as it is: the summary waits for a message.

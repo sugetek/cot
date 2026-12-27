@@ -250,8 +250,11 @@ func (s *Service) brief(ctx context.Context, e *store.Session) string {
 		intro = "You worked on this session before. Since then " + who + " continued it: check `git status` and `git log` for its changes. " +
 			"Below is what happened since, oldest first. Continue from there and answer the user's message that follows."
 	}
-	return "<cot-handover>\n" + intro + "\n\n" + strings.Join(body, "\n") + "\n</cot-handover>"
+	return handoverTag + "\n" + intro + "\n\n" + strings.Join(body, "\n") + "\n</cot-handover>"
 }
+
+// handoverTag opens the summary that brief puts before a message.
+const handoverTag = "<cot-handover>"
 
 func agentLabel(name string) string {
 	if name == "" {

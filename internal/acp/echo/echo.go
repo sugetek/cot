@@ -175,6 +175,14 @@ func (a *agent) handle(ctx context.Context, method string, params json.RawMessag
 			return nil, &acp.Error{Code: acp.CodeQuotaExceeded, Message: "You've hit your 5-hour limit.",
 				Data: json.RawMessage(`{"poolId":"plan","meterId":"five_hour"}`)}
 		}
+		// For tests of titles: agents may send the raw prompt before a real one.
+		if len(text) > 0 {
+			if _, name, ok := strings.Cut(text[0], "name this session "); ok {
+				a.update(p.SessionID, map[string]any{"sessionUpdate": "session_info_update"})
+				a.update(p.SessionID, map[string]any{"sessionUpdate": "session_info_update", "title": text[0]})
+				a.update(p.SessionID, map[string]any{"sessionUpdate": "session_info_update", "title": name})
+			}
+		}
 		tctx, cancel := context.WithCancel(ctx)
 		a.mu.Lock()
 		s.turn++

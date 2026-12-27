@@ -98,10 +98,22 @@ func (s *Store) DeleteImage(ctx context.Context, sessionID, id string) error {
 	return err
 }
 
-// SetSessionTitle renames a session. It does not count as activity.
+// SetSessionTitle renames a session for its user. It does not count as
+// activity.
 func (s *Store) SetSessionTitle(ctx context.Context, id, title string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET title=? WHERE id=?`, title, id)
+	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET title=?, title_source=? WHERE id=?`, title, TitleUser, id)
 	return err
+}
+
+// SuggestSessionTitle sets a title from source unless the user or the agent
+// has named the session already. It reports whether it did.
+func (s *Store) SuggestSessionTitle(ctx context.Context, id, title, source string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE sessions SET title=?, title_source=? WHERE id=? AND title_source=?`, title, source, id, TitlePrompt)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // SetSessionUnread marks a session as finished since the user last looked, or

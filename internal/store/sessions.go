@@ -22,6 +22,13 @@ const (
 	SessionEnded    = "ended"
 )
 
+// Where a session's title comes from.
+const (
+	TitlePrompt = "prompt" // the start of the first message, until there is a better one
+	TitleAgent  = "agent"
+	TitleUser   = "user" // or the name of the automation
+)
+
 // Session is a conversation with one harness in one sandbox.
 type Session struct {
 	ID                string          `json:"id"`
@@ -32,6 +39,7 @@ type Session struct {
 	OwnerUserID       string          `json:"owner_user_id"`
 	HarnessID         string          `json:"harness"`
 	Title             string          `json:"title"`
+	TitleSource       string          `json:"-"` // TitlePrompt, TitleAgent or TitleUser
 	Cwd               string          `json:"cwd"`
 	Repos             []string        `json:"repos,omitempty"` // the picked repositories by name, in pick order
 	Status            string          `json:"status"`
@@ -65,7 +73,7 @@ type Session struct {
 	BriefAfter *int64 `json:"-"`
 }
 
-const sessCols = `e.id, e.sandbox_id, x.name, coalesce(t.name, ''), x.status, e.owner_user_id, e.harness_id, e.title, e.cwd, e.status, e.agent_ref, e.agent_acked_seq, e.provider_session_id, e.modes_json, e.mode_id, e.config_json, e.picks_json, e.usage_json, e.changes_json, e.unread, e.branch, e.created_at, e.updated_at, e.active_at, e.step, e.brief_after,
+const sessCols = `e.id, e.sandbox_id, x.name, coalesce(t.name, ''), x.status, e.owner_user_id, e.harness_id, e.title, e.title_source, e.cwd, e.status, e.agent_ref, e.agent_acked_seq, e.provider_session_id, e.modes_json, e.mode_id, e.config_json, e.picks_json, e.usage_json, e.changes_json, e.unread, e.branch, e.created_at, e.updated_at, e.active_at, e.step, e.brief_after,
 	(SELECT coalesce(json_group_array(json_array(r.url, r.path) ORDER BY r.position), '[]') FROM session_repos r WHERE r.session_id = e.id AND r.picked)`
 const sessFrom = ` FROM sessions e JOIN sandboxes x ON x.id = e.sandbox_id
 	LEFT JOIN environments t ON t.id = x.environment_id`
@@ -76,7 +84,7 @@ func scanSessions(rows *sql.Rows) ([]*Session, error) {
 	for rows.Next() {
 		var e Session
 		var modes, config, picks, usage, changes, repos string
-		if err := rows.Scan(&e.ID, &e.SandboxID, &e.Sandbox, &e.Environment, &e.WorkspaceStatus, &e.OwnerUserID, &e.HarnessID, &e.Title, &e.Cwd, &e.Status, &e.AgentRef, &e.AgentAckedSeq,
+		if err := rows.Scan(&e.ID, &e.SandboxID, &e.Sandbox, &e.Environment, &e.WorkspaceStatus, &e.OwnerUserID, &e.HarnessID, &e.Title, &e.TitleSource, &e.Cwd, &e.Status, &e.AgentRef, &e.AgentAckedSeq,
 			&e.ProviderSessionID, &modes, &e.ModeID, &config, &picks, &usage, &changes, &e.Unread, &e.Branch, &e.CreatedAt, &e.UpdatedAt, &e.ActiveAt, &e.Step, &e.BriefAfter, &repos); err != nil {
 			return nil, err
 		}
@@ -118,13 +126,16 @@ func repoName(remote, dir string) string {
 func (s *Store) CreateSession(ctx context.Context, e *Session) error {
 	e.CreatedAt = now()
 	e.UpdatedAt, e.ActiveAt = e.CreatedAt, e.CreatedAt
+	if e.TitleSource == "" {
+		e.TitleSource = TitlePrompt
+	}
 	picks := ""
 	if len(e.Picks) > 0 {
 		b, _ := json.Marshal(e.Picks)
 		picks = string(b)
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO sessions (id, sandbox_id, owner_user_id, harness_id, title, cwd, status, agent_ref, created_at, updated_at, active_at, mode_id, picks_json, branch)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, e.ID, e.SandboxID, e.OwnerUserID, e.HarnessID, e.Title, e.Cwd, e.Status, e.AgentRef, e.CreatedAt, e.UpdatedAt, e.ActiveAt, e.ModeID, picks, e.Branch)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO sessions (id, sandbox_id, owner_user_id, harness_id, title, title_source, cwd, status, agent_ref, created_at, updated_at, active_at, mode_id, picks_json, branch)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, e.ID, e.SandboxID, e.OwnerUserID, e.HarnessID, e.Title, e.TitleSource, e.Cwd, e.Status, e.AgentRef, e.CreatedAt, e.UpdatedAt, e.ActiveAt, e.ModeID, picks, e.Branch)
 	return mapErr(err)
 }
 

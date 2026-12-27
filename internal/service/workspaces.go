@@ -111,7 +111,9 @@ func (s *Service) StartSession(ctx context.Context, actor *store.User, req Start
 	if req.Prompt, err = checkMessage(req.Prompt, req.Images); err != nil {
 		return nil, err
 	}
+	titleSource := store.TitleUser
 	if req.Title == "" {
+		titleSource = store.TitlePrompt
 		req.Title = titleFrom(req.Prompt)
 	}
 	if len(req.Title) > 200 {
@@ -143,7 +145,7 @@ func (s *Service) StartSession(ctx context.Context, actor *store.User, req Start
 		return nil, err
 	}
 	e := &store.Session{ID: "s" + ident.Random(8), SandboxID: x.ID, OwnerUserID: actor.ID, HarnessID: h.ID,
-		Title: req.Title, Cwd: req.Cwd, Status: store.SessionStarting, ModeID: req.ModeID, Picks: req.Config}
+		Title: req.Title, TitleSource: titleSource, Cwd: req.Cwd, Status: store.SessionStarting, ModeID: req.ModeID, Picks: req.Config}
 	e.Branch = branchName(req.Title, ident.Random(2))
 	err = s.Store.CreateSession(ctx, e)
 	for i := 0; err == nil && i < len(repos); i++ {

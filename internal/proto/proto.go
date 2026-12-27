@@ -37,6 +37,7 @@ const (
 	KindSystemNotice    = "system.notice"
 	KindCommandsUpdated = "session.commands"
 	KindConfigUpdated   = "session.config" // model, effort, ... (ConfigPayload)
+	KindTitle           = "session.title"  // the agent named the session (TitlePayload)
 	KindUsage           = "session.usage"  // context usage; also sent ephemerally
 	KindQuota           = "agent.quota"    // the account's plan limits (QuotaPayload)
 	KindAgentSwitched   = "session.agent"  // another agent took over (AgentSwitchedPayload); recorded by cotd
@@ -171,6 +172,12 @@ type ModeReq struct {
 type ConfigReq struct {
 	ID    string `json:"id"`
 	Value string `json:"value"`
+}
+
+// TitlePayload is a session title as the agent sent it. Agents that could not
+// make one may send the raw prompt instead.
+type TitlePayload struct {
+	Title string `json:"title"`
 }
 
 // ConfigPayload carries the harness's current ACP config options.

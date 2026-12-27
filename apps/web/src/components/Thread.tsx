@@ -712,7 +712,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot }
         const kinds = new Set(events.map((e) => e.kind));
         if (kinds.has("agent.quota")) qc.invalidateQueries({ queryKey: ["auth"] });
         if (kinds.has("session.changes")) for (const k of ["changes", "tree", "file"]) qc.invalidateQueries({ queryKey: [k, id] });
-        if (["session.status", "session.started", "session.mode_changed", "session.config", "session.changes", "session.queue"].some((k) => kinds.has(k))) {
+        if (["session.status", "session.started", "session.mode_changed", "session.config", "session.changes", "session.queue", "session.renamed"].some((k) => kinds.has(k))) {
           qc.invalidateQueries({ queryKey: ["session", id] });
           qc.invalidateQueries({ queryKey: ["sessions"] });
         }
