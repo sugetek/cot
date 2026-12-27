@@ -107,7 +107,7 @@ export function NewSessionPage() {
                 submit();
               }}
             >
-              <div className="rounded-card bg-raised p-2 shadow-composer has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft" {...img.drop}>
+              <div className="glass p-2 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft" {...img.drop}>
                 <Attachments images={img.images} onRemove={img.remove} />
                 <textarea
                   aria-label="First message"

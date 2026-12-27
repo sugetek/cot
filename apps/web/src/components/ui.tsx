@@ -17,7 +17,7 @@ export function Button({ variant = "secondary", size = "md", busy, className, ch
     "inline-flex items-center justify-center gap-1.5 rounded-control text-label whitespace-nowrap transition duration-150 enabled:active:scale-[0.97] disabled:opacity-45";
   const sizes = { sm: "h-7 px-2.5", md: "h-8 px-3" };
   const variants = {
-    primary: "bg-action text-on-action enabled:hover:opacity-90",
+    primary: "gloss bg-action text-on-action enabled:hover:opacity-90",
     secondary: "bg-raised font-medium text-ink shadow-edge enabled:hover:bg-fill",
     ghost: "font-normal text-ink-soft enabled:hover:bg-fill enabled:hover:text-ink",
     danger: "bg-danger-text text-on-ink enabled:hover:opacity-88",
@@ -31,7 +31,7 @@ export function Button({ variant = "secondary", size = "md", busy, className, ch
 }
 
 // The round button that sends a message.
-export const sendCls = "grid size-8 shrink-0 place-items-center rounded-pill bg-action text-on-action transition duration-150 enabled:hover:opacity-90 enabled:active:scale-[0.94] disabled:bg-fill-hover disabled:text-ink-soft";
+export const sendCls = "grid size-8 shrink-0 place-items-center rounded-pill bg-action text-on-action transition duration-150 enabled:gloss enabled:hover:opacity-90 enabled:active:scale-[0.94] disabled:bg-fill-hover disabled:text-ink-soft";
 
 export function SendIcon() {
   return <svg className="size-3.5" viewBox="0 0 14 14" fill="none" aria-hidden><path d="M7 11.5v-9M3.2 6.2 7 2.4l3.8 3.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
@@ -150,7 +150,7 @@ export const pillSelectCls = cx(pillBase, "bg-raised shadow-edge");
 export const quietSelectCls = cx(pillBase, "bg-transparent");
 export const quietPillCls = "flex h-7 max-w-full items-center gap-1.5 rounded-control px-2.5 text-caption text-ink transition-colors duration-150 enabled:hover:bg-fill disabled:opacity-60";
 
-export const floatCls = "rounded-card bg-raised text-ink shadow-float";
+export const floatCls = "glass glass-float text-ink";
 
 // A button that opens a floating panel. It closes on Escape, on a click
 // elsewhere and when its content calls close(). The arrow keys move between
@@ -369,18 +369,21 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   }, []);
   return (
     <dialog ref={ref} aria-modal="true" aria-label={title} tabIndex={-1}
-      className={cx(floatCls, "m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] overflow-y-auto", wide ? "max-w-4xl" : "max-w-md", "p-5 outline-none backdrop:bg-scrim")}
+      className={cx(floatCls, "m-auto max-h-none w-[calc(100%-2rem)] overflow-hidden p-0", wide ? "max-w-4xl" : "max-w-md", "outline-none backdrop:bg-scrim")}
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onMouseDown={(e) => {
         if (e.target !== e.currentTarget) return;
         const r = e.currentTarget.getBoundingClientRect(); // its padding is not the backdrop
         if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) onClose();
       }}>
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="text-title">{title}</h2>
-        <IconButton label="Close" onClick={onClose}><CloseIcon /></IconButton>
+      {/* The dialog itself does not scroll: its glass edge would scroll along. */}
+      <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-5">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="text-title">{title}</h2>
+          <IconButton label="Close" onClick={onClose}><CloseIcon /></IconButton>
+        </div>
+        {children}
       </div>
-      {children}
     </dialog>
   );
 }

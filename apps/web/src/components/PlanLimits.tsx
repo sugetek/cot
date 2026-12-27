@@ -1,10 +1,44 @@
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { get, type AuthStatus, type QuotaMeter } from "../lib/api";
 import { cx, Popover } from "./ui";
 
-// The meters of a plan's limits that say how much is used.
+const isReset = (m: QuotaMeter) => !!m.resetsAt && Date.parse(m.resetsAt) <= Date.now();
+
+// Pools the account has; extra usage that is off, for example, is not one.
+const usable = (a?: AuthStatus) => (a?.quota?.pools ?? []).filter((p) => p.state !== "unavailable");
+
+// A report without a reset time is trusted for a few hours. As cotd decides.
+const fresh = (a?: AuthStatus) => !!a?.quota && Date.now() - Date.parse(a.quota.updated_at) < 5 * 3600_000;
+
+const spent = (m: QuotaMeter, a?: AuthStatus) =>
+  (m.status === "exceeded" || (m.usedPercent ?? 0) >= 100) && (m.resetsAt ? !isReset(m) : fresh(a));
+
+// The meters of a plan's limits that say how much is used. Once one of them
+// has reset, the report is out of date: until the agent sends a new one, only
+// a limit that is still used up shows, such as a full week after the 5 hours.
 export function meters(a?: AuthStatus): QuotaMeter[] {
-  return (a?.quota?.pools ?? []).filter((p) => p.state !== "unavailable").flatMap((p) => p.meters.filter((m) => m.usedPercent != null));
+  const ms = usable(a).flatMap((p) => p.meters.filter((m) => m.usedPercent != null));
+  return ms.some(isReset) ? ms.filter((m) => spent(m, a)) : ms;
+}
+
+// The limit that stops each of the agent's pools; undefined for one that can
+// still serve it.
+export function blockers(a?: AuthStatus): (QuotaMeter | undefined)[] {
+  return usable(a).map((p) => p.meters.find((m) => spent(m, a))
+    ?? (p.state === "exhausted" && fresh(a) && !p.meters.some(isReset) ? { meterId: "", label: p.label } : undefined));
+}
+
+// Renders again when the next limit resets, as no new report comes then.
+export function useResets(list?: AuthStatus[]) {
+  const [, tick] = useState(0);
+  const next = Math.min(...(list ?? []).flatMap((a) => usable(a).flatMap((p) => p.meters)).filter((m) => m.resetsAt && !isReset(m)).map((m) => Date.parse(m.resetsAt!)));
+  useEffect(() => {
+    if (next === Infinity) return;
+    // At most a day at a time: setTimeout overflows at 24 days.
+    const t = setTimeout(() => tick((n) => n + 1), Math.min(24 * 3600_000, Math.max(0, next - Date.now()) + 50));
+    return () => clearTimeout(t);
+  });
 }
 
 const tone = (m: QuotaMeter) =>
@@ -50,6 +84,7 @@ export function PlanMeters({ a, className }: { a: AuthStatus; className?: string
 // agent reports its limits; some agents never do.
 export function PlanMeter({ harness }: { harness?: string }) {
   const q = useQuery({ queryKey: ["auth"], queryFn: () => get<AuthStatus[]>("/auth") });
+  useResets(q.data);
   const a = q.data?.find((x) => x.id === harness);
   const ms = meters(a);
   const top = ms.reduce<QuotaMeter | undefined>((b, m) => (!b || (m.usedPercent ?? 0) > (b.usedPercent ?? 0) ? m : b), undefined);

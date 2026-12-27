@@ -21,7 +21,7 @@ export function Details({ s, resting }: { s: Session; resting: boolean }) {
   const branch = s.changes?.branch;
   const git = !!branch || !!s.changes?.repo_count || !!s.changes?.files;
   return (
-    <aside aria-label="Details" className="h-fit max-h-full divide-y divide-line rounded-card bg-raised shadow-hairline *:p-1.5" data-testid="details">
+    <aside aria-label="Details" className="h-fit max-h-full divide-y divide-line glass *:p-1.5" data-testid="details">
       <div data-testid="where">
         <div className={rowCls}>
           <BrandMark id={s.harness} className="size-4 shrink-0 text-ink-soft" fallback={<AgentIcon />} />

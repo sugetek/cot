@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { del, get, post, put, type AuthStatus, type HarnessOptions } from "../lib/api";
 import { BrandIcon } from "../components/BrandIcon";
-import { PlanMeters } from "../components/PlanLimits";
+import { PlanMeters, useResets } from "../components/PlanLimits";
 import { Terminal } from "../components/Terminal";
 import { modelChoices, useAgents } from "../components/Options";
 import { Badge, barCls, Button, quietSelectCls, ConfirmModal, ErrorText, Inline, inputCls, menuItemCls, Modal, Page, Popover, Spinner, timeAgo, useToast } from "../components/ui";
@@ -137,6 +137,7 @@ function SignIn({ h, onClose }: { h: AuthStatus; onClose: () => void }) {
 
 export function CredentialsPage() {
   const q = useQuery({ queryKey: ["auth"], queryFn: () => get<AuthStatus[]>("/auth") });
+  useResets(q.data);
   const [signingIn, setSigningIn] = useState<AuthStatus | null>(null);
   const [connecting, setConnecting] = useState<{ h: AuthStatus; replace?: boolean } | null>(null);
   if (signingIn) return <SignIn h={signingIn} onClose={() => setSigningIn(null)} />;

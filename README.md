@@ -77,6 +77,6 @@ git tag v0.1.0 && git push origin v0.1.0
 | `internal/github`, `internal/keycheck`, `internal/cron`, `internal/ident` | GitHub API client, API key verification, cron parser, identifier validation |
 | `apps/web` | React + TypeScript + Vite + Tailwind web UI / PWA |
 | `apps/desktop` | Tauri v2 macOS desktop shell |
-| `scripts/install.sh`, `scripts/host-setup`, `scripts/dev-vm` | Release installer, Linux host bootstrap & systemd units, macOS Lima dev VM |
+| `scripts/install.sh`, `scripts/install-mac.sh`, `scripts/host-setup`, `scripts/dev-vm` | Release installer, Mac app installer, Linux host bootstrap & systemd units, macOS Lima dev VM |
 | `.github/workflows` | CI and release workflows |
 | `e2e` | End-to-end test suites (CLI isolation and browser sessions) |

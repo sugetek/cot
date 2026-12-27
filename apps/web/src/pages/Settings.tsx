@@ -84,7 +84,7 @@ export function SettingsNav() {
           <div key={i} className={cx("flex flex-col gap-0.5", i > 0 && "mt-2 border-t border-line pt-2")}>
             {g.map((s) => (
               <NavLink key={s.id} to={settingsLink(s.id)}
-                className={({ isActive }) => cx("flex h-8 items-center gap-2.5 rounded-control px-2 transition-colors duration-150", isActive ? "bg-selected text-ink" : "text-ink-medium hover:bg-fill hover:text-ink")}>
+                className={({ isActive }) => cx("flex h-8 items-center gap-2.5 rounded-control px-2 transition-colors duration-150", isActive ? "rim bg-selected text-ink" : "text-ink-medium hover:bg-fill hover:text-ink")}>
                 {icons[s.id]}{s.label}
               </NavLink>
             ))}

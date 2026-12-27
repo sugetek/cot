@@ -183,7 +183,7 @@ export function App() {
           </Link>
         </nav>
       </aside>
-      <main className={cx("min-h-0 min-w-0 flex-1 md:block", rail && "hidden")}>
+      <main className={cx("lit min-h-0 min-w-0 flex-1 md:block", rail && "hidden")}>
         <Routes>
           <Route path="/" element={<NewSessionPage />} />
           <Route path="/sessions/:id" element={<SessionPage />} />
