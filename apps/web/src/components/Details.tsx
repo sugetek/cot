@@ -1,47 +1,104 @@
-import { Link } from "react-router";
-import type { Session } from "../lib/api";
+import type { Ref } from "react";
+import { Link, useNavigate } from "react-router";
+import type { PullRequest, RepoChanges, Session } from "../lib/api";
 import { tip } from "../lib/keys";
 import { environmentLink } from "../pages/Environments";
-import { BrandMark } from "./BrandIcon";
-import { Totals } from "./Changes";
-import { GitActions } from "./GitActions";
-import { useAgentName } from "./Options";
-import { AgentIcon, BoxIcon, BranchIcon, DiffIcon, RepoIcon, rowCls } from "./rows";
-import { useToast } from "./ui";
+import { PRMark, Totals } from "./Changes";
+import { BoxIcon, BranchIcon, DiffIcon, RepoIcon, rowCls } from "./rows";
+import { cx, menuItemCls, Popover, useToast } from "./ui";
 
-export function useCopyBranch() {
+function useCopy(what: string) {
   const toast = useToast();
-  return (branch: string) => navigator.clipboard?.writeText(branch).then(() => toast("Branch name copied"), () => toast("Could not copy the branch name", "error"));
+  return (text: string) => navigator.clipboard?.writeText(text).then(() => toast(`${what} copied`), () => toast(`Could not copy the ${what.toLowerCase()}`, "error"));
 }
 
-// A card beside the chat: where the agent works, and what became of its work.
-export function Details({ s, resting }: { s: Session; resting: boolean }) {
-  const agentName = useAgentName();
+export const useCopyBranch = () => useCopy("Branch name");
+
+const baseName = (name: string) => name.slice(name.lastIndexOf("/") + 1);
+
+function Checks({ pr }: { pr: PullRequest }) {
+  const { failed, pending, passed } = pr.checks;
+  if (pr.state === "merged" || pr.state === "closed") return null;
+  if (failed) return <span className="shrink-0 text-danger-text">{failed} failing</span>;
+  if (pending) return <span className="shrink-0">{pending} running</span>;
+  return passed ? <span role="img" aria-label="Checks passed" title="Checks passed" className="mr-2 size-1.5 shrink-0 rounded-full bg-live" /> : null;
+}
+
+// A pull request: opens on GitHub; its menu has the rest.
+function PRRow({ session, r, pr }: { session: string; r: RepoChanges; pr: PullRequest }) {
+  const nav = useNavigate();
+  const copy = useCopy("Link");
+  return (
+    <div className="relative" data-testid="pr-row">
+      <a href={pr.url} target="_blank" rel="noreferrer" title={pr.title} className="flex gap-2.5 rounded-control px-2 py-1.5 transition-colors duration-150 hover:bg-fill">
+        <span className="mt-0.5 flex shrink-0"><PRMark pr={pr} className="size-4" /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate pr-7 text-body">{pr.title}</span>
+          <span className="flex items-center gap-1.5 text-caption text-ink-soft">
+            <span className="truncate">{baseName(r.name)}</span>
+            <span className="shrink-0">#{pr.number}</span>
+            {r.files > 0 && <span className="shrink-0"><Totals c={r} /></span>}
+            <span className="ml-auto" />
+            <Checks pr={pr} />
+          </span>
+        </span>
+      </a>
+      <div className="absolute top-1 right-1">
+        <Popover label={`More for pull request #${pr.number}`} panelClass="top-full right-0 mt-1 w-44 p-1.5"
+          buttonClass="grid size-6 place-items-center rounded-code text-ink-soft transition-colors duration-150 hover:bg-fill-hover hover:text-ink"
+          button={<svg className="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden><circle cx="3.5" cy="8" r="1.2" /><circle cx="8" cy="8" r="1.2" /><circle cx="12.5" cy="8" r="1.2" /></svg>}>
+          {(close) => (
+            <>
+              <button type="button" className={menuItemCls} onClick={() => { close(); nav(`/sessions/${session}/changes`); }}>Show the changes</button>
+              <button type="button" className={menuItemCls} onClick={() => { close(); copy(pr.url); }}>Copy link</button>
+            </>
+          )}
+        </Popover>
+      </div>
+    </div>
+  );
+}
+
+// A card beside the chat: where the agent works, what it used, and what
+// became of its work. The thread knows the usage and fills usageRef with it.
+export function Details({ s, usageRef }: { s: Session; usageRef: Ref<HTMLDivElement> }) {
   const copy = useCopyBranch();
   const branch = s.changes?.branch;
-  const git = !!branch || !!s.changes?.repo_count || !!s.changes?.files;
+  const changes = `/sessions/${s.id}/changes`;
+  const git = !!s.changes?.repo_count || !!s.changes?.files;
+  const repos = s.changes?.git ?? [];
+  const prs = repos.filter((r) => r.pr);
   return (
-    <aside aria-label="Details" className="h-fit max-h-full divide-y divide-line glass *:p-1.5" data-testid="details">
-      <div data-testid="where">
-        <div className={rowCls}>
-          <BrandMark id={s.harness} className="size-4 shrink-0 text-ink-soft" fallback={<AgentIcon />} />
-          <span className="truncate">{agentName(s.harness)}</span>
-        </div>
-        {s.environment && <Link to={environmentLink(s.environment)} className={rowCls} {...tip("Environment settings")}><BoxIcon /><span className="truncate">{s.environment}</span></Link>}
+    <aside aria-label="Details" className="h-fit max-h-full glass" data-testid="details">
+      <div className="p-1.5" data-testid="where">
+        {s.environment ? <Link to={environmentLink(s.environment)} className={rowCls} {...tip("Environment settings")}><BoxIcon /><span className="truncate">{s.environment}</span></Link>
+          : <div className={cx(rowCls, "text-ink-soft")}><BoxIcon />Environment deleted</div>}
         {s.repos?.map((r) => <div key={r} className={rowCls} title={r}><RepoIcon /><span className="truncate">{r}</span></div>)}
+        {branch && (
+          <button type="button" className={rowCls} {...tip("Copy the branch name")} onClick={() => copy(branch)}>
+            <BranchIcon /><span className="truncate">{branch}</span>
+          </button>
+        )}
       </div>
+      <div ref={usageRef} className="border-t border-line p-1.5 empty:hidden" />
       {git && (
-        <div>
-          {branch && (
-            <button type="button" className={rowCls} {...tip("Copy the branch name")} onClick={() => copy(branch)}>
-              <BranchIcon /><span className="truncate">{branch}</span>
-            </button>
+        <div className="border-t border-line p-1.5">
+          {prs.length > 0 ? (
+            <>
+              <h2 className="px-2 pt-1 pb-0.5 text-caption font-medium text-ink-soft">Changes</h2>
+              {prs.map((r) => <PRRow key={r.path} session={s.id} r={r} pr={r.pr!} />)}
+              {repos.filter((r) => !r.pr && r.files > 0).map((r) => (
+                <Link key={r.path} to={changes} className={rowCls} {...tip("Open Changes", "changes")}>
+                  <DiffIcon /><span className="min-w-0 flex-1 truncate">{baseName(r.name)}</span><Totals c={r} />
+                </Link>
+              ))}
+            </>
+          ) : (
+            <Link to={changes} className={rowCls} aria-label="Show the changes" {...tip("Open Changes", "changes")}>
+              <DiffIcon /><span className="flex-1">Changes</span>
+              {s.changes?.files ? <Totals c={s.changes} /> : <span className="text-caption text-ink-soft">None</span>}
+            </Link>
           )}
-          {resting && <GitActions s={s} inline />}
-          <Link to={`/sessions/${s.id}/changes`} className={rowCls} aria-label="Show the changes" {...tip("Open Changes", "changes")}>
-            <DiffIcon /><span className="flex-1">Changes</span>
-            {s.changes?.files ? <Totals c={s.changes} /> : <span className="text-caption text-ink-soft">None</span>}
-          </Link>
         </div>
       )}
     </aside>

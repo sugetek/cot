@@ -31,9 +31,9 @@ export default async function ({ page, url, shot, step }) {
   await page.keyboard.press("Escape");
   step("cloned; started with the chosen model and mode");
 
-  await page.getByTestId("context").getByText("50%").click();
+  await page.getByTestId("details").getByTestId("context").getByText("50%").waitFor();
   await shot("11-context");
-  await page.getByRole("button", { name: "Compact now" }).click();
+  await page.getByTestId("context").getByRole("button", { name: "Compact" }).click();
   await page.getByTestId("context").getByText("50%").waitFor({ state: "detached", timeout: 20000 }); // the meter stays, emptier
   step("context shown and compacted");
 

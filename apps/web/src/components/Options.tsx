@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { get, type AuthStatus, type ConfigOption, type Harness, type Mode, type Usage } from "../lib/api";
 import { Button, Chevron, cx, inputCls, menuItemCls, Popover, quietPillCls, quietSelectCls } from "./ui";
-import { useCommands } from "../lib/keys";
+import { tip, useCommands } from "../lib/keys";
+import { usageRowCls } from "./rows";
 import { BrandMark } from "./BrandIcon";
 import { blockers, meters, resets, useResets } from "./PlanLimits";
 
@@ -179,22 +180,38 @@ export function OptionSelects({ config, values, modes, mode, disabled, boxed, pa
 const tokens = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
 // How full the agent's context window is, with a way to free it. Hidden
-// until the agent reports a figure.
-export function ContextMeter({ usage, onCompact, busy }: { usage?: Usage | null; onCompact?: () => void; busy?: boolean }) {
+// until the agent reports a figure. inline: a row of the session's details.
+export function ContextMeter({ usage, onCompact, busy, inline }: { inline?: boolean; usage?: Usage | null; onCompact?: () => void; busy?: boolean }) {
   if (!usage?.size) return null;
   const part = Math.min(1, usage.used / usage.size);
   const pct = Math.round(part * 100);
   const color = part > 0.85 ? "text-danger-text" : part > 0.65 ? "text-warning-text" : "text-ink-medium";
   const r = 7;
   const len = 2 * Math.PI * r;
+  const ring = (size: string) => (
+    <svg viewBox="0 0 18 18" className={cx("-rotate-90", size, color)} aria-hidden>
+      <circle cx="9" cy="9" r={r} fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="2.5" />
+      <circle cx="9" cy="9" r={r} fill="none" stroke="currentColor" strokeWidth="2.5" strokeDasharray={`${part * len} ${len}`} />
+    </svg>
+  );
+  if (inline) {
+    return (
+      <div className={usageRowCls} data-testid="context">
+        {ring("size-4 shrink-0")}
+        <span className="min-w-0 flex-1">
+          <span className="block">Context</span>
+          <span className="block truncate text-caption text-ink-soft">{tokens(usage.used)} of {tokens(usage.size)}</span>
+        </span>
+        {onCompact && <Button size="sm" disabled={busy} {...tip("Summarize the conversation to free context")} onClick={onCompact}>Compact</Button>}
+        <span className={cx("w-9 text-right text-caption tabular-nums", part > 0.65 ? color : "text-ink-soft")}>{pct}%</span>
+      </div>
+    );
+  }
   return (
     <Popover testId="context" label={`Context ${pct}% used`} panelClass="right-0 bottom-full mb-2 w-max max-w-72 p-3.5"
       buttonClass="flex items-center gap-1.5 rounded-control px-2 py-1 text-caption text-ink-soft tabular-nums transition-colors duration-150 hover:bg-fill hover:text-ink"
       button={<>
-        <svg viewBox="0 0 18 18" className={cx("size-3.5 -rotate-90", color)} aria-hidden>
-          <circle cx="9" cy="9" r={r} fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="2.5" />
-          <circle cx="9" cy="9" r={r} fill="none" stroke="currentColor" strokeWidth="2.5" strokeDasharray={`${part * len} ${len}`} />
-        </svg>
+        {ring("size-3.5")}
         {pct}%<span className="hidden sm:inline"> context</span>
       </>}>
       {(close) => (

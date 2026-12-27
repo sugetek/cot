@@ -107,6 +107,19 @@ export function NewSessionPage() {
                 submit();
               }}
             >
+              {/* Where it works: the environment, and the repositories. */}
+              <div className="relative flex flex-wrap items-center gap-x-3 gap-y-2 px-1">
+                {envs.length > 1 && (
+                  <label className="flex items-center gap-1.5 text-caption text-ink-soft">
+                    Environment
+                    <select className={cx(pillSelectCls, "text-label")} value={env ?? ""} onChange={(e) => setEnv(e.target.value)}>
+                      {envs.map((t) => <option key={t}>{t}</option>)}
+                    </select>
+                  </label>
+                )}
+                {envs.length === 1 && env && <Link to={environmentLink(env)} className="text-caption text-ink-soft hover:text-ink">Environment {env}</Link>}
+                <RepoPicker value={repos} onChange={setRepos} github={!!auth.data?.find((a) => a.id === "gh")?.connection} inRow />
+              </div>
               <div className="glass p-2 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft" {...img.drop}>
                 <Attachments images={img.images} onRemove={img.remove} />
                 <textarea
@@ -149,19 +162,6 @@ export function NewSessionPage() {
                   <button type="submit" aria-label={start.isPending ? "Preparing…" : "Start session"} {...tip("Start session")} disabled={!ready || start.isPending}
                     className={sendCls}>{start.isPending ? <Spinner className="size-3.5" /> : <SendIcon />}</button>
                 </div>
-              </div>
-              {/* Where it works: the environment, and the repositories. */}
-              <div className="relative flex flex-wrap items-center gap-x-3 gap-y-2 px-1">
-                {envs.length > 1 && (
-                  <label className="flex items-center gap-1.5 text-caption text-ink-soft">
-                    Environment
-                    <select className={cx(pillSelectCls, "text-label")} value={env ?? ""} onChange={(e) => setEnv(e.target.value)}>
-                      {envs.map((t) => <option key={t}>{t}</option>)}
-                    </select>
-                  </label>
-                )}
-                {envs.length === 1 && env && <Link to={environmentLink(env)} className="text-caption text-ink-soft hover:text-ink">Environment {env}</Link>}
-                <RepoPicker value={repos} onChange={setRepos} github={!!auth.data?.find((a) => a.id === "gh")?.connection} inRow />
               </div>
               {agent && !connected(agent) && (
                 <p className="px-1 text-warning-text">
