@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -291,6 +291,19 @@ function ToolInput({ input }: { input: unknown }) {
   );
 }
 
+const isCommand = (t: Tool) => t.kind === "execute" || commandOf(t.raw_input) !== undefined;
+
+// The command in full, as the row cuts it off, and what it printed.
+function CommandBody({ tool }: { tool: Tool }) {
+  const output = tool.content?.filter((c) => c.type === "text") ?? [];
+  return (
+    <div className="space-y-3">
+      {commandOf(tool.raw_input) !== undefined ? <ToolInput input={tool.raw_input} /> : <Command text={toolTitle(tool)} />}
+      {output.map((c, i) => <pre key={i} className="text-code-small whitespace-pre-wrap [overflow-wrap:anywhere]">{c.text}</pre>)}
+    </div>
+  );
+}
+
 function ToolBody({ tool }: { tool: Tool }) {
   return (
     <div className="space-y-3">
@@ -327,17 +340,19 @@ function toolTitle(t: Tool) {
   return bare && path ? `${word} ${path}` : word;
 }
 
-// A quiet line while closed; its output is a machine panel.
-function ToolCard({ tool }: { tool: Tool }) {
+// A quiet line while closed; its output is a machine panel. A command stays
+// closed even if it fails, and its panel has one height, so that the thread
+// does not move while commands run.
+function ToolCard({ tool, open, onOpen }: { tool: Tool; open: boolean | null; onOpen: (open: boolean) => void }) {
   const diffs = useMemo(() => tool.content?.filter((c) => c.type === "diff") ?? [], [tool.content]);
   const empty = !tool.content?.length && tool.raw_input == null;
-  const [open, setOpen] = useState<boolean | null>(null);
-  const isOpen = !empty && (open ?? (diffs.length > 0 || tool.status === "failed"));
+  const command = isCommand(tool) && !diffs.length;
+  const isOpen = !empty && (open ?? (diffs.length > 0 || (tool.status === "failed" && !command)));
   return (
     <div data-testid="tool-call">
       <button
         className={stepCls}
-        aria-expanded={isOpen} disabled={empty} onClick={() => setOpen(!isOpen)}
+        aria-expanded={isOpen} disabled={empty} onClick={() => onOpen(!isOpen)}
       >
         <StepIcon kind={diffs.length ? "edit" : tool.kind} status={tool.status} />
         <span className="min-w-0 truncate">{toolTitle(tool)}</span>
@@ -346,13 +361,23 @@ function ToolCard({ tool }: { tool: Tool }) {
           {tool.status && statusWord[tool.status]} {diffs.length > 0 && <DiffTotals diffs={diffs} />}
         </span>
       </button>
-      {isOpen && <div className="on-machine mt-1.5 rounded-tile bg-machine px-3 py-2.5 text-machine-ink shadow-machine"><ToolBody tool={tool} /></div>}
+      {isOpen && (
+        <div className={cx("on-machine mt-1.5 rounded-tile bg-machine px-3 py-2.5 text-machine-ink shadow-machine", command && "h-60 overflow-y-auto")}
+          tabIndex={command ? 0 : undefined} role={command ? "region" : undefined} aria-label={command ? "Command and output" : undefined}>
+          {command ? <CommandBody tool={tool} /> : <ToolBody tool={tool} />}
+        </div>
+      )}
     </div>
   );
 }
 
-// Steps that only look around. A finished run of them folds into one line, so
-// that answers, edits and problems stand out.
+function Step({ tool }: { tool: Tool }) {
+  const [open, setOpen] = useState<boolean | null>(null);
+  return <ToolCard tool={tool} open={open} onOpen={setOpen} />;
+}
+
+// Steps that only look around. A run of them is one line from the start, so that
+// answers, edits and problems stand out and the thread keeps its height.
 const routine: Record<string, (n: number) => string> = {
   read: (n) => `read ${n} file${n > 1 ? "s" : ""}`,
   search: (n) => `searched ${n === 1 ? "once" : `${n} times`}`,
@@ -361,10 +386,9 @@ const routine: Record<string, (n: number) => string> = {
   other: (n) => `${n} other step${n > 1 ? "s" : ""}`,
 };
 const routineKind = (t: Tool) => (!t.kind || t.kind === "think" ? "other" : t.kind);
-const isRoutine = (it: Item): it is ToolItem => it.t === "tool" && it.tool.status === "completed" && routineKind(it.tool) in routine && !it.tool.content?.some((c) => c.type === "diff");
+const isRoutine = (it: Item): it is ToolItem => it.t === "tool" && it.tool.status !== "failed" && routineKind(it.tool) in routine && !it.tool.content?.some((c) => c.type === "diff");
 // Shown as nothing, or not worth breaking up a run of steps.
-const isFiller = (it: Item) => it.t === "thought" || (it.t === "notice" && it.level === "info") || (it.t === "permission" && !!it.resolved && !rejected(it));
-const FOLD = 3;
+const isFiller = (it: Item) => it.t === "thought" || (it.t === "notice" && it.level === "info") || (it.t === "permission" && !rejected(it));
 
 type ToolItem = Extract<Item, { t: "tool" }>;
 type Row = { at: number; item: Item } | { at: number; steps: Item[] };
@@ -373,37 +397,42 @@ function toRows(items: Item[]): Row[] {
   const rows: Row[] = [];
   for (let i = 0; i < items.length; i++) {
     let end = i;
-    let n = 0;
     for (let j = i; isRoutine(items[i]) && j < items.length && (isRoutine(items[j]) || isFiller(items[j])); j++) {
-      if (isRoutine(items[j])) { n++; end = j; }
+      if (isRoutine(items[j])) end = j;
     }
     const last = rows[rows.length - 1];
-    if (n >= FOLD) rows.push({ at: i, steps: items.slice(i, end + 1) });
+    if (isRoutine(items[i])) rows.push({ at: i, steps: items.slice(i, end + 1) });
     // One thought after another reads as one.
     else if (items[i].t === "thought" && last && "item" in last && last.item.t === "thought")
       last.item = { ...last.item, text: `${last.item.text}\n\n${(items[i] as Extract<Item, { t: "thought" }>).text}` };
     else rows.push({ at: i, item: items[i] });
-    if (n >= FOLD) i = end;
+    i = end;
   }
   return rows;
 }
 
 function Steps({ items }: { items: Item[] }) {
   const [open, setOpen] = useState(false);
+  // Kept here: a step that was opened stays open when others join it.
+  const [first, setFirst] = useState<boolean | null>(null);
+  const tools = items.filter((it): it is ToolItem => it.t === "tool");
+  if (tools.length === 1) return <ToolCard tool={tools[0].tool} open={first} onOpen={(o) => { setFirst(o); setOpen(o); }} />;
   const counts = new Map<string, number>();
-  for (const it of items) if (it.t === "tool") counts.set(routineKind(it.tool), (counts.get(routineKind(it.tool)) ?? 0) + 1);
+  for (const { tool } of tools) counts.set(routineKind(tool), (counts.get(routineKind(tool)) ?? 0) + 1);
   const text = [...counts].map(([k, n]) => routine[k](n)).join(", ");
+  const now = tools.filter((it) => it.tool.status && it.tool.status in statusWord).pop()?.tool;
   return (
     <div data-testid="steps">
       <button className={stepCls} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <StepIcon kind={[...counts.keys()][0]} />
-        <span className="min-w-0 truncate">{text.charAt(0).toUpperCase() + text.slice(1)}</span>
+        <StepIcon kind={now ? now.kind : [...counts.keys()][0]} status={now?.status} />
+        <span className="min-w-0 truncate">{now ? toolTitle(now) : text.charAt(0).toUpperCase() + text.slice(1)}</span>
         <Chevron open={open} />
+        {now && <span className="ml-auto shrink-0 pl-2 text-caption">{tools.length} steps · {statusWord[now.status!]}</span>}
       </button>
       {open && (
         <div className="mt-1 ml-0.75 flex flex-col gap-1 border-l border-line pl-4">
           {/* Thoughts between looking-around steps only interrupt them. */}
-          {items.map((it) => it.t === "tool" ? <ToolCard key={it.key} tool={it.tool} /> : null)}
+          {tools.map((it, i) => i === 0 ? <ToolCard key={it.key} tool={it.tool} open={first} onOpen={setFirst} /> : <Step key={it.key} tool={it.tool} />)}
         </div>
       )}
     </div>
@@ -680,6 +709,8 @@ export function PlanPanel({ plan }: { plan?: PlanDoc }) {
   );
 }
 
+const atEnd = (el: HTMLElement, within = 1) => el.scrollHeight - el.scrollTop - el.clientHeight <= within;
+
 export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot }: {
   id: string;
   details?: boolean; // shown beside the chat: they have the plan and context usage
@@ -721,18 +752,28 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot }
     );
   }, [id, qc]);
 
+  // Moves to the end, unless the user scrolled up since the last time. The
+  // scroll event of that may still be on its way while text streams in, so
+  // compare positions here. Content that shrank also moves the view up, but
+  // leaves it at the end.
+  const follow = () => {
+    const el = scroller.current;
+    if (!el || !stick.current) return;
+    if (el.scrollTop < lastTop.current && !atEnd(el)) {
+      stick.current = false;
+      setAway(true);
+    } else el.scrollTop = el.scrollHeight;
+    lastTop.current = el.scrollTop;
+  };
   // Images load late and panes change size: stay at the end.
   useEffect(() => {
     const el = scroller.current!;
-    const o = new ResizeObserver(() => { if (stick.current) el.scrollTop = el.scrollHeight; });
+    const o = new ResizeObserver(follow);
     o.observe(el);
     o.observe(el.firstElementChild!);
     return () => o.disconnect();
-  }, []);
-  useEffect(() => {
-    const el = scroller.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(follow); // before the paint, or new text shows below the edge first
 
   // Opening a session connects in an instant: only mention it if it takes longer.
   const [offline, setOffline] = useState(false);
@@ -832,13 +873,17 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot }
       <div className="relative min-h-0 flex-1">
       <div
         ref={scroller}
-        className="h-full overflow-y-auto [scrollbar-gutter:stable_both-edges]"
+        // Following the end and the browser's own anchoring would fight.
+        className={cx("h-full overflow-y-auto [scrollbar-gutter:stable_both-edges]", !away && "[overflow-anchor:none]")}
         onScroll={(e) => {
           // Scroll events arrive a frame late, after more history may have
-          // grown the page: only scrolling up lets go of the end.
+          // grown the page: only scrolling up lets go of the end, by however
+          // little, and only scrolling back down takes hold again. That may
+          // stop short of an end that moved on meanwhile.
           const el = e.currentTarget;
-          if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) stick.current = true;
+          if (atEnd(el)) stick.current = true;
           else if (el.scrollTop < lastTop.current) stick.current = false;
+          else if (el.scrollTop > lastTop.current && atEnd(el, 120)) stick.current = true;
           lastTop.current = el.scrollTop;
           setAway(!stick.current);
         }}
@@ -862,7 +907,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot }
               case "plan":
                 return <Plan key={it.key} entries={it.entries} />;
               case "tool":
-                return <ToolCard key={it.key} tool={it.tool} />;
+                return <Steps key={it.key} items={[it]} />; // also here, to stay open when it fails
               case "permission":
                 return it !== pendingPerm && <Answered key={it.key} item={it} />;
               case "notice":
@@ -919,7 +964,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot }
       <div className={cx("mx-auto grid w-full max-w-3xl items-end gap-2 px-3 pb-2 sm:px-5", away && "grid-cols-[1fr_auto_1fr]")}>
       {away && (
         <button type="button" className={cx(floatCls, "pointer-events-auto col-start-2 row-start-1 inline-flex h-8 items-center gap-1.5 rounded-pill! px-3.5 text-label font-normal")}
-          onClick={() => { stick.current = true; setAway(false); const el = scroller.current!; el.scrollTop = el.scrollHeight; }}>
+          onClick={() => { stick.current = true; lastTop.current = 0; setAway(false); follow(); }}>
           Jump to latest <Chevron open className="-mr-0.5" />
         </button>
       )}
