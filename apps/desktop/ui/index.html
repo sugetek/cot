@@ -9,10 +9,14 @@
   <body data-tauri-drag-region>
     <main data-tauri-drag-region>
       <div class="logo"><img src="logo.svg" alt="" />Cot</div>
-      <h1>Connect to a server</h1>
-      <p>The address where Cot runs: this computer, or a Linux box in your tailnet.</p>
+      <h1>Where should Cot work?</h1>
+      <section id="here" hidden>
+        <button type="button">This Mac</button>
+        <p>In your own folders, with your own logins. The agent is not isolated.</p>
+      </section>
       <form>
-        <label for="server">Address</label>
+        <label for="server">A Cot server</label>
+        <p>The address where Cot runs, such as a Linux box in your tailnet.</p>
         <div class="row">
           <input id="server" autocomplete="off" autocapitalize="off" spellcheck="false" value="http://localhost:7780" />
           <button type="submit">Connect</button>

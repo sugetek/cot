@@ -12,6 +12,8 @@ The app was called Twinbox until December 2026.
 
 Read before larger changes: [features](docs/features.md), [architecture](docs/architecture.md), and [DESIGN.md](DESIGN.md) for anything visual. The repository layout is in the [README](README.md#repository-layout).
 
+- **Local folders are the exception.** `cotd --local` works in folders of the user's own computer, without sandboxes. The desktop app starts it as "This Mac", and its sessions can continue on a server and come back.
+
 ## How it fits together
 
 `browser, desktop app or cot CLI → cotd (API, authorization, SQLite) → runner (Incus) → cot-agent in the sandbox → the agent, over ACP`
@@ -20,7 +22,9 @@ Read before larger changes: [features](docs/features.md), [architecture](docs/ar
 - `cotd` talks to Incus only through the `runner.Runner` interface. Tests use `internal/runner/fake`.
 - The agent keeps events until `cotd` has stored them. Session history is an append-only event log.
 - `internal/tailnet` joins the tailnet and says who each caller is. `internal/auth` turns that, or a Unix uid, into a user.
-- `apps/desktop` (Tauri) shows the UI of a server. Treat that page as a web site: it may call `notify` and move the window, nothing else.
+- `apps/desktop` (Tauri) shows the UI of a server. Treat that page as a web site: it may call `notify` and move the window, nothing else. Only the page of the local `cotd` that the app started may also pick a folder and open a server.
+- `internal/driver/host` and `internal/service/local.go` are the local mode. A folder's path goes through `service.Folders`, never through `runner.Runner`, so that no remote runner gets one.
+- `internal/service/handoff.go` and `cloud.go` move sessions between a local cotd and a server; `internal/carry` packs the Git work. The local side always calls the server, never the other way round.
 - `internal/proto` is the contract between `cotd` and `cot-agent`. Change both sides together.
 
 ## Commands
@@ -71,7 +75,9 @@ sudo make e2e             # both
 - Apps in previews are untrusted. Serve them on the preview ports only (`internal/preview`), never on Cot's own origin, and never pass them Cot's or another session's cookies.
 - Only `/hooks/` may reach the internet (Tailscale Funnel or a proxy). Hook requests carry no user: check each one's signature before anything else, and act only as the automation's owner.
 - The one exception is `--public-listen`, for a TLS proxy in front of a cotd in a cloud. There, only a Google sign-in session cookie identifies the caller: no header, socket or tailnet identity may stand in for it (`auth.WithWebSession`). A Google account signs in only as the user an admin gave its verified email.
-- Cot tells the agent never to commit to the base branch and never to force-push. Keep that in the built-in `cot-commit-pr` skill.
+- `cotd --local` listens on loopback only and refuses every flag that would open it to others. There, only the cookie of `auth.Local` identifies a browser. It has no previews: a previewed page may call any port of its session's machine.
+- A local session's folder belongs to the user. Never delete it, switch its branches, or write to the user's own agent directories, such as `~/.claude`. Work that comes back from a server goes into it only when nothing there would be lost (`carry.Return`), and otherwise into a new worktree.
+- Cot tells the agent never to commit to the base branch and never to force-push. Keep that in the built-in `cot-commit-pr` skill, which local sessions get with the message (`localGitRules`).
 
 ## Conventions
 

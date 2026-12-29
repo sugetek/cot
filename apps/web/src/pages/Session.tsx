@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "re
 import { Link, NavLink, useLocation, useNavigate, useParams } from "react-router";
 import { del, get, post, type Session, type Work } from "../lib/api";
 import { useVisible } from "../lib/alerts";
-import { Badge, barCls, Button, Caution, cx, DoneMark, Empty, ErrorText, Field, inputCls, menuItemCls, Modal, Popover, Spinner, timeAgo } from "../components/ui";
+import { Badge, barCls, Button, Caution, cx, DoneMark, Empty, ErrorText, Field, inputCls, menuItemCls, Modal, Popover, Spinner, timeAgo, useToast } from "../components/ui";
 import { ChangesPanel, PRMark } from "../components/Changes";
 import { PlanPanel, SessionBadge, Thread, type PlanDoc } from "../components/Thread";
 import { FilesPanel } from "../components/Files";
@@ -12,6 +12,8 @@ import { PanelBar, SidePanel, useSidePanelWidth } from "../components/SidePanel"
 import { tip, useCommands, useShortcut, type ShortcutId } from "../lib/keys";
 import { Terminal } from "../components/Terminal";
 import { Details, useCopyBranch } from "../components/Details";
+import { ContinueModal } from "../components/Handoff";
+import { hostOf, openInCloud, useCloud, useCloudSessions, type CloudSession } from "../lib/cloud";
 import { useAgentName } from "../components/Options";
 import { environmentLink } from "./Environments";
 
@@ -38,7 +40,8 @@ function DeleteSessionModal({ s, onClose }: { s: Session; onClose: () => void })
     <Modal title="Delete session?" onClose={onClose}>
       <div className="space-y-4">
         <p>
-          {work.data?.shared
+          {s.folder ? <>This permanently deletes the conversation. The folder <span className="font-mono text-code-small break-all">{s.folder}</span> and its files stay.</>
+            : work.data?.shared
             ? "This permanently deletes the conversation. Its files are kept, because another session uses them too."
             : "This permanently deletes the conversation and every file in this session."}
         </p>
@@ -62,7 +65,7 @@ function DeleteSessionModal({ s, onClose }: { s: Session; onClose: () => void })
               ))}
             </ul>
           </Caution>
-        ) : work.data && !work.data.shared ? (
+        ) : work.data && !work.data.shared && !s.folder && !s.moved ? (
           <p className="text-ink-soft">No uncommitted or unpushed git work found.</p>
         ) : null}
         <ErrorText error={work.error ?? remove.error} />
@@ -205,7 +208,7 @@ export function SessionPage() {
   const preview = loc.pathname.endsWith("/preview");
   const planOpen = loc.pathname.endsWith("/plan");
   const q = useQuery({ queryKey: ["session", id], queryFn: () => get<Session>(`/sessions/${id}`), refetchInterval: 5000 });
-  const [dialog, setDialog] = useState<"rename" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"rename" | "delete" | "continue" | null>(null);
   const nav = useNavigate();
 
   // Looking at a finished session makes it read.
@@ -280,9 +283,10 @@ export function SessionPage() {
   }, [plan?.pending, plan?.requestId]); // eslint-disable-line react-hooks/exhaustive-deps
   useCommands(q.data ? [
     ...panels.filter((p) => p.there).map((p) => ({ id: p.key, label: `${p.open ? "Close" : "Open"} ${p.label}`, group: "Session", keys: p.key as ShortcutId, run: () => flip(p) })),
-    { id: "preview", label: `${preview ? "Close" : "Open"} Preview`, group: "Session", run: () => flip(previewPanel) },
+    ...(q.data.folder ? [] : [{ id: "preview", label: `${preview ? "Close" : "Open"} Preview`, group: "Session", run: () => flip(previewPanel) }]),
     ...(planPanel.there ? [{ id: "plan", label: `${planOpen ? "Close" : "Open"} Plan`, group: "Session", run: () => flip(planPanel) }] : []),
     ...(canDetail ? [{ id: "details", label: `${details ? "Hide" : "Show"} the details`, group: "Session", run: () => setWantDetails(!details) }] : []),
+    ...(q.data.folder && !q.data.moved ? [{ id: "continue", label: "Continue in the cloud…", group: "Session", run: () => setDialog("continue") }] : []),
     { id: "rename", label: "Rename session…", group: "Session", run: () => setDialog("rename") },
     { id: "delete", label: "Delete session…", group: "Session", run: () => setDialog("delete") },
   ] : []);
@@ -323,11 +327,12 @@ export function SessionPage() {
               button={<svg className="size-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden><path d="M3 4.5l3 3 3-3" strokeLinecap="round" strokeLinejoin="round" /></svg>}>
               {(close) => (
                 <>
+                  {s.folder && !s.moved && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("continue"); }}>Continue in the cloud…</button>}
                   <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("rename"); }}>Rename…</button>
                   <button type="button" className={cx(menuItemCls, "text-danger-text")} onClick={() => { close(); setDialog("delete"); }}>Delete…</button>
                   <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-line px-2.5 pt-2 pb-1 text-caption">
                     <dt className="text-ink-soft">Agent</dt><dd>{agentName(s.harness)}</dd>
-                    <dt className="text-ink-soft">Environment</dt><dd className="break-all">{s.environment || "Deleted"}</dd>
+                    <dt className="text-ink-soft">{s.folder ? "Folder" : "Environment"}</dt><dd className="break-all">{s.folder || s.environment || "Deleted"}</dd>
                     {!!s.repos?.length && <><dt className="text-ink-soft">{s.repos.length > 1 ? "Repositories" : "Repository"}</dt><dd className="break-all">{s.repos.join(", ")}</dd></>}
                     {s.changes?.branch && <><dt className="text-ink-soft">Branch</dt><dd className="font-mono break-all">{s.changes.branch}</dd></>}
                     <dt className="text-ink-soft">Folder</dt><dd className="font-mono break-all">{s.cwd}</dd>
@@ -357,7 +362,7 @@ export function SessionPage() {
           )}
           <Link {...toggle("/files", files, "files", "Files")}><FilesIcon /></Link>
           <Link {...toggle("/terminal", terminal, "terminal", "Terminal")}><TerminalIcon /></Link>
-          <Link {...toggle("/preview", preview, undefined, "Preview")}><PreviewIcon /></Link>
+          {!s.folder && <Link {...toggle("/preview", preview, undefined, "Preview")}><PreviewIcon /></Link>}
           {planPanel.there && <Link {...toggle("/plan", planOpen, undefined, "Plan")}><PlanIcon /></Link>}
         </nav>
       </header>
@@ -367,13 +372,14 @@ export function SessionPage() {
         )}
         <div className="min-h-0 flex-1"><Thread key={id} id={id} onPlan={setPlan} details={details} usageSlot={usageSlot} panelOpen={panelOpen} planShown={planOpen} onShowPlan={() => nav(`/sessions/${id}/plan`)} /></div>
       </div>
-      {details && <div className="col-start-2 row-start-2 min-h-0 overflow-y-auto pt-1 pr-3 pb-3"><Details s={s} usageRef={setUsageSlot} /></div>}
+      {details && <div className="col-start-2 row-start-2 min-h-0 overflow-y-auto pt-1 pr-3 pb-3"><Details s={s} usageRef={setUsageSlot} onContinue={s.folder && !s.moved ? () => setDialog("continue") : undefined} /></div>}
       {panelOpen && (
         <SidePanel width={side.width} change={side.change} className="col-start-1 row-start-2 xl:col-start-2 xl:row-span-2 xl:row-start-1">
           {changes ? <ChangesPanel key={id} s={s} /> : files ? <FilesPanel key={id} s={s} /> : preview ? <PreviewPanel key={id} s={s} /> : planOpen ? <PlanPanel plan={plan} /> : <SessionTerminal key={id} id={id} />}
         </SidePanel>
       )}
       {dialog === "delete" && <DeleteSessionModal s={s} onClose={() => setDialog(null)} />}
+      {dialog === "continue" && <ContinueModal s={s} onClose={() => setDialog(null)} />}
       {dialog === "rename" && <RenameModal s={s} onClose={() => setDialog(null)} />}
     </div>
   );
@@ -412,7 +418,7 @@ function SessionRow({ s }: { s: Session }) {
           <>
             <div className="flex items-center gap-2 text-caption text-ink-soft">
               {repos.length > 0 && <Monogram name={place(s)} />}
-              <span className="min-w-0 flex-1 truncate" data-testid="repos">{repos.join(", ") || "No repository"}</span>
+              <span className="min-w-0 flex-1 truncate" data-testid="repos">{s.moved ? `On ${s.moved.name}` : repos.join(", ") || "No repository"}</span>
               <span className="shrink-0 tabular-nums">{timeAgo(s.active_at).replace(" ago", "")}</span>
               {/* Only a mark: the group's heading says it in words. */}
               {waiting || busy ? <span aria-hidden className={cx("size-1.5 shrink-0 rounded-full", waiting ? "bg-warning-text" : "animate-live bg-live")} /> : done && <DoneMark />}
@@ -438,6 +444,35 @@ const groups: { name: string; has: (s: Session) => boolean }[] = [
 // In the order of the rail.
 export const ordered = (l: Session[]) => groups.flatMap((g) => l.filter(g.has));
 
+// The user's sessions on the server, below those on this computer.
+function CloudList() {
+  const toast = useToast();
+  const cloud = useCloud().data;
+  const q = useCloudSessions();
+  if (cloud?.state !== "ready") return null;
+  const row = (s: CloudSession) => (
+    <button key={s.id} type="button" title={s.title} onClick={() => openInCloud(s.url).catch((e) => toast(String(e), "error"))}
+      className="block w-full rounded-control px-2 py-2 text-left transition-colors duration-150 hover:bg-fill">
+      <span className="flex items-center gap-2 text-caption text-ink-soft">
+        <span className="min-w-0 flex-1 truncate">{s.repos?.join(", ") || "No repository"}</span>
+        <span className="shrink-0 tabular-nums">{timeAgo(s.active_at).replace(" ago", "")}</span>
+        {s.status === "waiting_permission" ? <span role="img" aria-label="Waiting on you" className="size-1.5 shrink-0 rounded-full bg-warning-text" />
+          : s.status === "running" || s.status === "starting" ? <span role="img" aria-label="Working" className="size-1.5 shrink-0 animate-live rounded-full bg-live" />
+          : s.unread && <DoneMark />}
+      </span>
+      <span className="mt-0.5 block truncate text-body text-ink-medium">{s.title || "New session"}</span>
+    </button>
+  );
+  return (
+    <section className="mb-2" data-testid="cloud-sessions">
+      <h2 className="flex justify-between gap-2 px-2 pt-1 pb-1 text-caption font-medium text-ink-soft"><span className="truncate">On {hostOf(cloud.url!)}</span>{q.data && <span className="tabular-nums" aria-hidden>{q.data.length}</span>}</h2>
+      <ErrorText error={q.error} />
+      {q.data?.length === 0 && <p className="px-2 py-1 text-ink-soft">No sessions there.</p>}
+      <div className="space-y-0.5">{q.data?.map(row)}</div>
+    </section>
+  );
+}
+
 export function SessionList() {
   const q = useSessions();
   const found = q.data ?? [];
@@ -455,6 +490,7 @@ export function SessionList() {
             </section>
           );
         })}
+        <CloudList />
       </div>
     </>
   );

@@ -41,6 +41,9 @@ type ErrorBody struct {
 type Server struct {
 	Svc *service.Service
 	Log *slog.Logger
+	// OpenURL makes an address that signs in the browser that opens it first;
+	// nil unless this is a local cotd (auth.Local).
+	OpenURL func() string
 }
 
 type handler func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error)
@@ -136,6 +139,40 @@ func (s *Server) Handler() http.Handler {
 			*store.User
 			SignedIn bool `json:"signed_in,omitempty"` // with a cookie, which Sign out ends
 		}{u, auth.SignedIn(r.Context())}, nil
+	}))
+	m.HandleFunc("POST "+v+"/local/open", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		if err := authz.Can(u, authz.SelfRead, authz.Resource{}); err != nil {
+			return nil, err
+		}
+		if s.OpenURL == nil {
+			return nil, fmt.Errorf("%w: only cotd --local gives out addresses that sign in", store.ErrNotFound)
+		}
+		return map[string]string{"url": s.OpenURL()}, nil
+	}))
+	// The server that a local cotd's sessions can continue on.
+	m.HandleFunc("GET "+v+"/local/cloud", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return svc.GetCloud(r.Context(), u)
+	}))
+	m.HandleFunc("PUT "+v+"/local/cloud", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		var req struct {
+			URL string `json:"url"`
+		}
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return svc.ConnectCloud(r.Context(), u, req.URL)
+	}))
+	m.HandleFunc("POST "+v+"/local/cloud/poll", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return svc.PollCloud(context.WithoutCancel(r.Context()), u) // the sign-in is given out once
+	}))
+	m.HandleFunc("DELETE "+v+"/local/cloud", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return nil, svc.DisconnectCloud(context.WithoutCancel(r.Context()), u)
+	}))
+	m.HandleFunc("GET "+v+"/local/cloud/sessions", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return svc.CloudSessions(r.Context(), u)
+	}))
+	m.HandleFunc("GET "+v+"/local/cloud/environments", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return svc.CloudEnvironments(r.Context(), u)
 	}))
 	m.HandleFunc("GET "+v+"/quota", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return svc.GetQuota(r.Context(), u)

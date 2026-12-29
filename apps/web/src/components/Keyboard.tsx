@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMatch, useNavigate } from "react-router";
 import { shortcuts, useCommands, useDesktopCommand, usePaletteCommands, useShortcut, type PaletteCommand, type Shortcut } from "../lib/keys";
+import { canPickFolder, pickFolder, useLocal } from "../lib/cloud";
 import { useMe } from "../lib/hooks";
 import { setThemeChoice } from "../lib/theme";
 import { ordered, useSessions } from "../pages/Session";
@@ -114,6 +115,7 @@ const order = ["Session", "Message", "Git", "Options", "Go to", "Sessions", "App
 export function Keyboard() {
   const nav = useNavigate();
   const admin = useMe().data?.role === "admin";
+  const local = useLocal();
   const sessions = ordered(useSessions().data ?? []);
   const open = useMatch("/sessions/:id/*")?.params.id;
   const [shown, setShown] = useState<"palette" | "help" | null>(null);
@@ -141,6 +143,11 @@ export function Keyboard() {
   useShortcut("newSession", () => nav("/"));
   useShortcut("settings", () => nav(settingsLink("general")));
   useDesktopCommand("settings", () => nav(settingsLink("general")));
+  const openFolder = async () => {
+    const folder = await pickFolder();
+    if (folder) nav("/", { state: { folder } });
+  };
+  useDesktopCommand("folder", openFolder);
   useShortcut("nextSession", () => step(1));
   useShortcut("prevSession", () => step(-1));
   useShortcut("waiting", waiting);
@@ -151,7 +158,8 @@ export function Keyboard() {
     { id: "new", label: "New session", group: "Go to", keys: "newSession", run: () => nav("/") },
     { id: "automations", label: "Automations", group: "Go to", run: () => nav("/automations") },
     ...(sessions.some((s) => s.status === "waiting_permission") ? [{ id: "waiting", label: "Next session waiting on you", group: "Go to", keys: "waiting" as const, run: waiting }] : []),
-    ...settingsSections(admin).map((s) => ({ id: `settings-${s.id}`, label: `Settings: ${s.label}`, group: "Go to", run: () => nav(settingsLink(s.id)) })),
+    ...(local && canPickFolder() ? [{ id: "folder", label: "Open folder…", group: "Go to", run: openFolder }] : []),
+    ...settingsSections(admin, local).map((s) => ({ id: `settings-${s.id}`, label: `Settings: ${s.label}`, group: "Go to", run: () => nav(settingsLink(s.id)) })),
     { id: "help", label: "Keyboard shortcuts", group: "Help", keys: "help", run: () => setShown("help") },
     ...(["system", "light", "dark"] as const).map((t) => ({ id: `theme-${t}`, label: `Theme: ${t[0].toUpperCase()}${t.slice(1)}`, group: "Appearance", run: () => setThemeChoice(t) })),
     ...sessions.filter((s) => s.id !== open).map((s) => ({ id: `session-${s.id}`, label: s.title || "New session", group: "Sessions", run: () => nav(`/sessions/${s.id}`) })),

@@ -1,6 +1,9 @@
 package incus
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParseVersion(t *testing.T) {
 	cases := map[string][3]int{"6.0.7": {6, 0, 7}, "6.23": {6, 23, 0}, "6.0.0-ubuntu1": {6, 0, 0}}
@@ -33,5 +36,31 @@ func TestDropTo(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatalf("dropTo = %v", got)
 		}
+	}
+}
+
+func TestSystemFiles(t *testing.T) {
+	files := map[string]string{}
+	for _, f := range systemFiles {
+		files[f.path] = f.content
+	}
+	if !strings.Contains(files["/etc/systemd/system/cot-agent.service"], "\nOOMPolicy=continue\n") {
+		t.Error("a process that runs out of memory would take the agent down")
+	}
+	if c, ok := files["/etc/systemd/system/tmp.mount"]; !ok || c != "" {
+		t.Error("tmp.mount is not masked: /tmp would be in memory")
+	}
+	if !strings.HasPrefix(files["/etc/tmpfiles.d/cot-tmp.conf"], "D /tmp 1777 root root ") {
+		t.Error("/tmp is not emptied at boot")
+	}
+}
+
+// Sandboxes made before a change to the system files must get it.
+func TestAgentSumCoversSystemFiles(t *testing.T) {
+	old, before := systemFiles, agentSum([]byte("agent"))
+	defer func() { systemFiles = old }()
+	systemFiles = old[:len(old)-1]
+	if agentSum([]byte("agent")) == before {
+		t.Error("a changed system file does not change the sum")
 	}
 }

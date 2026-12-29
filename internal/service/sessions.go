@@ -903,7 +903,7 @@ func (s *Service) DeleteSession(ctx context.Context, actor *store.User, id strin
 		if x, err = s.Store.GetSandboxByID(ctx, x.ID); err != nil {
 			return err
 		}
-		if !force {
+		if !force && e.Moved == nil {
 			if w := s.unsavedWork(ctx, x); w.Unsaved() {
 				return UnsavedWork{Work: w}
 			}

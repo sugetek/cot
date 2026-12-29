@@ -505,7 +505,24 @@ func (d *Driver) Stop(ctx context.Context, ref string) error {
 	if s == "stopped" {
 		return nil
 	}
+	if s == "running" {
+		d.emptyTmp(ctx, ref)
+	}
 	return d.state(ref, "stop")
+}
+
+// emptyTmp empties the /tmp of an environment that is about to be stopped, so
+// that temporary files of its setup script are neither in its snapshots nor
+// reported by the credential scan. Sandboxes empty theirs when they boot; so do
+// clones, which is why a failure here does not matter.
+func (d *Driver) emptyTmp(ctx context.Context, ref string) {
+	inst, _, err := d.c.GetInstance(ref)
+	if err != nil || inst.Config[cfgKind] != "environment" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	_, _ = d.Exec(ctx, ref, runner.ExecReq{Command: []string{"find", "/tmp", "-xdev", "-mindepth", "1", "-delete"}})
 }
 
 // Delete stops and deletes an instance and its snapshots. Missing instances
@@ -527,6 +544,9 @@ func (d *Driver) Delete(ctx context.Context, ref string) error {
 // ---------------------------------------------------------------------------
 // Environments
 
+// agentUnit runs the agent and, below it, everything a session starts. When
+// one of those runs out of memory, only that process dies: systemd's default,
+// OOMPolicy=stop, would stop the agent and with it the whole session.
 const agentUnit = `[Unit]
 Description=Cot in-sandbox agent
 After=local-fs.target
@@ -535,6 +555,7 @@ After=local-fs.target
 ExecStart=/usr/local/bin/cot-agent
 Restart=always
 RestartSec=1
+OOMPolicy=continue
 
 [Install]
 WantedBy=multi-user.target
@@ -557,6 +578,21 @@ ExecStart=/bin/sh -c "rm -f /etc/ssh/ssh_host_*key*; if command -v ssh-keygen >/
 [Install]
 WantedBy=multi-user.target
 `
+
+// tmpRule empties /tmp at each boot, as the tmpfs did, and removes what nobody
+// touched for ten days. It sorts before Debian's tmp.conf, so it wins.
+const tmpRule = "D /tmp 1777 root root 10d\n"
+
+// systemFiles are the files, besides the agent, that Cot keeps up to date in
+// every environment and sandbox.
+var systemFiles = []struct{ path, content string }{
+	{"/etc/systemd/system/cot-agent.service", agentUnit},
+	{"/etc/systemd/system/cot-firstboot.service", firstbootUnit},
+	// An empty unit is a masked one. Without it systemd mounts a tmpfs on
+	// /tmp, and files there count against the sandbox's memory limit.
+	{"/etc/systemd/system/tmp.mount", ""},
+	{"/etc/tmpfiles.d/cot-tmp.conf", tmpRule},
+}
 
 const bootstrapScript = `set -e
 id dev >/dev/null 2>&1 || useradd -m -u 1000 -s /bin/bash dev
@@ -649,8 +685,8 @@ func (d *Driver) CreateEnvironment(ctx context.Context, req runner.CreateEnviron
 	if err := d.state(req.Ref, "start"); err != nil {
 		return fmt.Errorf("start environment: %w", err)
 	}
-	// Wait for systemd to finish booting: early in boot it still mounts a
-	// fresh tmpfs on /tmp, which breaks tools writing temp files.
+	// Wait for systemd to finish booting: early in boot it still empties /tmp,
+	// which breaks tools writing temp files.
 	if err := d.waitBooted(ctx, req.Ref, 90*time.Second); err != nil {
 		return err
 	}
@@ -664,16 +700,25 @@ func (d *Driver) CreateEnvironment(ctx context.Context, req runner.CreateEnviron
 	return nil
 }
 
-// installUnits writes and enables the agent's services.
+// installUnits writes the system files and enables the agent's services.
 func (d *Driver) installUnits(ref string) error {
-	for unit, content := range map[string]string{"cot-agent.service": agentUnit, "cot-firstboot.service": firstbootUnit} {
-		if err := d.pushFile(ref, "/etc/systemd/system/"+unit, []byte(content), 0o644); err != nil {
-			return fmt.Errorf("install %s: %w", unit, err)
-		}
+	if err := d.installSystemFiles(ref); err != nil {
+		return err
+	}
+	for _, unit := range []string{"cot-agent.service", "cot-firstboot.service"} {
 		if err := d.c.CreateInstanceFile(ref, "/etc/systemd/system/multi-user.target.wants/"+unit, incus.InstanceFileArgs{
 			Type: "symlink", Content: strings.NewReader("/etc/systemd/system/" + unit), WriteMode: "overwrite",
 		}); err != nil {
 			return fmt.Errorf("enable %s: %w", unit, err)
+		}
+	}
+	return nil
+}
+
+func (d *Driver) installSystemFiles(ref string) error {
+	for _, f := range systemFiles {
+		if err := d.pushFile(ref, f.path, []byte(f.content), 0o644); err != nil {
+			return fmt.Errorf("install %s: %w", f.path, err)
 		}
 	}
 	return nil
@@ -894,17 +939,28 @@ func (d *Driver) Clone(ctx context.Context, req runner.CloneReq) (runner.CloneRe
 	return runner.CloneResult{TotalMS: time.Since(start).Milliseconds()}, nil
 }
 
-// cfgAgent records the hash of the agent binary installed in a Sandbox.
+// cfgAgent records the hash of the agent binary and system files installed in a
+// Sandbox.
 const cfgAgent = "user.cot.agent-sha256"
 
-// updateAgent installs the current agent binary in a stopped Sandbox whose
-// snapshot or last start had another one.
+// agentSum is the value of cfgAgent for an agent binary.
+func agentSum(bin []byte) string {
+	h := sha256.New()
+	h.Write(bin)
+	for _, f := range systemFiles {
+		fmt.Fprintf(h, "\x00%s\x00%s", f.path, f.content)
+	}
+	return fmt.Sprintf("%x", h.Sum(nil))
+}
+
+// updateAgent installs the current agent binary and system files in a stopped
+// Sandbox whose snapshot or last start had others.
 func (d *Driver) updateAgent(ref string) error {
 	bin, err := os.ReadFile(d.cfg.AgentBinary)
 	if err != nil {
 		return fmt.Errorf("read agent binary: %w", err)
 	}
-	sum := fmt.Sprintf("%x", sha256.Sum256(bin))
+	sum := agentSum(bin)
 	inst, etag, err := d.c.GetInstance(ref)
 	if err != nil {
 		return d.wrapNotFound(err)
@@ -914,6 +970,9 @@ func (d *Driver) updateAgent(ref string) error {
 	}
 	if err := d.pushFile(ref, "/usr/local/bin/cot-agent", bin, 0o755); err != nil {
 		return fmt.Errorf("install agent: %w", err)
+	}
+	if err := d.installSystemFiles(ref); err != nil {
+		return err
 	}
 	put := inst.Writable()
 	put.Config[cfgAgent] = sum

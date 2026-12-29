@@ -119,6 +119,25 @@ A session's web app is untrusted code that runs in the user's browser, so it mus
   - Every sandbox runs with `security.idmap.isolated=true` (unique host uid/gid range).
   - Pre-boot clone generalization clears `/etc/machine-id` and drops a first-boot marker so a oneshot unit regenerates SSH host keys and Docker engine IDs per clone.
   - Build snapshots are frozen/stopped, snapshotted, and scanned on the host against the immutable snapshot rootfs (`internal/credscan`) before any session can clone them.
+  - `/tmp` is on the root disk, not in memory, so that files there do not count against the memory limit. It is emptied at each boot and before a build is snapshotted. When a process runs out of memory, only that process ends, not `cot-agent` (`OOMPolicy=continue`). Stopped sandboxes get these system files, like the agent, at their next start.
+
+#### Local mode (`cotd --local`, `internal/driver/host`)
+
+On a user's own computer (Linux or macOS), `cotd` runs as that user with the host runner. An instance is a folder: commands, terminals and agents run in it directly, with the user's environment and the `PATH` of their login shell. `internal/agentd` runs inside `cotd` and is reached through an in-memory pipe, so its agents end with `cotd`; sessions are paused first and resume with the next message.
+
+- **State** is in `~/Library/Application Support/Cot` (macOS) or `~/.local/share/cot` (Linux), readable by the user only. The path of a folder is in `sandboxes.folder`.
+- **Identity:** macOS does not tell who owns a loopback connection, so the web listener (`127.0.0.1:7790`) accepts only a cookie (`auth.Local`). The browser gets it for a token that works once, printed at start or from `POST /api/v1/local/open` on the Unix socket.
+- **Exposure:** flags for the tailnet, public listeners and hooks are refused, and there are no previews.
+- **One per user:** a second `cotd --local` prints an address that opens the first and ends. The desktop app starts its bundled one with `--until-eof`, so that it also ends when the app crashes.
+
+#### Moving sessions to a server and back (`internal/carry`, `internal/cloud`)
+
+The local `cotd` is a client of the server's normal API; the server never calls the user's computer. In a tailnet or through an SSH tunnel, the connection says who the user is. A public server asks for a sign-in in the browser, and its session cookie is sealed in the local database.
+
+1. `carry.Pack` makes one commit of all files that Git does not ignore, on top of `HEAD`, with a temporary index and object store, and bundles it with the unpushed commits. The user's repository does not change.
+2. `POST /sessions/import` creates the session on the server with the conversation (only known kinds of events, no permission requests). After cloning, `carry.Unpack` applies the bundle, and what was uncommitted is uncommitted again. The next agent gets a summary, as after switching agents.
+3. `sessions.moved_json` marks the copy that was left; it accepts no messages until it is brought back or reopened.
+4. `carry.Return` fast-forwards the user's branch only if `HEAD` and the files are the ones that were sent, no other file would be overwritten and the branch is not the default one. Otherwise the work goes into a new worktree in `~/.cot/worktrees`.
 
 ### 2.3 In-Sandbox Agent (`cmd/cot-agent`, `internal/agentd`, `internal/acp`, `internal/proto`)
 
@@ -150,7 +169,7 @@ A session's web app is untrusted code that runs in the user's browser, so it mus
 ### 2.5 Clients (`apps/web`, `apps/desktop`, `cmd/cot`)
 
 - **Web UI / PWA (`apps/web`):** Single-page React 19 + TypeScript + Vite + Tailwind CSS application embedded directly into the `cotd` binary (`internal/web`). Uses TanStack Query for state/caching, `xterm.js` for terminals, and CodeMirror 6 for file editing. Ships a minimal PWA manifest and offline-only service worker (no stale asset caching).
-- **Desktop App (`apps/desktop`):** Tauri v2 shell for macOS that loads the selected server's Web UI. Treats remote server pages as untrusted web content—exposing only system notifications and window drag/zoom—while providing multi-server management, menu shortcuts, and Dock badge counts.
+- **Desktop App (`apps/desktop`):** Tauri v2 shell for macOS that loads the selected server's Web UI. Treats remote server pages as untrusted web content—exposing only system notifications and window drag/zoom—while providing multi-server management, menu shortcuts, and Dock badge counts. It bundles `cotd` for local folders; only the page of that `cotd` may also open the folder picker and show the server.
 - **CLI (`cmd/cot`):** Go CLI calling `cotd` over `/run/cot/cotd.sock` for administration, scripting, and local shell access.
 
 ---
@@ -186,6 +205,8 @@ A session's web app is untrusted code that runs in the user's browser, so it mus
 | **User → User** | `authz.Can` enforces strict owner-only access to sandboxes, sessions, terminals, and credentials (`404` for others, including admins). |
 | **Sandbox → Sandbox / Host / Tailnet** | Dedicated bridge (`twbxbr0`), NIC port isolation, Incus network ACL + host `nftables` guard, isolated Linux idmaps (`security.idmap.isolated`), and runner-derived vault paths. |
 | **Sandbox → Internet & Credentials** | Optional host allowlist (`eth0: none` + per-sandbox proxy); injectable tokens and network secrets replaced by placeholders in sandbox and swapped by the host egress proxy only on allowed hosts. |
+| **Local mode → the computer** | None: agents run as the user, by design. Other users of the computer are kept out by the cookie and the `0600` socket. |
+| **Local mode → server** | Only the owner can send a session, after seeing what goes. The server checks an import like any other request and treats its contents as data from the user. |
 | **Environment Builds** | Setup scripts receive no secrets; immutable snapshots are credential-scanned on the host before any session can clone them (no override). |
 | **Webhooks (`/hooks/`)** | Only `/hooks/` is exposed publicly; GitHub/Slack signatures verified before processing; delivery deduplication and hourly rate limits; runs execute strictly as the automation owner. |
 | **Secrets at Rest** | Secrets, hook secrets, runner secrets, and cloud-hub vault files encrypted with `/etc/cot/secrets.key` stored outside `/var/lib/cot`. |

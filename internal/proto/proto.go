@@ -208,7 +208,7 @@ type AckReq struct {
 // TextPayload carries text (messages, thoughts, deltas, notices).
 type TextPayload struct {
 	Text  string `json:"text"`
-	Level string `json:"level,omitempty"` // notices: info|warn|error
+	Level string `json:"level,omitempty"` // notices: info (progress, shown while it lasts)|note|warn|error
 }
 
 // SessionStartedPayload describes a started harness session.

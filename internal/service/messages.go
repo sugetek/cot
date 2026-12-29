@@ -153,6 +153,9 @@ func (s *Service) Prompt(ctx context.Context, actor *store.User, id, text string
 	if err != nil {
 		return err
 	}
+	if e.Moved != nil {
+		return movedErr(e)
+	}
 	if len(e.Queue) >= maxQueue {
 		return invalid("%d messages are waiting already; remove one or wait for the agent", maxQueue)
 	}
@@ -206,6 +209,9 @@ func (s *Service) deliver(ctx context.Context, x *store.Sandbox, e *store.Sessio
 // turn is already in the thread: record is false then.
 func (s *Service) send(ctx context.Context, x *store.Sandbox, e *store.Session, m store.QueuedMessage, record bool) error {
 	req := proto.PromptReq{Text: m.Text}
+	if x.Folder != "" {
+		req.Text = localGitRules(m.Text)
+	}
 	for _, id := range m.Images {
 		i, err := s.Store.GetImage(ctx, e.ID, id)
 		if err != nil {
@@ -317,6 +323,9 @@ func (s *Service) SendQueued(ctx context.Context, actor *store.User, id, message
 	e, err := s.Store.GetSession(ctx, id)
 	if err != nil {
 		return err
+	}
+	if e.Moved != nil {
+		return movedErr(e)
 	}
 	if working(e.Status) {
 		found := false

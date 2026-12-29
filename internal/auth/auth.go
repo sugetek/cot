@@ -15,8 +15,6 @@ import (
 	"net/http"
 	"strings"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/tuanna-hsp/cot/internal/store"
 )
 
@@ -80,15 +78,17 @@ func ConnContext(ctx context.Context, c net.Conn) context.Context {
 	if err != nil {
 		return ctx
 	}
-	var cred *unix.Ucred
-	var cerr error
-	err = raw.Control(func(fd uintptr) {
-		cred, cerr = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED)
-	})
-	if err != nil || cerr != nil || cred == nil {
+	p := Peer{}
+	err = raw.Control(func(fd uintptr) { p = peerCred(int(fd)) })
+	if err != nil || !p.OK {
 		return ctx
 	}
-	return context.WithValue(ctx, peerKey, Peer{UID: int(cred.Uid), PID: int(cred.Pid), OK: true})
+	return WithPeer(ctx, p)
+}
+
+// WithPeer marks a request as sent by p.
+func WithPeer(ctx context.Context, p Peer) context.Context {
+	return context.WithValue(ctx, peerKey, p)
 }
 
 // PeerFrom returns the caller's peer credentials.

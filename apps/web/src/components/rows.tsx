@@ -6,6 +6,10 @@ export const usageRowCls = "flex min-h-8 items-center gap-2.5 px-2 py-1 text-bod
 
 const icon = { className: "size-4 shrink-0 text-ink-soft", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.3, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
+export function CloudIcon() {
+  return <svg {...icon}><path d="M4.5 12.5a2.8 2.8 0 0 1-.3-5.6 4 4 0 0 1 7.7.6 2.5 2.5 0 0 1 0 5z" /></svg>;
+}
+
 export function BoxIcon() {
   return <svg {...icon}><path d="M8 1.8 13.5 4.8v6.4L8 14.2 2.5 11.2V4.8z" /><path d="M2.5 4.8 8 7.8l5.5-3M8 7.8v6.4" /></svg>;
 }

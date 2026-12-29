@@ -15,7 +15,7 @@ done
 wants() { case " $want " in *" $1 "*) ;; *) return 1 ;; esac; }
 want="$*"
 [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
-tmp=$(mktemp -d /var/tmp/cot-agents.XXXXXX) # /tmp is in memory
+tmp=$(mktemp -d /var/tmp/cot-agents.XXXXXX) # /tmp of builds made by an older Cot is in memory
 trap 'rm -rf "$tmp"' EXIT
 
 # A new environment may still be waiting for its network. It can get IPv6

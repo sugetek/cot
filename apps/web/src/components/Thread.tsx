@@ -1,3 +1,4 @@
+import { MovedBar } from "./Handoff";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -840,7 +841,8 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
     onError: (e) => toast((e as Error).message, "error"),
   });
 
-  const canCompact = st.commands.some((c) => c.name === "compact") && !running && status !== "starting";
+  const hasCompact = !sess.data?.moved && st.commands.some((c) => c.name === "compact");
+  const canCompact = hasCompact && !running && status !== "starting";
   useCommands([
     ...(running ? [{ id: "stop", label: "Stop the agent", group: "Message", run: () => cancel.mutate() }] : []),
     ...(canCompact ? [{ id: "compact", label: "Compact the conversation", group: "Message", run: () => compact.mutate() }] : []),
@@ -863,7 +865,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
         inline={details}
         usage={st.usage ?? sess.data?.usage}
         busy={running || status === "starting" || compact.isPending}
-        onCompact={st.commands.some((c) => c.name === "compact") ? () => compact.mutate() : undefined}
+        onCompact={hasCompact ? () => compact.mutate() : undefined}
       />
     </>
   );
@@ -914,6 +916,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
               case "notice":
                 return it.level === "error" ? <ErrorText key={it.key} error={it.text} />
                   : it.level === "warn" ? <Caution key={it.key}>{it.text}</Caution>
+                  : it.level === "note" ? <p key={it.key} className="text-caption break-words text-ink-soft" data-testid="note">{it.text}</p>
                   : null; // progress: see below
               case "switched":
                 if (it.reason === "limit") {
@@ -969,7 +972,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
           Jump to latest <Chevron open className="-mr-0.5" />
         </button>
       )}
-      {!running && status !== "starting" && sess.data && <GitActions s={sess.data} details={details} />}
+      {!running && status !== "starting" && sess.data && !sess.data.moved && <GitActions s={sess.data} details={details} />}
       </div>
       </div>
       </div>
@@ -984,7 +987,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
           {pendingPerm && <Approval item={pendingPerm} busy={answer.isPending} planShown={planShown} onShowPlan={onShowPlan} onAnswer={(o) => answer.mutate({ request_id: pendingPerm.requestId, option_id: o })} />}
         </div>
       )}
-      <Composer
+      {sess.data?.moved ? <MovedBar s={sess.data} /> : <Composer
         id={id}
         status={status}
         running={running}
@@ -997,7 +1000,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
         {!details && !panelOpen && meters}
         <AgentPicker harness={sess.data?.harness} disabled={running || status === "starting" || switchAgent.isPending} onPick={(h) => switchAgent.mutate(h)} />
         <OptionSelects part="options" {...options} />
-      </Composer>
+      </Composer>}
     </div>
   );
 }

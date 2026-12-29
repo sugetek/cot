@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useMatch } from "react-router";
 import { useAlerts, useCredentialAlerts } from "./lib/alerts";
 import { runCommand, tip, useCommands, useShortcut } from "./lib/keys";
+import { useLocal } from "./lib/cloud";
 import { useMe } from "./lib/hooks";
 import { Button, cx, Panel, Spinner, Tooltips } from "./components/ui";
 import { Keyboard } from "./components/Keyboard";
@@ -85,6 +86,7 @@ const WIDE = "(min-width: 48rem)"; // md
 
 export function App() {
   const me = useMe();
+  const local = useLocal();
   const loc = useLocation();
   const inSettings = loc.pathname.startsWith("/settings");
   useEffect(() => { if (!inSettings) rememberPage(loc.pathname + loc.search); }, [inSettings, loc.pathname, loc.search]);
@@ -177,10 +179,10 @@ export function App() {
             className={cx(iconButtonCls, inSettings && "bg-fill text-ink")}>
             <GearIcon />
           </Link>
-          <Link to="/automations" aria-label="Automations" {...tip("Automations")}
+          {!local && <Link to="/automations" aria-label="Automations" {...tip("Automations")}
             className={cx(iconButtonCls, loc.pathname.startsWith("/automations") && "bg-fill text-ink")}>
             <ClockIcon />
-          </Link>
+          </Link>}
         </nav>
       </aside>
       <main className={cx("lit min-h-0 min-w-0 flex-1 md:block", rail && "hidden")}>

@@ -41,6 +41,17 @@ func (s *Server) sessionRoutes(m *http.ServeMux, v string) {
 		// Finish (or clean up) even if the browser goes away.
 		return svc.StartSession(context.WithoutCancel(r.Context()), u, req)
 	}))
+	// A local cotd sends a session here to continue it.
+	m.HandleFunc("POST "+v+"/sessions/import", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		var req service.Transfer
+		if err := decodeMax(r, &req, service.MaxTransfer); err != nil {
+			return nil, err
+		}
+		return svc.ImportSession(context.WithoutCancel(r.Context()), u, req)
+	}))
+	m.HandleFunc("GET "+v+"/sessions/{id}/outgoing", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return svc.Outgoing(r.Context(), u, r.PathValue("id"))
+	}))
 	m.HandleFunc("GET "+v+"/harness-options", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return svc.HarnessOptions(r.Context(), u)
 	}))
@@ -141,6 +152,32 @@ func (s *Server) sessionRoutes(m *http.ServeMux, v string) {
 				return nil, fmt.Errorf("%w: previews work at Cot's address in your tailnet or on the machine that runs it, not at this public address", service.ErrInvalid)
 			}
 			return svc.OpenPreview(context.WithoutCancel(ctx), u, id, req.Port)
+		case "continue":
+			var req struct {
+				Environment string `json:"environment"`
+			}
+			if err := decode(r, &req); err != nil {
+				return nil, err
+			}
+			return svc.ContinueInCloud(context.WithoutCancel(ctx), u, id, req.Environment)
+		case "bring-back":
+			return svc.BringBack(context.WithoutCancel(ctx), u, id)
+		case "reopen":
+			return nil, svc.ReopenSession(context.WithoutCancel(ctx), u, id)
+		case "export":
+			var req service.ExportReq
+			if err := decode(r, &req); err != nil {
+				return nil, err
+			}
+			return svc.ExportSession(ctx, u, id, req)
+		case "moved":
+			var req struct {
+				Name string `json:"name"`
+			}
+			if err := decode(r, &req); err != nil {
+				return nil, err
+			}
+			return nil, svc.SetMoved(context.WithoutCancel(ctx), u, id, req.Name)
 		case "resume":
 			return svc.ResumeSession(context.WithoutCancel(ctx), u, id)
 		}

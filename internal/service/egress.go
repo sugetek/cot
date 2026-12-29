@@ -79,6 +79,9 @@ func (s *Service) sandboxEgress(ctx context.Context, x *store.Sandbox) egress.Po
 
 // applyEgress gives a stopped sandbox its environment's current policy.
 func (s *Service) applyEgress(ctx context.Context, x *store.Sandbox) error {
+	if x.Folder != "" {
+		return nil // it uses the user's own network
+	}
 	p := s.sandboxEgress(ctx, x)
 	if p.Restricted == policyOf(x).Restricted && slices.Equal(p.Allow, policyOf(x).Allow) {
 		return nil

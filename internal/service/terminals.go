@@ -164,10 +164,19 @@ func (s *Service) SessionShell(ctx context.Context, actor *store.User, id string
 		return nil, err
 	}
 	env := s.sandboxEnv(ctx, actor, x)
+	if x.Folder != "" {
+		ar := attachReq(req, env)
+		ar.Cwd, ar.Command = x.Folder, []string{"sh", "-c", `exec "${SHELL:-sh}" -l`}
+		return s.sessionShell(id, x, ar, req), nil
+	}
 	// The prompt would show the sandbox's name. Runs once, after .bashrc.
 	env["PROMPT_COMMAND"] = `PS1=${PS1//\\h/cot}; unset PROMPT_COMMAND`
 	ar := attachReq(req, env)
 	ar.Command = []string{"sh", "-c", `cd "$1" 2>/dev/null; ` + loginShell, "sh", e.Cwd}
+	return s.sessionShell(id, x, ar, req), nil
+}
+
+func (s *Service) sessionShell(id string, x *store.Sandbox, ar runner.AttachReq, req ShellReq) AttachFunc {
 	return func(ctx context.Context, stream io.ReadWriter) (int, error) {
 		defer func() {
 			// The idle time counts from when the terminal was last open.
@@ -175,7 +184,7 @@ func (s *Service) SessionShell(ctx context.Context, actor *store.User, id string
 		}()
 		defer s.trackAttach(x.ID)()
 		return s.openShell(id, x.DriverRef, ar).view(ctx, stream, req)
-	}, nil
+	}
 }
 
 // AttachFunc runs a prepared interactive session on stream and returns the

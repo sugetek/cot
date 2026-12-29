@@ -35,6 +35,7 @@ type Session struct {
 	SandboxID         string          `json:"sandbox_id"`
 	Sandbox           string          `json:"sandbox"`          // sandbox name
 	Environment       string          `json:"environment"`      // its name; "" if deleted
+	Folder            string          `json:"folder,omitempty"` // a local session's folder on this machine
 	WorkspaceStatus   string          `json:"workspace_status"` // the sandbox's status
 	OwnerUserID       string          `json:"owner_user_id"`
 	HarnessID         string          `json:"harness"`
@@ -71,9 +72,12 @@ type Session struct {
 	// BriefAfter is set when the agent has not seen the events after this
 	// one, because it took over from another agent.
 	BriefAfter *int64 `json:"-"`
+	// Moved is set when the session went on elsewhere. This copy is then only
+	// for reading.
+	Moved *Moved `json:"moved,omitempty"`
 }
 
-const sessCols = `e.id, e.sandbox_id, x.name, coalesce(t.name, ''), x.status, e.owner_user_id, e.harness_id, e.title, e.title_source, e.cwd, e.status, e.agent_ref, e.agent_acked_seq, e.provider_session_id, e.modes_json, e.mode_id, e.config_json, e.picks_json, e.usage_json, e.changes_json, e.unread, e.branch, e.created_at, e.updated_at, e.active_at, e.step, e.brief_after,
+const sessCols = `e.id, e.sandbox_id, x.name, coalesce(t.name, ''), x.folder, x.status, e.owner_user_id, e.harness_id, e.title, e.title_source, e.cwd, e.status, e.agent_ref, e.agent_acked_seq, e.provider_session_id, e.modes_json, e.mode_id, e.config_json, e.picks_json, e.usage_json, e.changes_json, e.unread, e.branch, e.created_at, e.updated_at, e.active_at, e.step, e.brief_after, e.moved_json,
 	(SELECT coalesce(json_group_array(json_array(r.url, r.path) ORDER BY r.position), '[]') FROM session_repos r WHERE r.session_id = e.id AND r.picked)`
 const sessFrom = ` FROM sessions e JOIN sandboxes x ON x.id = e.sandbox_id
 	LEFT JOIN environments t ON t.id = x.environment_id`
@@ -83,13 +87,19 @@ func scanSessions(rows *sql.Rows) ([]*Session, error) {
 	var out []*Session
 	for rows.Next() {
 		var e Session
-		var modes, config, picks, usage, changes, repos string
-		if err := rows.Scan(&e.ID, &e.SandboxID, &e.Sandbox, &e.Environment, &e.WorkspaceStatus, &e.OwnerUserID, &e.HarnessID, &e.Title, &e.TitleSource, &e.Cwd, &e.Status, &e.AgentRef, &e.AgentAckedSeq,
-			&e.ProviderSessionID, &modes, &e.ModeID, &config, &picks, &usage, &changes, &e.Unread, &e.Branch, &e.CreatedAt, &e.UpdatedAt, &e.ActiveAt, &e.Step, &e.BriefAfter, &repos); err != nil {
+		var modes, config, picks, usage, changes, repos, moved string
+		if err := rows.Scan(&e.ID, &e.SandboxID, &e.Sandbox, &e.Environment, &e.Folder, &e.WorkspaceStatus, &e.OwnerUserID, &e.HarnessID, &e.Title, &e.TitleSource, &e.Cwd, &e.Status, &e.AgentRef, &e.AgentAckedSeq,
+			&e.ProviderSessionID, &modes, &e.ModeID, &config, &picks, &usage, &changes, &e.Unread, &e.Branch, &e.CreatedAt, &e.UpdatedAt, &e.ActiveAt, &e.Step, &e.BriefAfter, &moved, &repos); err != nil {
 			return nil, err
 		}
 		if modes != "" {
 			e.Modes = json.RawMessage(modes)
+		}
+		if moved != "" {
+			e.Moved = &Moved{}
+			if err := json.Unmarshal([]byte(moved), e.Moved); err != nil {
+				return nil, err
+			}
 		}
 		raw := func(s string) json.RawMessage {
 			if s == "" {

@@ -33,7 +33,7 @@ After code changes, rebuild and restart with `scripts/dev-vm/dev-vm.sh sync`. Ot
 make vet && make test && make test-dev  # Go vet and unit tests (including dev build tag)
 cd apps/web && npm run typecheck        # Web UI typecheck
 make web-dev                            # Live-reload UI against a running cotd
-make desktop                            # Build the macOS Tauri app (needs Rust, Node 22+, Xcode CLT)
+make desktop                            # Build the macOS Tauri app (needs Rust, Go, Node 22+, Xcode CLT)
 ```
 
 End-to-end tests require root, Incus, and Chromium (run them inside the dev VM or a dedicated test host, never on a daily machine):
@@ -76,7 +76,8 @@ git tag v0.1.0 && git push origin v0.1.0
 | `internal/acp`, `internal/agentd`, `internal/proto` | ACP JSON-RPC client, `cot-agent` session manager & durable outbox, `cotd`↔`cot-agent` contract |
 | `internal/github`, `internal/keycheck`, `internal/cron`, `internal/ident` | GitHub API client, API key verification, cron parser, identifier validation |
 | `apps/web` | React + TypeScript + Vite + Tailwind web UI / PWA |
-| `apps/desktop` | Tauri v2 macOS desktop shell |
+| `apps/desktop` | Tauri v2 macOS desktop shell, with a bundled `cotd --local` |
+| `internal/driver/host`, `internal/carry`, `internal/cloud` | Local mode: runs in folders, packs Git work to move it, client of the server |
 | `scripts/install.sh`, `scripts/install-mac.sh`, `scripts/host-setup`, `scripts/dev-vm` | Release installer, Mac app installer, Linux host bootstrap & systemd units, macOS Lima dev VM |
 | `.github/workflows` | CI and release workflows |
 | `e2e` | End-to-end test suites (CLI isolation and browser sessions) |

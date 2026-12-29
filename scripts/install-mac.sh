@@ -80,7 +80,8 @@ main() {
   if running; then
     say "Quitting Cot"
     osascript -e "tell application \"$APP\" to quit" >/dev/null || true
-    for _ in 1 2 3 4 5 6 7 8 9 10; do running || break; sleep 1; done
+    # It pauses the sessions on this Mac first.
+    for _ in $(seq 1 20); do running || break; sleep 1; done
     ! running || die "Cot is still open. Quit it (Cmd-Q), then run this again"
   fi
 

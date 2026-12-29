@@ -30,7 +30,7 @@ const (
 )
 
 // AuthMountRoot is the neutral in-sandbox mount point for credentials. It must
-// not be under /run or /tmp: systemd mounts a tmpfs there at boot.
+// not be under /run or /tmp: both are emptied at boot.
 const AuthMountRoot = "/opt/cot/auth"
 
 // InstallScript installs or updates the agents whose IDs are its arguments. It is

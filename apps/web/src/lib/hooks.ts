@@ -6,7 +6,7 @@ export function useMe() {
 }
 
 export function useUIConfig() {
-  return useQuery<{ dev: boolean }>({
+  return useQuery<{ dev: boolean; local?: boolean }>({
     queryKey: ["ui-config"],
     queryFn: async () => (await fetch("/ui-config.json")).json(),
     staleTime: Infinity,
