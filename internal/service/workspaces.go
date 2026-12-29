@@ -84,9 +84,16 @@ type StartSessionReq struct {
 	Cwd string `json:"cwd,omitempty"`
 	// Folder is where a session of a local cotd works, on this machine.
 	Folder string `json:"folder,omitempty"`
+	// Worktree gives the session a working copy of its own, made from the
+	// last commit of the folder's repository, instead of the folder itself.
+	Worktree bool `json:"worktree,omitempty"`
 	// Prompt, if set, is sent as soon as the agent is ready.
 	Prompt string        `json:"prompt,omitempty"`
 	Images []proto.Image `json:"images,omitempty"`
+
+	// imported adds the conversation of a session from elsewhere, before the
+	// new one is set up.
+	imported func(sessionID string) error
 }
 
 // StartSession records a session and its sandbox, and sets them up in the
@@ -134,6 +141,19 @@ func (s *Service) StartSession(ctx context.Context, actor *store.User, req Start
 	if err != nil {
 		return nil, err
 	}
+	started := false
+	if req.Worktree {
+		dir, drop, err := s.newWorktree(ctx, req.Folder, req.Title)
+		if err != nil {
+			return nil, err
+		}
+		req.Folder = dir
+		defer func() {
+			if !started {
+				drop()
+			}
+		}()
+	}
 	var x *store.Sandbox
 	for try := 0; ; try++ {
 		if err := s.freeSlot(ctx, actor, ""); err != nil {
@@ -163,6 +183,9 @@ func (s *Service) StartSession(ctx context.Context, actor *store.User, req Start
 	for i := 0; err == nil && i < len(repos); i++ {
 		err = s.Store.PutSessionRepo(ctx, e.ID, repos[i])
 	}
+	if err == nil && req.imported != nil {
+		err = req.imported(e.ID)
+	}
 	if err == nil && (req.Prompt != "" || len(req.Images) > 0) {
 		var m store.QueuedMessage
 		if m, err = s.newMessage(ctx, e.ID, req.Prompt, req.Images); err == nil {
@@ -175,6 +198,7 @@ func (s *Service) StartSession(ctx context.Context, actor *store.User, req Start
 		s.discardSandbox(bg, x)
 		return nil, err
 	}
+	started = true
 	s.Audit.Record(ctx, actor.ID, "session.create", "session", e.ID, map[string]any{"sandbox": x.Name, "harness": h.ID, "repos": len(repos), "folder": req.Folder})
 	if fellBack != nil {
 		s.record(ctx, e.ID, proto.KindAgentSwitched, fellBack)
@@ -265,6 +289,9 @@ func (s *Service) launchAgent(ctx context.Context, owner *store.User, x *store.S
 	if x.Managed {
 		var err error
 		if e.Cwd, dirs, err = s.setupRepos(ctx, owner, x, e); err != nil {
+			return err
+		}
+		if err := s.applyImport(ctx, owner, x, e); err != nil {
 			return err
 		}
 		if _, bad := s.secretEnv(ctx, owner.ID, x.EnvironmentID); len(bad) > 0 {
@@ -662,9 +689,12 @@ func (s *Service) unsavedWork(ctx context.Context, x *store.Sandbox) Work {
 
 // SessionWork reports what deleting the session would lose.
 func (s *Service) SessionWork(ctx context.Context, actor *store.User, id string) (Work, error) {
-	_, x, err := s.ownSession(ctx, actor, id)
+	e, x, err := s.ownSession(ctx, actor, id)
 	if err != nil {
 		return Work{}, err
+	}
+	if e.Moved != nil { // the work went along
+		return Work{Known: true, Repos: []RepoWork{}}, nil
 	}
 	if s.sharedSandbox(ctx, x) {
 		return Work{Known: true, Repos: []RepoWork{}, Shared: true}, nil

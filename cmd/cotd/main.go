@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -86,6 +87,7 @@ func main() {
 		hooksURL    = flag.String("hooks-url", "", "public base URL whose /hooks/ a proxy forwards to the web listener, for GitHub and Slack triggers (instead of --tailscale-funnel)")
 	)
 	local := flag.Bool("local", false, "work in folders of this computer instead of sandboxes, as the user who runs cotd and for that user only")
+	untilEOF := flag.Bool("until-eof", false, "stop when standard input ends, as it does when the app that started cotd is gone")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 	if *showVersion {
@@ -99,7 +101,7 @@ func main() {
 		os.Exit(1)
 	}
 	cfg := config{
-		local:  *local,
+		local: *local, untilEOF: *untilEOF,
 		socket: *socket, dataDir: *dataDir, secretsKey: *secretsKey, bootstrap: *bootstrap,
 		webListen: *webListen, webHosts: splitList(*webHosts), previewPorts: previewPorts, tailscale: *tailscale, funnel: *funnel, noLocal: *noLocal, testAgent: *testAgent, baseImage: *baseImage,
 		publicListen: *pubListen, publicURL: strings.TrimSuffix(*pubURL, "/"), googleID: *googleID, googleSecretFile: *googleKey, googleDomain: *googleHD, hooksURL: strings.TrimSuffix(*hooksURL, "/"),
@@ -118,6 +120,15 @@ func main() {
 			log.Error("cotd failed", "err", err)
 			os.Exit(1)
 		}
+		url, err := openRunning(cfg.socket)
+		if err != nil {
+			log.Error("cotd failed", "err", err)
+			os.Exit(1)
+		}
+		if url != "" {
+			fmt.Println(openCot + url)
+			return
+		}
 	}
 	if err := run(log, cfg); err != nil {
 		log.Error("cotd failed", "err", err)
@@ -135,8 +146,12 @@ func splitList(s string) []string {
 	return out
 }
 
+// openCot begins the line of output with the address of a local cotd. The
+// desktop app reads it (local.rs).
+const openCot = "Open Cot: "
+
 type config struct {
-	local                      bool
+	local, untilEOF            bool
 	socket, dataDir, bootstrap string
 	secretsKey                 string
 	webListen                  string
@@ -172,6 +187,12 @@ func openSecrets(ctx context.Context, st *store.Store, path string) (seal.Box, e
 func run(log *slog.Logger, cfg config) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if cfg.untilEOF {
+		go func() {
+			_, _ = io.Copy(io.Discard, os.Stdin)
+			stop()
+		}()
+	}
 
 	if err := os.MkdirAll(cfg.dataDir, 0o700); err != nil {
 		return err
@@ -229,6 +250,9 @@ func run(log *slog.Logger, cfg config) error {
 		Audit: &audit.Log{Store: st, Log: log}, Defaults: cfg.defaults, Log: log, NoSandboxes: cfg.noLocal, BaseImage: cfg.baseImage, Version: version,
 		// Overridden only by the end-to-end tests.
 		GitHub: github.Client{BaseURL: os.Getenv("COT_GITHUB_API")},
+	}
+	if cfg.local {
+		svc.KnownServers = strings.Fields(os.Getenv("COT_SERVERS")) // from the desktop app
 	}
 	runners.Locate = svc.LocateRef
 	svc.Updater = selfUpdater(log)
@@ -496,7 +520,7 @@ func run(log *slog.Logger, cfg config) error {
 	if apiSrv.OpenURL != nil {
 		// Standard output is for the user or the app that started cotd; the
 		// log goes to standard error. The address works once.
-		fmt.Println("Open Cot: " + apiSrv.OpenURL())
+		fmt.Println(openCot + apiSrv.OpenURL())
 	}
 	log.Info("cotd listening", "socket", cfg.socket, "version", version)
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {

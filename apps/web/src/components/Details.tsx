@@ -4,7 +4,7 @@ import type { PullRequest, RepoChanges, Session } from "../lib/api";
 import { tip } from "../lib/keys";
 import { environmentLink } from "../pages/Environments";
 import { PRMark, Totals } from "./Changes";
-import { BoxIcon, BranchIcon, DiffIcon, RepoIcon, rowCls } from "./rows";
+import { BoxIcon, BranchIcon, CloudIcon, DiffIcon, RepoIcon, rowCls } from "./rows";
 import { cx, menuItemCls, Popover, useToast } from "./ui";
 
 function useCopy(what: string) {
@@ -61,7 +61,7 @@ function PRRow({ session, r, pr }: { session: string; r: RepoChanges; pr: PullRe
 
 // A card beside the chat: where the agent works, what it used, and what
 // became of its work. The thread knows the usage and fills usageRef with it.
-export function Details({ s, usageRef }: { s: Session; usageRef: Ref<HTMLDivElement> }) {
+export function Details({ s, usageRef, onContinue }: { s: Session; usageRef: Ref<HTMLDivElement>; onContinue?: () => void }) {
   const copy = useCopyBranch();
   const branch = s.changes?.branch;
   const changes = `/sessions/${s.id}/changes`;
@@ -81,6 +81,11 @@ export function Details({ s, usageRef }: { s: Session; usageRef: Ref<HTMLDivElem
           </button>
         )}
       </div>
+      {onContinue && (
+        <div className="border-t border-line p-1.5">
+          <button type="button" className={rowCls} onClick={onContinue}><CloudIcon />Continue in the cloud…</button>
+        </div>
+      )}
       <div ref={usageRef} className="border-t border-line p-1.5 empty:hidden" />
       {git && (
         <div className="border-t border-line p-1.5">

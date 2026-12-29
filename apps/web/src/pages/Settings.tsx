@@ -3,11 +3,13 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, NavLink, useParams } from "react-router";
 import { notifications } from "../lib/alerts";
 import { devUser, get, post } from "../lib/api";
+import { useLocal } from "../lib/cloud";
 import { useMe, useUIConfig } from "../lib/hooks";
 import { setThemeChoice, themeChoice, type ThemeChoice } from "../lib/theme";
 import { Button, Card, cx, ErrorText, inputCls, Kbd, Modal, Page, pillSelectCls, Spinner, useToast } from "../components/ui";
 import { runCommand, shortcuts } from "../lib/keys";
 import { AuditPage } from "./Audit";
+import { CloudPage } from "./Cloud";
 import { CredentialsPage } from "./Credentials";
 import { EnvironmentsPage } from "./Environments";
 import { SecretsPage } from "./Secrets";
@@ -32,6 +34,7 @@ const icon = (d: ReactNode) => (
 );
 const icons: Record<string, ReactNode> = {
   general: icon(<><path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" /><circle cx="10" cy="4.5" r="1.5" /><circle cx="6" cy="11.5" r="1.5" /></>),
+  cloud: icon(<path d="M4.5 12.5a2.8 2.8 0 0 1-.3-5.6 4 4 0 0 1 7.7.6 2.5 2.5 0 0 1 0 5z" />),
   credentials: icon(<><circle cx="5.5" cy="10.5" r="3" /><path d="M7.6 8.4 13.5 2.5M11.5 4.5l1.5 1.5M10 6l1.2 1.2" /></>),
   secrets: icon(<><rect x="3" y="7" width="10" height="7" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></>),
   skills: icon(<path d="M8 4.2C6.6 3 4.6 2.6 2.5 2.8v9.5c2.1-.2 4.1.2 5.5 1.4 1.4-1.2 3.4-1.6 5.5-1.4V2.8c-2.1-.2-4.1.2-5.5 1.4zM8 4.2v9.5" />),
@@ -44,7 +47,16 @@ const icons: Record<string, ReactNode> = {
 
 type Section = { id: string; label: string; page: () => ReactNode };
 
-function sections(admin: boolean): Section[][] {
+function sections(admin: boolean, local: boolean): Section[][] {
+  // On the user's own computer there are no sandboxes, and agents use the
+  // logins and skills they have there.
+  if (local) return [[
+    { id: "general", label: "General", page: () => <GeneralSettings /> },
+    { id: "cloud", label: "Cloud", page: () => <CloudPage /> },
+    { id: "secrets", label: "Secrets", page: () => <SecretsPage /> },
+    { id: "mcp", label: "MCP servers", page: () => <McpServersPage /> },
+    { id: "audit", label: "Audit log", page: () => <AuditPage /> },
+  ]];
   return [
     [
       { id: "general", label: "General", page: () => <GeneralSettings /> },
@@ -63,7 +75,7 @@ function sections(admin: boolean): Section[][] {
 }
 
 // For the command palette.
-export const settingsSections = (admin: boolean) => sections(admin).flat().map(({ id, label }) => ({ id, label }));
+export const settingsSections = (admin: boolean, local: boolean) => sections(admin, local).flat().map(({ id, label }) => ({ id, label }));
 
 function BackIcon() {
   return icon(<path d="M13 8H3.5M7.5 3.5 3 8l4.5 4.5" />);
@@ -72,6 +84,7 @@ function BackIcon() {
 // The sidebar while Settings is open.
 export function SettingsNav() {
   const admin = useMe().data?.role === "admin";
+  const local = useLocal();
   return (
     <div data-tauri-drag-region className="flex min-h-0 flex-1 flex-col">
       <Link to={sessionStorage.getItem(returnKey) ?? "/"}
@@ -80,7 +93,7 @@ export function SettingsNav() {
       </Link>
       <h1 className="mt-3 mb-1.5 px-2 text-caption font-medium text-ink-soft">Settings</h1>
       <nav aria-label="Settings sections" className="min-h-0 flex-1 overflow-y-auto">
-        {sections(admin).map((g, i) => (
+        {sections(admin, local).map((g, i) => (
           <div key={i} className={cx("flex flex-col gap-0.5", i > 0 && "mt-2 border-t border-line pt-2")}>
             {g.map((s) => (
               <NavLink key={s.id} to={settingsLink(s.id)}
@@ -99,7 +112,9 @@ export function SettingsNav() {
 export function SettingsPage() {
   const id = useParams().section;
   const admin = useMe().data?.role === "admin";
-  const s = sections(admin).flat().find((s) => s.id === id);
+  const ui = useUIConfig();
+  if (ui.isLoading) return null;
+  const s = sections(admin, !!ui.data?.local).flat().find((s) => s.id === id);
   if (!s) return <Navigate to={settingsLink("general")} replace />;
   return <>{s.page()}</>;
 }

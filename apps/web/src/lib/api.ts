@@ -251,6 +251,7 @@ export type Session = {
   step?: string; // what the agent does or asks for right now
   created_at: string;
   active_at: string; // when something last happened in the conversation
+  moved?: { name: string; url?: string }; // it went on elsewhere; this copy is only for reading
 };
 
 export type SessionEvent = {

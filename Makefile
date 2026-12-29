@@ -7,7 +7,7 @@ PREFIX ?= /usr/local
 # Build output directory (the dev VM builds from a read-only mount).
 BIN ?= bin
 
-.PHONY: build build-dev web web-dev test test-dev vet install dist desktop e2e e2e-isolation e2e-sessions clean
+.PHONY: build build-dev web web-dev test test-dev vet install dist desktop desktop-cotd e2e e2e-isolation e2e-sessions clean
 
 # The web UI is embedded into cotd; run `make web` before `make build` to
 # include it (without it cotd serves a placeholder page).
@@ -60,9 +60,22 @@ dist:
 	echo $(VERSION) > $(DIST)/VERSION
 	tar -C dist -czf $(DIST).tar.gz cot_linux_$(GOARCH)
 
-# The desktop app for this computer (needs Rust and Node).
-desktop:
-	cd apps/desktop && npm ci --no-audit --no-fund && npm run build
+# The desktop app for this computer (needs Rust, Node and Go). It brings the
+# cotd that works on this computer (cotd --local), named after the target as
+# Tauri wants it.
+DESKTOP_TARGET ?= $(shell rustc -vV | sed -n 's/^host: //p')
+DESKTOP_COTD := apps/desktop/src-tauri/binaries
+desktop: web desktop-cotd
+	cd apps/desktop && npm ci --no-audit --no-fund && npm run build -- --target $(DESKTOP_TARGET) --config src-tauri/cotd.conf.json $(DESKTOP_FLAGS)
+
+desktop-cotd:
+	mkdir -p $(DESKTOP_COTD)
+	for a in arm64 amd64; do CGO_ENABLED=0 GOOS=darwin GOARCH=$$a $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(DESKTOP_COTD)/cotd-$$a ./cmd/cotd || exit 1; done
+	case "$(DESKTOP_TARGET)" in \
+	  universal-*) lipo -create -output $(DESKTOP_COTD)/cotd-$(DESKTOP_TARGET) $(DESKTOP_COTD)/cotd-arm64 $(DESKTOP_COTD)/cotd-amd64 ;; \
+	esac
+	cp $(DESKTOP_COTD)/cotd-arm64 $(DESKTOP_COTD)/cotd-aarch64-apple-darwin
+	cp $(DESKTOP_COTD)/cotd-amd64 $(DESKTOP_COTD)/cotd-x86_64-apple-darwin
 
 # End-to-end suites on a prepared host: see e2e/README.md. They need root.
 e2e: e2e-isolation e2e-sessions

@@ -74,6 +74,11 @@ type Service struct {
 	// Folders is set in a local cotd, whose sessions all work in folders of
 	// this machine instead of sandboxes (see local.go).
 	Folders Folders
+	// Worktrees is where a local cotd puts working copies (default
+	// ~/.cot/worktrees), and KnownServers are the desktop app's servers.
+	Worktrees    string
+	KnownServers []string
+	signIn       cloudSignIn
 	// NoSandboxes is set when the embedded runner runs no sandboxes (package
 	// hub): every environment is on a remote runner.
 	NoSandboxes bool

@@ -153,6 +153,9 @@ func (s *Service) Prompt(ctx context.Context, actor *store.User, id, text string
 	if err != nil {
 		return err
 	}
+	if e.Moved != nil {
+		return movedErr(e)
+	}
 	if len(e.Queue) >= maxQueue {
 		return invalid("%d messages are waiting already; remove one or wait for the agent", maxQueue)
 	}
@@ -320,6 +323,9 @@ func (s *Service) SendQueued(ctx context.Context, actor *store.User, id, message
 	e, err := s.Store.GetSession(ctx, id)
 	if err != nil {
 		return err
+	}
+	if e.Moved != nil {
+		return movedErr(e)
 	}
 	if working(e.Status) {
 		found := false

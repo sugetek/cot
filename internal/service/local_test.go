@@ -209,6 +209,21 @@ func TestLocalRefusals(t *testing.T) {
 	}
 }
 
+func TestUnusedWorktreeIsRemoved(t *testing.T) {
+	e, _, folder := localSetup(t)
+	defer e.svc.Shutdown()
+	e.svc.Worktrees = filepath.Join(t.TempDir(), "wt")
+	refs := gitIn(t, folder, "for-each-ref")
+	_, err := e.svc.StartSession(context.Background(), e.alice, StartSessionReq{Harness: "echo", Folder: folder, Worktree: true,
+		imported: func(string) error { return errors.New("no") }})
+	if err == nil {
+		t.Fatal("started")
+	}
+	if left, _ := os.ReadDir(e.svc.Worktrees); len(left) != 0 || gitIn(t, folder, "for-each-ref") != refs {
+		t.Errorf("left %v", left)
+	}
+}
+
 func TestLocalGitRules(t *testing.T) {
 	for text, want := range map[string]bool{
 		"Commit all changes and create a pull request": true, "Push": true, "open a PR": true,

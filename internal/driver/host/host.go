@@ -313,6 +313,14 @@ func (r *Runner) Exec(ctx context.Context, ref string, req runner.ExecReq) (runn
 	return run(ctx, req.Command, r.merged(req.Env), req.Cwd, req.Stdin)
 }
 
+// RunIn runs a command as the user in a folder that need not be open.
+func (r *Runner) RunIn(ctx context.Context, folder string, req runner.ExecReq) (runner.ExecResult, error) {
+	if req.UID == 0 {
+		return runner.ExecResult{}, errRoot
+	}
+	return run(ctx, req.Command, r.merged(req.Env), folder, req.Stdin)
+}
+
 // Attach runs an interactive command on a PTY.
 func (r *Runner) Attach(ctx context.Context, ref string, req runner.AttachReq, stream io.ReadWriter) (int, error) {
 	i, err := r.running(ref)

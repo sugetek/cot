@@ -14,16 +14,22 @@ Users work with **sessions**, not containers. Cot manages the sandbox behind eac
 
 ## Local Folders
 
-`cotd --local` runs on your own computer, as you, and works in folders there instead of sandboxes. The desktop app does not start it yet. Start it in a terminal and open the address it prints, which works once:
-
-```bash
-cotd --local
-```
+Cot also works in folders of your own computer, as you, without sandboxes. In the Mac app, choose **This Mac**: the app starts Cot and stops it when you quit. **Open Folder…** (`⌘O`) picks a folder, and `⌘⇧L` switches between This Mac and your server. Without the app, run `cotd --local` in a terminal and open the address it prints, which works once.
 
 - **Your folder as it is:** the agent works on the branch that is checked out. Cot switches no branches and never deletes the folder; deleting a session removes only its conversation.
+- **Or a separate copy:** a new session can work in a Git worktree of its own, on a new branch from the last commit, in `~/.cot/worktrees`. Deleting the session leaves it there, for `git worktree remove`.
 - **Your own logins:** Claude Code and Codex use the accounts they are signed in to on the computer. They and their ACP adapters must be installed; the session says what to run if not.
 - **No isolation:** the agent can read your files and use your network, as if you had started it in a terminal. It asks for approval as its permission mode says.
 - **Not available here:** environments, previews (open your dev server in the browser), network secrets, skills managed in Cot, and pull request status.
+
+### Continue in the cloud
+
+A local session can go on at your Cot server, in a sandbox, while your computer is off. Connect the server once in **Settings → Cloud**. Its sessions then also show in the sidebar.
+
+- **Continue in the cloud…** sends the conversation, your unpushed commits and your uncommitted and new files. The dialog lists them first. Ignored files, such as `.env`, stay on your computer and are named. Nothing is pushed to GitHub, your folder stays as it is, and the session works on a new `cot/…` branch.
+- **Bring back** fetches the conversation and the work. It goes into your folder if nothing changed there since; otherwise into a new worktree, and the session says where.
+- **One copy at a time:** the copy that was left behind can only be read. **Use this copy again** opens it without what happened in the other one.
+- **Limits:** the folder must be in one Git repository whose `origin` is on GitHub or another https host, and the server needs access to it. At most 40 MB of work can move. Only sessions sent from this computer can be brought back to it.
 
 ## Multi-Agent Thread UI (ACP)
 
@@ -105,7 +111,7 @@ Run unattended coding tasks as regular sessions owned by you:
 ## Clients, Deployment & Multi-Machine Runners
 
 - **Web UI & PWA:** Responsive desktop and mobile interface with light/dark themes, keyboard shortcuts (`?` for help), and a command palette (`⌘K` / `Ctrl+K`). Over HTTPS (such as Tailscale), installs to your phone's home screen as a PWA.
-- **macOS Desktop App:** Lightweight Tauri v2 wrapper with native notifications, Dock unread count, overlay title bar, keyboard menu integration, and a multi-server switcher.
+- **macOS Desktop App:** Lightweight Tauri v2 wrapper with native notifications, Dock unread count, overlay title bar, keyboard menu integration, a multi-server switcher, and sessions in [local folders](#local-folders).
 - **CLI (`cot`):** Scriptable admin and user commands over `cotd`'s Unix socket (`cot environment`, `cot sandbox`, `cot auth`, `cot runner`, `cot user`, `cot audit`, with `--json` output).
 - **Flexible deployment:**
   - **Single Linux box:** Access locally on loopback, via `ssh -L`, or privately across devices with embedded Tailscale (`tsnet`).

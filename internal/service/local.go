@@ -12,6 +12,7 @@ import (
 	"github.com/tuanna-hsp/cot/internal/authz"
 	"github.com/tuanna-hsp/cot/internal/harness"
 	"github.com/tuanna-hsp/cot/internal/ident"
+	"github.com/tuanna-hsp/cot/internal/runner"
 	"github.com/tuanna-hsp/cot/internal/store"
 )
 
@@ -24,6 +25,8 @@ import (
 // from runner.Runner so that no remote runner is ever given a path.
 type Folders interface {
 	OpenFolder(ctx context.Context, ref, owner, folder, token string) error
+	// RunIn runs a command in a folder that need not be open.
+	RunIn(ctx context.Context, folder string, req runner.ExecReq) (runner.ExecResult, error)
 }
 
 // checkFolder validates the folder of a new session and returns its real path.
@@ -55,7 +58,7 @@ func checkFolder(p string) (string, error) {
 // is a local cotd.
 func (s *Service) checkPlace(req *StartSessionReq) error {
 	if s.Folders == nil {
-		if req.Folder != "" {
+		if req.Folder != "" || req.Worktree {
 			return invalid("this Cot server cannot open folders of your computer; pick a repository instead")
 		}
 		return nil

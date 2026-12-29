@@ -135,12 +135,16 @@ func (e *gitError) Error() string { return e.Msg }
 // git runs a script as dev with the owner's credentials. Arguments are passed
 // as "$1"..., never interpolated.
 func (s *Service) git(ctx context.Context, owner *store.User, x *store.Sandbox, timeout time.Duration, script string, args ...string) (string, error) {
+	return s.gitWith(ctx, owner, x, timeout, "", script, args...)
+}
+
+func (s *Service) gitWith(ctx context.Context, owner *store.User, x *store.Sandbox, timeout time.Duration, stdin, script string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	env := s.sandboxEnv(ctx, owner, x)
 	rootEnv(x, env)["GIT_TERMINAL_PROMPT"] = "0"
 	res, err := s.Runner.Exec(ctx, x.DriverRef, runner.ExecReq{
-		Command: append([]string{"sh", "-c", script, "sh"}, args...), UID: 1000, Cwd: workdir(x), Env: env})
+		Command: append([]string{"sh", "-c", script, "sh"}, args...), UID: 1000, Cwd: workdir(x), Env: env, Stdin: stdin})
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
 			return "", invalid("git did not finish within %s", timeout)

@@ -41,6 +41,9 @@ func (s *Service) SwitchAgent(ctx context.Context, actor *store.User, id, to str
 	if e, err = s.Store.GetSession(ctx, e.ID); err != nil {
 		return nil, err
 	}
+	if e.Moved != nil {
+		return nil, movedErr(e)
+	}
 	if e.HarnessID == h.ID {
 		return e, nil
 	}

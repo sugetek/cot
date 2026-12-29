@@ -200,7 +200,7 @@ export function usePaletteCommands() {
 }
 
 // The desktop app's menu asks for these, and so do buttons of the page.
-export const runCommand = (name: "palette" | "help" | "settings") => window.dispatchEvent(new CustomEvent("cot:command", { detail: name }));
+export const runCommand = (name: "palette" | "help" | "settings" | "folder") => window.dispatchEvent(new CustomEvent("cot:command", { detail: name }));
 export function useDesktopCommand(name: string, run: () => void) {
   const ref = useRef(run);
   ref.current = run;

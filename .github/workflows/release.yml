@@ -73,15 +73,19 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: apps/desktop/package-lock.json
+          cache-dependency-path: |
+            apps/desktop/package-lock.json
+            apps/web/package-lock.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
       - name: Build
-        working-directory: apps/desktop
         run: |
-          npm ci --no-audit --no-fund
-          npx tauri build --bundles app --target universal-apple-darwin --config "{\"version\":\"${VERSION#v}\"}"
+          echo "{\"version\":\"${VERSION#v}\"}" > "$RUNNER_TEMP/version.json"
+          make desktop DESKTOP_TARGET=universal-apple-darwin DESKTOP_FLAGS="--config $RUNNER_TEMP/version.json"
       - name: Upload
         env:
           GH_TOKEN: ${{ github.token }}

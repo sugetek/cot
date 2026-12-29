@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -53,12 +54,26 @@ func localDefaults(cfg *config, given map[string]bool) error {
 	// that would be all of the user's own services.
 	cfg.previewPorts = nil
 	cfg.bootstrap = fmt.Sprintf("%s:%d", localUserID(), os.Getuid())
-	// Another one would lose its socket to this one.
-	if c, err := net.DialTimeout("unix", cfg.socket, time.Second); err == nil {
-		c.Close()
-		return fmt.Errorf("Cot already runs on this computer (%s)", cfg.socket)
-	}
 	return nil
+}
+
+// openRunning returns an address that opens the local cotd that runs already,
+// or "" if none does. A second one would take the first one's socket.
+func openRunning(socket string) (string, error) {
+	c, err := net.DialTimeout("unix", socket, time.Second)
+	if err != nil {
+		return "", nil
+	}
+	c.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var out struct {
+		URL string `json:"url"`
+	}
+	if err := client.New(socket).Do(ctx, "POST", "/api/v1/local/open", nil, &out); err != nil {
+		return "", fmt.Errorf("Cot already runs on this computer (%s), but does not answer: %w", socket, err)
+	}
+	return out.URL, nil
 }
 
 var notID = regexp.MustCompile(`[^a-z0-9]+`)

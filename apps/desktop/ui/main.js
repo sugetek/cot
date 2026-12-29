@@ -4,21 +4,35 @@ const input = document.querySelector("#server");
 const submit = form.querySelector("button");
 const error = document.querySelector("#error");
 const saved = document.querySelector("#saved");
+const here = document.querySelector("#here");
+const mac = here.querySelector("button");
 
-async function connect(server) {
+function fail(e) {
+  error.textContent = String(e);
+  error.hidden = false;
+}
+
+// Runs a command that leaves this page if it works.
+async function go(button, busy, command, args) {
+  const text = button.textContent;
   error.hidden = true;
-  submit.disabled = true;
-  submit.textContent = "Connecting…";
-  input.value = server.replace(/\/$/, "");
+  submit.disabled = mac.disabled = true;
+  button.textContent = busy;
   try {
-    await invoke("connect", { server });
+    await invoke(command, args);
   } catch (e) {
-    error.textContent = String(e);
-    error.hidden = false;
-    submit.disabled = false;
-    submit.textContent = "Connect";
+    fail(e);
+    submit.disabled = mac.disabled = false;
+    button.textContent = text;
   }
 }
+
+function connect(server) {
+  input.value = server.replace(/\/$/, "");
+  return go(submit, "Connecting…", "connect", { server });
+}
+
+const local = () => go(mac, "Starting…", "connect_local");
 
 function button(text, label, run) {
   const b = document.createElement("button");
@@ -39,10 +53,17 @@ function list(servers) {
   }));
 }
 
+mac.onclick = local;
 form.onsubmit = (e) => { e.preventDefault(); connect(input.value); };
 
-// Go on with the last server, unless the user came here to choose one.
-invoke("servers").then(({ servers }) => {
-  list(servers);
-  if (servers[0] && location.hash !== "#choose") connect(servers[0]);
+// Go on where the user was last, unless they came here to choose, or because
+// that failed.
+const failed = new URLSearchParams(location.hash.slice(1)).get("error");
+if (failed) fail(failed);
+invoke("servers").then((c) => {
+  list(c.servers);
+  here.hidden = !c.here;
+  if (location.hash) return;
+  if (c.local && c.here) local();
+  else if (c.servers[0]) connect(c.servers[0]);
 });

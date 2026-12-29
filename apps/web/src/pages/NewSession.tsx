@@ -1,14 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { defaultEnvironment, get, installable, post, type AuthStatus, type Environment, type Harness, type HarnessOptions, type RepoPick, type Session } from "../lib/api";
+import { canPickFolder, pickFolder } from "../lib/cloud";
 import { useDraft } from "../lib/draft";
 import { useUIConfig } from "../lib/hooks";
 import { useImages } from "../lib/images";
 import { AttachButton, Attachments } from "../components/Attachments";
 import { choosable, OptionSelects } from "../components/Options";
 import { RepoPicker } from "../components/RepoPicker";
-import { cx, ErrorText, Inline, inputCls, pillSelectCls, quietPillCls, quietSelectCls, sendCls, SendIcon, Spinner } from "../components/ui";
+import { Button, cx, ErrorText, Inline, inputCls, pillSelectCls, quietPillCls, quietSelectCls, sendCls, SendIcon, Spinner } from "../components/ui";
 import { tip } from "../lib/keys";
 import { environmentLink } from "./Environments";
 import { settingsLink } from "./Settings";
@@ -53,6 +54,10 @@ export function NewSessionPage() {
   const local = !!ui.data?.local;
   const [folders] = useState(rememberedFolders);
   const [folder, setFolder] = useState(folders[0] ?? "");
+  const [worktree, setWorktree] = useState(false);
+  // "Open folder" of the desktop app comes here with one.
+  const opened = (useLocation().state as { folder?: string } | null)?.folder;
+  useEffect(() => { if (opened) setFolder(opened); }, [opened]);
   const environments = useQuery({ queryKey: ["environments"], queryFn: () => get<Environment[]>("/environments") });
   const harnesses = useQuery({ queryKey: ["harnesses"], queryFn: () => get<Harness[]>("/harnesses") });
   const auth = useQuery({ queryKey: ["auth"], queryFn: () => get<AuthStatus[]>("/auth") });
@@ -84,7 +89,7 @@ export function NewSessionPage() {
   const start = useMutation({
     mutationFn: () =>
       post<Session>("/sessions", {
-        ...(local ? { folder: folder.trim() } : { environment: env, repos }),
+        ...(local ? { folder: folder.trim(), worktree } : { environment: env, repos }),
         harness: agent!.id,
         prompt: prompt.trim() || undefined,
         images: img.images,
@@ -94,7 +99,7 @@ export function NewSessionPage() {
     onSuccess: (s) => {
       setPrompt("");
       if (local) {
-        const f = s.folder ?? folder.trim();
+        const f = worktree ? folder.trim() : s.folder ?? folder.trim();
         remember.set("folders", JSON.stringify([f, ...folders.filter((x) => x !== f)].slice(0, 10)));
       } else {
         remember.set("environment", env!);
@@ -133,8 +138,13 @@ export function NewSessionPage() {
                   <label className="flex items-center gap-2 text-caption text-ink-soft">
                     Folder
                     <input className={inputCls} list="cot-folders" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="~/code/myapp" spellCheck={false} autoCapitalize="off" autoCorrect="off" />
+                    {canPickFolder() && <Button type="button" size="sm" className="shrink-0" onClick={async () => { const f = await pickFolder(); if (f) setFolder(f); }}>Browse…</Button>}
                   </label>
                   <datalist id="cot-folders">{folders.map((f) => <option key={f} value={f} />)}</datalist>
+                  <label className="flex items-center gap-2 text-caption">
+                    <input type="checkbox" checked={worktree} onChange={(e) => setWorktree(e.target.checked)} />
+                    <span>Work in a separate copy <span className="text-ink-soft">(a Git worktree from the last commit, on a new branch)</span></span>
+                  </label>
                   <p className="text-caption text-ink-soft">The agent works on this computer without isolation: it can read your files and use your network.</p>
                 </div>
               ) : <div className="relative flex flex-wrap items-center gap-x-3 gap-y-2 px-1">
