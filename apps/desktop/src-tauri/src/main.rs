@@ -245,7 +245,9 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_opener::init())
+        // Its script would cancel clicks on links and call the plugin, which a
+        // server's page may not. `on_new_window` opens them instead.
+        .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .manage(Current::default())
         .invoke_handler(tauri::generate_handler![servers, connect, forget, notify])
         .menu(menu)
