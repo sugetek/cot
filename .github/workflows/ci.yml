@@ -54,6 +54,7 @@ jobs:
           go test ./internal/auth ./internal/carry ./internal/cloud ./internal/driver/host
           go test ./internal/service -run 'Local|Handoff|BringBack|Import|Worktree'
       - name: Desktop app
+        if: ${{ !cancelled() }} # Macs are scarce: show all failures in one run
         run: |
           (cd apps/desktop/src-tauri && cargo test --locked)
           make desktop

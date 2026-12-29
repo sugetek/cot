@@ -31,7 +31,8 @@ type LocalCot struct {
 
 func NewLocalCot(t *testing.T) LocalCot {
 	e, h, _ := localSetup(t)
-	e.svc.Worktrees = filepath.Join(t.TempDir(), "worktrees")
+	root, _ := filepath.EvalSymlinks(t.TempDir()) // a symlink on macOS
+	e.svc.Worktrees = filepath.Join(root, "worktrees")
 	t.Cleanup(e.svc.Shutdown)
 	return LocalCot{e, h}
 }
