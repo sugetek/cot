@@ -119,6 +119,7 @@ A session's web app is untrusted code that runs in the user's browser, so it mus
   - Every sandbox runs with `security.idmap.isolated=true` (unique host uid/gid range).
   - Pre-boot clone generalization clears `/etc/machine-id` and drops a first-boot marker so a oneshot unit regenerates SSH host keys and Docker engine IDs per clone.
   - Build snapshots are frozen/stopped, snapshotted, and scanned on the host against the immutable snapshot rootfs (`internal/credscan`) before any session can clone them.
+  - `/tmp` is on the root disk, not in memory, so that files there do not count against the memory limit. It is emptied at each boot and before a build is snapshotted. When a process runs out of memory, only that process ends, not `cot-agent` (`OOMPolicy=continue`). Stopped sandboxes get these system files, like the agent, at their next start.
 
 #### Local mode (`cotd --local`, `internal/driver/host`)
 

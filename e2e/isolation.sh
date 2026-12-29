@@ -92,6 +92,8 @@ case "$pb" in ghp_cotph*) [ "$pb" != "$pa" ] && ok "bob's sandbox has his own st
 sx alice sh -c 'grep -rqs ghp_alice_token /proc/[0-9]*/environ /home /tmp' && bad "alice's real gh token is in her sandbox" || ok "alice's real gh token is not in her sandbox"
 [ "$(sx alice sh -c 'echo $GIT_AUTHOR_EMAIL')" = alice@example.com ] && ok "git identity injected" || bad "git identity"
 [ "$(sx alice cat /etc/machine-id)" != "$(sx bob cat /etc/machine-id)" ] && ok "machine-ids differ" || bad "machine-ids differ"
+check "/tmp is on disk" sx alice sh -c '[ "$(stat -c %a /tmp)" = 1777 ] && [ "$(stat -f -c %T /tmp)" != tmpfs ]'
+check "running out of memory stops one process, not the agent" sx alice sh -c '[ "$(systemctl show -p OOMPolicy --value cot-agent)" = continue ]'
 check "dev is uid 1000 in docker group" sx alice sh -c 'id | grep -q "uid=1000(dev).*docker"'
 
 section "codex vault (dir_mount_rw)"
