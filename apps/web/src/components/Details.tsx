@@ -24,25 +24,31 @@ function Checks({ pr }: { pr: PullRequest }) {
   return passed ? <span role="img" aria-label="Checks passed" title="Checks passed" className="mr-2 size-1.5 shrink-0 rounded-full bg-live" /> : null;
 }
 
-// A pull request: opens on GitHub; its menu has the rest.
+// A pull request: opens on GitHub, except for its diff size, which opens the
+// changes. Links cannot nest, so the title's link is stretched over the row.
 function PRRow({ session, r, pr }: { session: string; r: RepoChanges; pr: PullRequest }) {
   const nav = useNavigate();
   const copy = useCopy("Link");
   return (
     <div className="relative" data-testid="pr-row">
-      <a href={pr.url} target="_blank" rel="noreferrer" title={pr.title} className="flex gap-2.5 rounded-control px-2 py-1.5 transition-colors duration-150 hover:bg-fill">
+      <div className="flex gap-2.5 rounded-control px-2 py-1.5 transition-colors duration-150 hover:bg-fill">
         <span className="mt-0.5 flex shrink-0"><PRMark pr={pr} className="size-4" /></span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate pr-7 text-body">{pr.title}</span>
+          <a href={pr.url} target="_blank" rel="noreferrer" title={pr.title} className="block after:absolute after:inset-0 after:rounded-control">
+            <span className="block truncate pr-7 text-body">{pr.title}</span>
+          </a>
           <span className="flex items-center gap-1.5 text-caption text-ink-soft">
             <span className="truncate">{baseName(r.name)}</span>
             <span className="shrink-0">#{pr.number}</span>
-            {r.files > 0 && <span className="shrink-0"><Totals c={r} /></span>}
+            {r.files > 0 && (
+              <Link to={`/sessions/${session}/changes`} aria-label={`Show the changes of pull request #${pr.number}`} {...tip("Open Changes", "changes")}
+                className="relative shrink-0 rounded-code underline-offset-2 hover:underline"><Totals c={r} /></Link>
+            )}
             <span className="ml-auto" />
             <Checks pr={pr} />
           </span>
         </span>
-      </a>
+      </div>
       <div className="absolute top-1 right-1">
         <Popover label={`More for pull request #${pr.number}`} panelClass="top-full right-0 mt-1 w-44 p-1.5"
           buttonClass="grid size-6 place-items-center rounded-code text-ink-soft transition-colors duration-150 hover:bg-fill-hover hover:text-ink"
