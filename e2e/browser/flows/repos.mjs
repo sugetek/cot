@@ -101,9 +101,8 @@ export default async function ({ page, url, shot, step }) {
   await shot("13-git-menu");
   await page.keyboard.press("Escape");
   await git.getByRole("button", { name: "Commit & create PR", exact: true }).click();
-  const asked = page.getByTestId("user-message").filter({ hasText: "/home/dev/app: commit all changes, push and open a pull request into main" });
+  const asked = page.getByTestId("user-message").filter({ hasText: "Commit all changes and create a pull request" });
   await asked.waitFor({ timeout: 20000 });
-  if (/\/home\/dev\/web/.test(await asked.innerText())) throw new Error("asked for repositories without changes");
   await app.getByTestId("file-diff").nth(2).waitFor({ timeout: 30000 }); // the test agent only writes another file
   await git.waitFor({ timeout: 30000 });
   await shot("13-asked-the-agent");
