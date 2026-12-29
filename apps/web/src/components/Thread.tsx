@@ -711,10 +711,11 @@ export function PlanPanel({ plan }: { plan?: PlanDoc }) {
 
 const atEnd = (el: HTMLElement, within = 1) => el.scrollHeight - el.scrollTop - el.clientHeight <= within;
 
-export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot }: {
+export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, panelOpen }: {
   id: string;
   details?: boolean; // shown beside the chat: they have the plan and context usage
   usageSlot?: HTMLElement | null; // where in the details
+  panelOpen?: boolean; // a side panel narrows the chat: the composer leaves out usage
   // Told the newest plan, so that the page can show it beside the chat.
   onPlan?: (p: PlanDoc | undefined) => void;
   planShown?: boolean;
@@ -993,7 +994,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot }
         stopping={cancel.isPending}
         left={<OptionSelects part="mode" {...options} />}
       >
-        {!details && meters}
+        {!details && !panelOpen && meters}
         <AgentPicker harness={sess.data?.harness} disabled={running || status === "starting" || switchAgent.isPending} onPick={(h) => switchAgent.mutate(h)} />
         <OptionSelects part="options" {...options} />
       </Composer>

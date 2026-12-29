@@ -365,7 +365,7 @@ export function SessionPage() {
         {s.workspace_status === "error" && (
           <div className="px-4"><ErrorText error="This session's copy of the environment is broken. You can still read the conversation." /></div>
         )}
-        <div className="min-h-0 flex-1"><Thread key={id} id={id} onPlan={setPlan} details={details} usageSlot={usageSlot} planShown={planOpen} onShowPlan={() => nav(`/sessions/${id}/plan`)} /></div>
+        <div className="min-h-0 flex-1"><Thread key={id} id={id} onPlan={setPlan} details={details} usageSlot={usageSlot} panelOpen={panelOpen} planShown={planOpen} onShowPlan={() => nav(`/sessions/${id}/plan`)} /></div>
       </div>
       {details && <div className="col-start-2 row-start-2 min-h-0 overflow-y-auto pt-1 pr-3 pb-3"><Details s={s} usageRef={setUsageSlot} /></div>}
       {panelOpen && (
