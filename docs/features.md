@@ -53,14 +53,14 @@ Cot drives coding agents through the **Agent Client Protocol (ACP)** in one unif
   - Mention workspace files with `@` and invoke agent commands with `/`.
   - View context window usage and compact conversations.
   - See images the agent shows: when a reply points to an image file in the sandbox with Markdown (`![a screenshot](/tmp/shot.png)`), the thread shows it. PNG, JPEG, GIF and WebP up to 10 MB are shown; the file is read each time, so a deleted file shows a note instead, and viewing a paused session resumes it. Cot gives every agent a built-in `cot-show-images` skill that explains this.
-  - Track live account plan limits (such as Claude's 5-hour/weekly limits and Codex rate limits) on the Credentials page and in the session: in the details, or beside the composer while those are hidden. Once a limit's reset time passes, usage is hidden until the agent reports it again; a limit that is still used up, such as a full weekly limit after the 5-hour one resets, stays visible.
+  - Track live account plan limits (such as Claude's 5-hour/weekly limits and Codex rate limits) on the Credentials page and in the session: in the details, or beside the composer while those are hidden and no side panel is open. Once a limit's reset time passes, usage is hidden until the agent reports it again; a limit that is still used up, such as a full weekly limit after the 5-hour one resets, stays visible.
 - **Attention & notifications:** Sessions that finish or wait for approval while you are elsewhere show an unread indicator and tab count, with optional browser or native desktop notifications.
 
 ## Built-in Workbench
 
 Every session includes side panels alongside the chat thread:
 
-- **Details:** On wide windows, a card beside the chat shows the environment, repositories and branch, plan and context usage, and the size of the changes or each pull request with its checks. Hide it with its button in the header; it gives way to an open side panel.
+- **Details:** On wide windows, a card beside the chat shows the environment, repositories and branch, plan and context usage, and the size of the changes or each pull request with its checks. Click a pull request to open it on GitHub, or its diff size to open Changes. Hide it with its button in the header; it gives way to an open side panel.
 - **Changes (`⌘⇧G`):** Inspect diffs per repository relative to the base branch (including uncommitted and untracked files), leave line comments and send them to the agent, and ask the agent to commit, push, and open a pull request. Cot instructs the agent never to commit directly to the base branch or force-push, and displays GitHub PR and check status. While a session is open, Cot checks its pull requests again every minute, so one merged or closed on GitHub shows without another turn.
 - **Files (`⌘⇧E`):** Browse non-ignored repository files and edit text files up to 1 MB in a CodeMirror editor. Saves check content hashes so you never accidentally overwrite a file the agent modified since you opened it.
 - **Terminal (``Ctrl+` ``):** Open a full interactive shell (`xterm.js` with resize) inside the session's repository. The shell stays alive when you navigate away and closes only when the session pauses or `cotd` restarts.
