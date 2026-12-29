@@ -14,6 +14,7 @@ package web
 
 import (
 	"embed"
+	"encoding/json"
 	"io/fs"
 	"net"
 	"net/http"
@@ -47,6 +48,8 @@ type Config struct {
 	// PreviewPorts lists the ports of this host that show the web apps of
 	// sessions (package preview), if any. The UI may frame them.
 	PreviewPorts func() []int
+	// Local is set for cotd --local, whose sessions work in folders.
+	Local bool
 }
 
 // Handler returns the guarded UI and API handler.
@@ -60,7 +63,7 @@ func Handler(cfg Config) http.Handler {
 	for _, h := range cfg.Hosts {
 		allowed[strings.ToLower(h)] = true
 	}
-	static := staticHandler()
+	static := staticHandler(cfg.Local)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// GitHub and Slack post events here from their own hosts. The
 		// requests carry no identity, so the browser checks below have
@@ -140,23 +143,19 @@ func frames(cfg Config, r *http.Request) string {
 }
 
 // UIConfig is served at /ui-config.json so the UI can adapt to the build.
-func uiConfig(w http.ResponseWriter, _ *http.Request) {
+func uiConfig(w http.ResponseWriter, local bool) {
 	w.Header().Set("Content-Type", "application/json")
-	if auth.DevBuild() {
-		_, _ = w.Write([]byte(`{"dev":true}`))
-		return
-	}
-	_, _ = w.Write([]byte(`{"dev":false}`))
+	_ = json.NewEncoder(w).Encode(map[string]bool{"dev": auth.DevBuild(), "local": local})
 }
 
-func staticHandler() http.Handler {
+func staticHandler(local bool) http.Handler {
 	sub, _ := fs.Sub(dist, "dist")
 	files := http.FileServerFS(sub)
 	_, err := fs.Stat(sub, "index.html")
 	built := err == nil
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/ui-config.json" {
-			uiConfig(w, r)
+			uiConfig(w, local)
 			return
 		}
 		if !built {

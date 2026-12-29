@@ -39,7 +39,8 @@ const MaxImage = 10 << 20
 const readImageScript = `[ -e "$1" ] || exit 3
 [ -f "$1" ] || exit 4
 [ "$(wc -c <"$1")" -le "$2" ] || exit 5
-exec base64 -w0 -- "$1"`
+[ -r "$1" ] || { echo "Permission denied" >&2; exit 1; }
+base64 <"$1" | tr -d '\n'`
 
 // imageTypes are the images that browsers show and that run no scripts.
 var imageTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true}
@@ -48,7 +49,7 @@ var imageTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/g
 // $3 is the checksum of the new content: a cut off transfer must not reach the
 // file. Writing in place keeps the mode, links and the inode others watch.
 const writeFileScript = `set -e
-sum() { sha256sum | cut -d' ' -f1; }
+sum() { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1; }
 tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
 cat >"$tmp"
 [ "$(sum <"$tmp")" = "$3" ] || exit 6

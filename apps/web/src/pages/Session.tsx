@@ -280,7 +280,7 @@ export function SessionPage() {
   }, [plan?.pending, plan?.requestId]); // eslint-disable-line react-hooks/exhaustive-deps
   useCommands(q.data ? [
     ...panels.filter((p) => p.there).map((p) => ({ id: p.key, label: `${p.open ? "Close" : "Open"} ${p.label}`, group: "Session", keys: p.key as ShortcutId, run: () => flip(p) })),
-    { id: "preview", label: `${preview ? "Close" : "Open"} Preview`, group: "Session", run: () => flip(previewPanel) },
+    ...(q.data.folder ? [] : [{ id: "preview", label: `${preview ? "Close" : "Open"} Preview`, group: "Session", run: () => flip(previewPanel) }]),
     ...(planPanel.there ? [{ id: "plan", label: `${planOpen ? "Close" : "Open"} Plan`, group: "Session", run: () => flip(planPanel) }] : []),
     ...(canDetail ? [{ id: "details", label: `${details ? "Hide" : "Show"} the details`, group: "Session", run: () => setWantDetails(!details) }] : []),
     { id: "rename", label: "Rename session…", group: "Session", run: () => setDialog("rename") },
@@ -327,7 +327,7 @@ export function SessionPage() {
                   <button type="button" className={cx(menuItemCls, "text-danger-text")} onClick={() => { close(); setDialog("delete"); }}>Delete…</button>
                   <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-line px-2.5 pt-2 pb-1 text-caption">
                     <dt className="text-ink-soft">Agent</dt><dd>{agentName(s.harness)}</dd>
-                    <dt className="text-ink-soft">Environment</dt><dd className="break-all">{s.environment || "Deleted"}</dd>
+                    <dt className="text-ink-soft">{s.folder ? "Folder" : "Environment"}</dt><dd className="break-all">{s.folder || s.environment || "Deleted"}</dd>
                     {!!s.repos?.length && <><dt className="text-ink-soft">{s.repos.length > 1 ? "Repositories" : "Repository"}</dt><dd className="break-all">{s.repos.join(", ")}</dd></>}
                     {s.changes?.branch && <><dt className="text-ink-soft">Branch</dt><dd className="font-mono break-all">{s.changes.branch}</dd></>}
                     <dt className="text-ink-soft">Folder</dt><dd className="font-mono break-all">{s.cwd}</dd>
@@ -357,7 +357,7 @@ export function SessionPage() {
           )}
           <Link {...toggle("/files", files, "files", "Files")}><FilesIcon /></Link>
           <Link {...toggle("/terminal", terminal, "terminal", "Terminal")}><TerminalIcon /></Link>
-          <Link {...toggle("/preview", preview, undefined, "Preview")}><PreviewIcon /></Link>
+          {!s.folder && <Link {...toggle("/preview", preview, undefined, "Preview")}><PreviewIcon /></Link>}
           {planPanel.there && <Link {...toggle("/plan", planOpen, undefined, "Plan")}><PlanIcon /></Link>}
         </nav>
       </header>

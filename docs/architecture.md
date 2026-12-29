@@ -120,6 +120,14 @@ A session's web app is untrusted code that runs in the user's browser, so it mus
   - Pre-boot clone generalization clears `/etc/machine-id` and drops a first-boot marker so a oneshot unit regenerates SSH host keys and Docker engine IDs per clone.
   - Build snapshots are frozen/stopped, snapshotted, and scanned on the host against the immutable snapshot rootfs (`internal/credscan`) before any session can clone them.
 
+#### Local mode (`cotd --local`, `internal/driver/host`)
+
+On a user's own computer (Linux or macOS), `cotd` runs as that user with the host runner. An instance is a folder: commands, terminals and agents run in it directly, with the user's environment and the `PATH` of their login shell. `internal/agentd` runs inside `cotd` and is reached through an in-memory pipe, so its agents end with `cotd`; sessions are paused first and resume with the next message.
+
+- **State** is in `~/Library/Application Support/Cot` (macOS) or `~/.local/share/cot` (Linux), readable by the user only. The path of a folder is in `sandboxes.folder`.
+- **Identity:** macOS does not tell who owns a loopback connection, so the web listener (`127.0.0.1:7790`) accepts only a cookie (`auth.Local`). The browser gets it for a token that works once, printed at start or from `POST /api/v1/local/open` on the Unix socket.
+- **Exposure:** flags for the tailnet, public listeners and hooks are refused, and there are no previews.
+
 ### 2.3 In-Sandbox Agent (`cmd/cot-agent`, `internal/agentd`, `internal/acp`, `internal/proto`)
 
 `cot-agent` is a static Go binary (`CGO_ENABLED=0`) installed into every build and updated automatically in stopped sandboxes whenever the host binary's hash changes.
@@ -186,6 +194,7 @@ A session's web app is untrusted code that runs in the user's browser, so it mus
 | **User → User** | `authz.Can` enforces strict owner-only access to sandboxes, sessions, terminals, and credentials (`404` for others, including admins). |
 | **Sandbox → Sandbox / Host / Tailnet** | Dedicated bridge (`twbxbr0`), NIC port isolation, Incus network ACL + host `nftables` guard, isolated Linux idmaps (`security.idmap.isolated`), and runner-derived vault paths. |
 | **Sandbox → Internet & Credentials** | Optional host allowlist (`eth0: none` + per-sandbox proxy); injectable tokens and network secrets replaced by placeholders in sandbox and swapped by the host egress proxy only on allowed hosts. |
+| **Local mode → the computer** | None: agents run as the user, by design. Other users of the computer are kept out by the cookie and the `0600` socket. |
 | **Environment Builds** | Setup scripts receive no secrets; immutable snapshots are credential-scanned on the host before any session can clone them (no override). |
 | **Webhooks (`/hooks/`)** | Only `/hooks/` is exposed publicly; GitHub/Slack signatures verified before processing; delivery deduplication and hourly rate limits; runs execute strictly as the automation owner. |
 | **Secrets at Rest** | Secrets, hook secrets, runner secrets, and cloud-hub vault files encrypted with `/etc/cot/secrets.key` stored outside `/var/lib/cot`. |

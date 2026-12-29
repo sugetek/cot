@@ -28,6 +28,7 @@ import (
 	"github.com/tuanna-hsp/cot/internal/audit"
 	"github.com/tuanna-hsp/cot/internal/auth"
 	"github.com/tuanna-hsp/cot/internal/client"
+	"github.com/tuanna-hsp/cot/internal/driver/host"
 	"github.com/tuanna-hsp/cot/internal/driver/incus"
 	"github.com/tuanna-hsp/cot/internal/github"
 	"github.com/tuanna-hsp/cot/internal/harness"
@@ -84,6 +85,7 @@ func main() {
 		googleHD    = flag.String("google-domain", "", "admit only Google Workspace accounts of this domain (still one Cot user each)")
 		hooksURL    = flag.String("hooks-url", "", "public base URL whose /hooks/ a proxy forwards to the web listener, for GitHub and Slack triggers (instead of --tailscale-funnel)")
 	)
+	local := flag.Bool("local", false, "work in folders of this computer instead of sandboxes, as the user who runs cotd and for that user only")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 	if *showVersion {
@@ -96,7 +98,8 @@ func main() {
 		log.Error("cotd failed", "err", fmt.Errorf("--preview-ports: %w", err))
 		os.Exit(1)
 	}
-	if err := run(log, config{
+	cfg := config{
+		local:  *local,
 		socket: *socket, dataDir: *dataDir, secretsKey: *secretsKey, bootstrap: *bootstrap,
 		webListen: *webListen, webHosts: splitList(*webHosts), previewPorts: previewPorts, tailscale: *tailscale, funnel: *funnel, noLocal: *noLocal, testAgent: *testAgent, baseImage: *baseImage,
 		publicListen: *pubListen, publicURL: strings.TrimSuffix(*pubURL, "/"), googleID: *googleID, googleSecretFile: *googleKey, googleDomain: *googleHD, hooksURL: strings.TrimSuffix(*hooksURL, "/"),
@@ -107,7 +110,16 @@ func main() {
 			ExtraDenyCIDRs: splitList(*denyExtra),
 		},
 		defaults: service.Defaults{Limits: runner.Limits{CPU: *cpu, Memory: *mem, DiskSize: *disk}, MaxRunning: *maxRunning, IdleTimeout: *idle},
-	}); err != nil {
+	}
+	if *local {
+		given := map[string]bool{}
+		flag.Visit(func(f *flag.Flag) { given[f.Name] = true })
+		if err := localDefaults(&cfg, given); err != nil {
+			log.Error("cotd failed", "err", err)
+			os.Exit(1)
+		}
+	}
+	if err := run(log, cfg); err != nil {
 		log.Error("cotd failed", "err", err)
 		os.Exit(1)
 	}
@@ -124,6 +136,7 @@ func splitList(s string) []string {
 }
 
 type config struct {
+	local                      bool
 	socket, dataDir, bootstrap string
 	secretsKey                 string
 	webListen                  string
@@ -173,7 +186,11 @@ func run(log *slog.Logger, cfg config) error {
 	box, boxErr := openSecrets(ctx, st, cfg.secretsKey)
 	var local runner.Runner
 	var drv *incus.Driver
-	if cfg.noLocal {
+	var folders service.Folders
+	if cfg.local {
+		h := &host.Runner{Dir: filepath.Join(cfg.dataDir, "sessions"), AgentBinary: cfg.driver.AgentBinary}
+		local, folders = h, h
+	} else if cfg.noLocal {
 		if boxErr != nil {
 			return fmt.Errorf("--no-local-runner keeps logins sealed with the secrets key: %w", boxErr)
 		}
@@ -203,8 +220,12 @@ func run(log *slog.Logger, cfg config) error {
 	if !cfg.testAgent {
 		delete(harnesses, harness.TestAgent)
 	}
+	if cfg.local {
+		harnesses = service.LocalHarnesses(harnesses)
+	}
 	svc := &service.Service{
-		Store: st, Runner: runners, Pool: runners, RunnerID: pool.LocalID, Harnesses: harnesses,
+		Folders: folders,
+		Store:   st, Runner: runners, Pool: runners, RunnerID: pool.LocalID, Harnesses: harnesses,
 		Audit: &audit.Log{Store: st, Log: log}, Defaults: cfg.defaults, Log: log, NoSandboxes: cfg.noLocal, BaseImage: cfg.baseImage, Version: version,
 		// Overridden only by the end-to-end tests.
 		GitHub: github.Client{BaseURL: os.Getenv("COT_GITHUB_API")},
@@ -272,8 +293,10 @@ func run(log *slog.Logger, cfg config) error {
 	if err := svc.Reconcile(ctx); err != nil {
 		log.Warn("reconcile failed", "err", err)
 	}
-	if err := svc.EnsureDefaultEnvironment(ctx); err != nil {
-		return fmt.Errorf("default environment: %w", err)
+	if !cfg.local {
+		if err := svc.EnsureDefaultEnvironment(ctx); err != nil {
+			return fmt.Errorf("default environment: %w", err)
+		}
 	}
 	// Runners keep secrets in memory only.
 	svc.RestoreSecrets(ctx, "")
@@ -339,11 +362,18 @@ func run(log *slog.Logger, cfg config) error {
 
 	// The socket directory must be traversable by every local user (the agent
 	// socket directory below it stays 0700).
-	if err := os.MkdirAll(filepath.Dir(cfg.socket), 0o755); err != nil {
+	dirMode, sockMode := os.FileMode(0o755), os.FileMode(0o666)
+	if cfg.local {
+		dirMode, sockMode = 0o700, 0o600
+	}
+	if err := os.MkdirAll(filepath.Dir(cfg.socket), dirMode); err != nil {
 		return err
 	}
-	if err := os.Chmod(filepath.Dir(cfg.socket), 0o755); err != nil {
-		return err
+	// Not in --local, where --socket may name a directory that others use.
+	if !cfg.local {
+		if err := os.Chmod(filepath.Dir(cfg.socket), dirMode); err != nil {
+			return err
+		}
 	}
 	_ = os.Remove(cfg.socket)
 	ln, err := net.Listen("unix", cfg.socket)
@@ -352,11 +382,15 @@ func run(log *slog.Logger, cfg config) error {
 	}
 	// Any local user may connect; identity comes from SO_PEERCRED and
 	// unmapped uids are rejected.
-	if err := os.Chmod(cfg.socket, 0o666); err != nil {
+	if err := os.Chmod(cfg.socket, sockMode); err != nil {
 		return err
 	}
 	previews := &preview.Pool{Backend: svc, Log: log, Resolve: func(r *http.Request) (*store.User, error) { return auth.Resolve(r, st) }}
 	apiSrv := &api.Server{Svc: svc, Log: log}
+	var localAuth *auth.Local
+	if cfg.local {
+		localAuth = &auth.Local{UID: os.Getuid()}
+	}
 	apiHandler, hooks := apiSrv.Handler(), apiSrv.HooksHandler()
 	srv := &http.Server{
 		Handler:           apiHandler,
@@ -378,10 +412,14 @@ func run(log *slog.Logger, cfg config) error {
 		if err != nil {
 			return err
 		}
-		webSrv = &http.Server{
-			Handler:           web.Handler(web.Config{API: apiHandler, Hooks: hooks, Hosts: cfg.webHosts, Port: web.PortOf(wl.Addr().String()), PreviewPorts: previews.Ports}),
-			ConnContext:       auth.TCPConnContext,
-			ReadHeaderTimeout: 10 * time.Second,
+		wc := web.Config{API: apiHandler, Hooks: hooks, Hosts: cfg.webHosts, Port: web.PortOf(wl.Addr().String()), PreviewPorts: previews.Ports}
+		webSrv = &http.Server{ConnContext: auth.TCPConnContext, ReadHeaderTimeout: 10 * time.Second}
+		if cfg.local {
+			wc.Local, wc.Hooks, wc.Auth = true, nil, localAuth.Handler()
+			webSrv.Handler, webSrv.ConnContext = localAuth.Identify(web.Handler(wc)), nil
+			apiSrv.OpenURL = func() string { return "http://" + wl.Addr().String() + localAuth.Path() }
+		} else {
+			webSrv.Handler = web.Handler(wc)
 		}
 		go func() {
 			if err := webSrv.Serve(wl); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -437,9 +475,17 @@ func run(log *slog.Logger, cfg config) error {
 			}
 		}()
 	}
+	stopped := make(chan struct{})
 	go func() {
 		<-ctx.Done()
+		if cfg.local {
+			// The agents run inside this process.
+			pctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			svc.PauseLocal(pctx)
+			cancel()
+		}
 		svc.Shutdown()
+		close(stopped)
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if webSrv != nil {
@@ -447,10 +493,16 @@ func run(log *slog.Logger, cfg config) error {
 		}
 		_ = srv.Shutdown(sctx)
 	}()
+	if apiSrv.OpenURL != nil {
+		// Standard output is for the user or the app that started cotd; the
+		// log goes to standard error. The address works once.
+		fmt.Println("Open Cot: " + apiSrv.OpenURL())
+	}
 	log.Info("cotd listening", "socket", cfg.socket, "version", version)
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	<-stopped
 	return nil
 }
 

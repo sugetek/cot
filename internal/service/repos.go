@@ -138,9 +138,9 @@ func (s *Service) git(ctx context.Context, owner *store.User, x *store.Sandbox, 
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	env := s.sandboxEnv(ctx, owner, x)
-	env["GIT_TERMINAL_PROMPT"] = "0"
+	rootEnv(x, env)["GIT_TERMINAL_PROMPT"] = "0"
 	res, err := s.Runner.Exec(ctx, x.DriverRef, runner.ExecReq{
-		Command: append([]string{"sh", "-c", script, "sh"}, args...), UID: 1000, Cwd: home, Env: env})
+		Command: append([]string{"sh", "-c", script, "sh"}, args...), UID: 1000, Cwd: workdir(x), Env: env})
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
 			return "", invalid("git did not finish within %s", timeout)
@@ -271,7 +271,7 @@ func (s *Service) GitHubBranches(ctx context.Context, actor *store.User, repo st
 }
 
 // listReposScript prints path, HEAD, branch and origin URL of every
-// repository under the home directory, tab-separated.
+// repository under the home directory, or a local session's folder, tab-separated.
 const listReposScript = `command -v git >/dev/null || exit 0
 ` + findRepos + ` | while IFS= read -r r; do
   cd "$r" 2>/dev/null || continue

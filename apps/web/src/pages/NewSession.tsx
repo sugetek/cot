@@ -3,11 +3,12 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { defaultEnvironment, get, installable, post, type AuthStatus, type Environment, type Harness, type HarnessOptions, type RepoPick, type Session } from "../lib/api";
 import { useDraft } from "../lib/draft";
+import { useUIConfig } from "../lib/hooks";
 import { useImages } from "../lib/images";
 import { AttachButton, Attachments } from "../components/Attachments";
 import { choosable, OptionSelects } from "../components/Options";
 import { RepoPicker } from "../components/RepoPicker";
-import { cx, ErrorText, Inline, pillSelectCls, quietPillCls, quietSelectCls, sendCls, SendIcon, Spinner } from "../components/ui";
+import { cx, ErrorText, Inline, inputCls, pillSelectCls, quietPillCls, quietSelectCls, sendCls, SendIcon, Spinner } from "../components/ui";
 import { tip } from "../lib/keys";
 import { environmentLink } from "./Environments";
 import { settingsLink } from "./Settings";
@@ -26,6 +27,16 @@ function rememberedRepos(env: string): RepoPick[] {
   }
 }
 
+// The folders of earlier local sessions, the last one first.
+function rememberedFolders(): string[] {
+  try {
+    const v = JSON.parse(remember.get("folders") || "[]");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 // The agent's own default comes first. It stays "" so that the agent decides,
 // also when its settings change.
 export function modeChoices(m: NonNullable<HarnessOptions[string]["modes"]>) {
@@ -38,6 +49,10 @@ export function modeChoices(m: NonNullable<HarnessOptions[string]["modes"]>) {
 export function NewSessionPage() {
   const qc = useQueryClient();
   const nav = useNavigate();
+  const ui = useUIConfig();
+  const local = !!ui.data?.local;
+  const [folders] = useState(rememberedFolders);
+  const [folder, setFolder] = useState(folders[0] ?? "");
   const environments = useQuery({ queryKey: ["environments"], queryFn: () => get<Environment[]>("/environments") });
   const harnesses = useQuery({ queryKey: ["harnesses"], queryFn: () => get<Harness[]>("/harnesses") });
   const auth = useQuery({ queryKey: ["auth"], queryFn: () => get<AuthStatus[]>("/auth") });
@@ -49,7 +64,8 @@ export function NewSessionPage() {
   const envs = (environments.data ?? []).map((t) => t.name);
   const env = envs.includes(envPick) ? envPick : envs.includes(defaultEnvironment) ? defaultEnvironment : envs[0];
   const agents = (harnesses.data ?? []).filter((h) => h.acp_command?.length);
-  const connected = (h: Harness) => h.strategy !== "env_token" || h.optional || !!auth.data?.find((a) => a.id === h.id)?.connection;
+  // On this computer, agents use the logins they already have.
+  const connected = (h: Harness) => local || h.strategy !== "env_token" || h.optional || !!auth.data?.find((a) => a.id === h.id)?.connection;
   const agent = agents.find((h) => h.id === agentPick) ?? agents.find((h) => h.id === "claude") ?? agents.find(installable) ?? agents[0];
 
   const [repos, setRepos] = useState<RepoPick[]>([]);
@@ -63,24 +79,28 @@ export function NewSessionPage() {
   const [mode, setMode] = useState("");
   useEffect(() => { setConfig({}); setMode(""); }, [agent?.id]);
 
-  const ready = !!env && !!agent && connected(agent);
+  const ready = (local ? !!folder.trim() : !!env) && !!agent && connected(agent);
 
   const start = useMutation({
     mutationFn: () =>
       post<Session>("/sessions", {
-        environment: env,
+        ...(local ? { folder: folder.trim() } : { environment: env, repos }),
         harness: agent!.id,
         prompt: prompt.trim() || undefined,
         images: img.images,
-        repos,
         mode_id: mode || undefined,
         config: Object.fromEntries(choosable(options?.config).map((o) => [o.id, config[o.id] ?? o.currentValue])),
       }),
     onSuccess: (s) => {
       setPrompt("");
-      remember.set("environment", env!);
+      if (local) {
+        const f = s.folder ?? folder.trim();
+        remember.set("folders", JSON.stringify([f, ...folders.filter((x) => x !== f)].slice(0, 10)));
+      } else {
+        remember.set("environment", env!);
+        remember.set(`repos.${env}`, JSON.stringify(repos));
+      }
       remember.set("agent", agent!.id);
-      remember.set(`repos.${env}`, JSON.stringify(repos));
       qc.setQueryData(["session", s.id], s);
       qc.invalidateQueries({ queryKey: ["sessions"] });
       nav(`/sessions/${s.id}`);
@@ -93,7 +113,7 @@ export function NewSessionPage() {
     </option>
   );
 
-  if (harnesses.isLoading || auth.isLoading || environments.isLoading) return <div className="h-full p-7 text-ink-soft md:railless:pt-14"><Spinner /></div>;
+  if (ui.isLoading || harnesses.isLoading || auth.isLoading || environments.isLoading) return <div className="h-full p-7 text-ink-soft md:railless:pt-14"><Spinner /></div>;
   return (
     <div className="h-full overflow-y-auto">
       <div data-tauri-drag-region className="mx-auto flex min-h-full max-w-2xl flex-col justify-center px-5 py-10 sm:px-7">
@@ -107,8 +127,17 @@ export function NewSessionPage() {
                 submit();
               }}
             >
-              {/* Where it works: the environment, and the repositories. */}
-              <div className="relative flex flex-wrap items-center gap-x-3 gap-y-2 px-1">
+              {/* Where it works: a folder, or the environment and the repositories. */}
+              {local ? (
+                <div className="space-y-1.5 px-1">
+                  <label className="flex items-center gap-2 text-caption text-ink-soft">
+                    Folder
+                    <input className={inputCls} list="cot-folders" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="~/code/myapp" spellCheck={false} autoCapitalize="off" autoCorrect="off" />
+                  </label>
+                  <datalist id="cot-folders">{folders.map((f) => <option key={f} value={f} />)}</datalist>
+                  <p className="text-caption text-ink-soft">The agent works on this computer without isolation: it can read your files and use your network.</p>
+                </div>
+              ) : <div className="relative flex flex-wrap items-center gap-x-3 gap-y-2 px-1">
                 {envs.length > 1 && (
                   <label className="flex items-center gap-1.5 text-caption text-ink-soft">
                     Environment
@@ -119,7 +148,7 @@ export function NewSessionPage() {
                 )}
                 {envs.length === 1 && env && <Link to={environmentLink(env)} className="text-caption text-ink-soft hover:text-ink">Environment {env}</Link>}
                 <RepoPicker value={repos} onChange={setRepos} github={!!auth.data?.find((a) => a.id === "gh")?.connection} inRow />
-              </div>
+              </div>}
               <div className="glass p-2 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft" {...img.drop}>
                 <Attachments images={img.images} onRemove={img.remove} />
                 <textarea
@@ -168,7 +197,7 @@ export function NewSessionPage() {
                   {agent.display_name} is not connected. <Link className="underline underline-offset-2" to={settingsLink("credentials")}>Connect it</Link> first.
                 </p>
               )}
-              {agent?.strategy === "dir_mount_rw" && !auth.data?.find((a) => a.id === agent.id)?.connection && <p className="px-1 text-ink-soft">First time with {agent.display_name}? <Inline text={agent.login_hint ?? ""} /></p>}
+              {!local && agent?.strategy === "dir_mount_rw" && !auth.data?.find((a) => a.id === agent.id)?.connection && <p className="px-1 text-ink-soft">First time with {agent.display_name}? <Inline text={agent.login_hint ?? ""} /></p>}
               <ErrorText error={start.error ?? img.error} />
             </form>
         </>

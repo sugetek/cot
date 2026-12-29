@@ -12,6 +12,19 @@ Users work with **sessions**, not containers. Cot manages the sandbox behind eac
 - **Per-user running caps:** Each user has a limit on concurrently running sandboxes (default 10). When at the cap, Cot pauses the longest-inactive session automatically to make room.
 - **Unsaved work protection:** Deleting a session checks for uncommitted files, unpushed commits, and stashes across its repositories (also recorded at pause) and asks for confirmation before discarding work.
 
+## Local Folders
+
+`cotd --local` runs on your own computer, as you, and works in folders there instead of sandboxes. The desktop app does not start it yet. Start it in a terminal and open the address it prints, which works once:
+
+```bash
+cotd --local
+```
+
+- **Your folder as it is:** the agent works on the branch that is checked out. Cot switches no branches and never deletes the folder; deleting a session removes only its conversation.
+- **Your own logins:** Claude Code and Codex use the accounts they are signed in to on the computer. They and their ACP adapters must be installed; the session says what to run if not.
+- **No isolation:** the agent can read your files and use your network, as if you had started it in a terminal. It asks for approval as its permission mode says.
+- **Not available here:** environments, previews (open your dev server in the browser), network secrets, skills managed in Cot, and pull request status.
+
 ## Multi-Agent Thread UI (ACP)
 
 Cot drives coding agents through the **Agent Client Protocol (ACP)** in one unified conversation interface:

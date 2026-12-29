@@ -206,6 +206,9 @@ func (s *Service) deliver(ctx context.Context, x *store.Sandbox, e *store.Sessio
 // turn is already in the thread: record is false then.
 func (s *Service) send(ctx context.Context, x *store.Sandbox, e *store.Session, m store.QueuedMessage, record bool) error {
 	req := proto.PromptReq{Text: m.Text}
+	if x.Folder != "" {
+		req.Text = localGitRules(m.Text)
+	}
 	for _, id := range m.Images {
 		i, err := s.Store.GetImage(ctx, e.ID, id)
 		if err != nil {

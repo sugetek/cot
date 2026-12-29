@@ -233,6 +233,7 @@ export type ImageData = { mime_type: string; data: string }; // base64
 export type Session = {
   id: string;
   environment: string; // its name; empty once deleted
+  folder?: string; // a local session: the folder on this computer it works in
   workspace_status: string;
   harness: string;
   title: string;

@@ -71,6 +71,9 @@ type Service struct {
 	// Previews lends the ports that sessions' web apps are shown on; nil if
 	// previews are turned off.
 	Previews PreviewPorts
+	// Folders is set in a local cotd, whose sessions all work in folders of
+	// this machine instead of sandboxes (see local.go).
+	Folders Folders
 	// NoSandboxes is set when the embedded runner runs no sandboxes (package
 	// hub): every environment is on a remote runner.
 	NoSandboxes bool
@@ -221,7 +224,11 @@ func (s *Service) Reconcile(ctx context.Context) error {
 		if ok && st == "running" {
 			s.resumePumps(ctx, x)
 		} else {
-			s.endSessions(ctx, x, "Session ended: the sandbox is not running")
+			why := "Session ended: the sandbox is not running"
+			if x.Folder != "" {
+				why = localClosed
+			}
+			s.endSessions(ctx, x, why)
 		}
 	}
 	// Builds that were interrupted, and instances that no build owns, such
@@ -842,6 +849,9 @@ func attachReq(req ShellReq, env map[string]string) runner.AttachReq {
 // sandboxEnv builds the owner's in-memory environment for a sandbox: secrets,
 // then (they win) env_token credentials, config-dir pointers and Git identity.
 func (s *Service) sandboxEnv(ctx context.Context, owner *store.User, x *store.Sandbox) map[string]string {
+	if x.Folder != "" {
+		return s.localEnv(ctx, owner)
+	}
 	env, netHosts, _ := s.secretVars(ctx, owner.ID, x.EnvironmentID)
 	var secrets []egress.Secret
 	phKey, phErr := s.Secrets.Derive("placeholders")
@@ -933,6 +943,9 @@ func (s *Service) SandboxShell(ctx context.Context, actor *store.User, name stri
 		return nil, err
 	}
 	ar := attachReq(req, s.sandboxEnv(ctx, actor, x))
+	if x.Folder != "" {
+		ar.Cwd = x.Folder
+	}
 	return func(ctx context.Context, stream io.ReadWriter) (int, error) {
 		defer s.trackAttach(x.ID)()
 		return s.Runner.Attach(ctx, x.DriverRef, ar, stream)
@@ -955,6 +968,9 @@ func (s *Service) SandboxExec(ctx context.Context, actor *store.User, name strin
 		return runner.ExecResult{}, invalid("command is required")
 	}
 	ar := attachReq(ShellReq{Root: req.Root, Command: req.Command}, s.sandboxEnv(ctx, actor, x))
+	if x.Folder != "" {
+		ar.Cwd = x.Folder
+	}
 	return s.Runner.Exec(ctx, x.DriverRef, runner.ExecReq{Command: ar.Command, UID: ar.UID, Env: ar.Env, Cwd: ar.Cwd})
 }
 

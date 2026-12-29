@@ -41,6 +41,9 @@ type ErrorBody struct {
 type Server struct {
 	Svc *service.Service
 	Log *slog.Logger
+	// OpenURL makes an address that signs in the browser that opens it first;
+	// nil unless this is a local cotd (auth.Local).
+	OpenURL func() string
 }
 
 type handler func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error)
@@ -136,6 +139,15 @@ func (s *Server) Handler() http.Handler {
 			*store.User
 			SignedIn bool `json:"signed_in,omitempty"` // with a cookie, which Sign out ends
 		}{u, auth.SignedIn(r.Context())}, nil
+	}))
+	m.HandleFunc("POST "+v+"/local/open", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		if err := authz.Can(u, authz.SelfRead, authz.Resource{}); err != nil {
+			return nil, err
+		}
+		if s.OpenURL == nil {
+			return nil, fmt.Errorf("%w: only cotd --local gives out addresses that sign in", store.ErrNotFound)
+		}
+		return map[string]string{"url": s.OpenURL()}, nil
 	}))
 	m.HandleFunc("GET "+v+"/quota", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return svc.GetQuota(r.Context(), u)

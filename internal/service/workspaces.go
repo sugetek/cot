@@ -82,6 +82,8 @@ type StartSessionReq struct {
 	// Cwd defaults to the first picked repository, else the environment's
 	// only one, else the home directory.
 	Cwd string `json:"cwd,omitempty"`
+	// Folder is where a session of a local cotd works, on this machine.
+	Folder string `json:"folder,omitempty"`
 	// Prompt, if set, is sent as soon as the agent is ready.
 	Prompt string        `json:"prompt,omitempty"`
 	Images []proto.Image `json:"images,omitempty"`
@@ -91,6 +93,9 @@ type StartSessionReq struct {
 // background: build, clone, repositories, startup script, agent.
 func (s *Service) StartSession(ctx context.Context, actor *store.User, req StartSessionReq) (*store.Session, error) {
 	if err := authz.Can(actor, authz.SandboxCreate, authz.Resource{}); err != nil {
+		return nil, err
+	}
+	if err := s.checkPlace(&req); err != nil {
 		return nil, err
 	}
 	h, err := s.agentHarness(req.Harness)
@@ -134,7 +139,11 @@ func (s *Service) StartSession(ctx context.Context, actor *store.User, req Start
 		if err := s.freeSlot(ctx, actor, ""); err != nil {
 			return nil, err
 		}
-		x, err = s.newSandbox(ctx, actor, CloneReq{Environment: req.Environment, Agent: h.ID, managed: true})
+		if req.Folder != "" {
+			x, err = s.newLocal(ctx, actor, req.Folder)
+		} else {
+			x, err = s.newSandbox(ctx, actor, CloneReq{Environment: req.Environment, Agent: h.ID, managed: true})
+		}
 		// Another start may have taken the slot.
 		if errors.Is(err, store.ErrQuota) && try < 3 {
 			continue
@@ -143,6 +152,9 @@ func (s *Service) StartSession(ctx context.Context, actor *store.User, req Start
 	}
 	if err != nil {
 		return nil, err
+	}
+	if x.Folder != "" {
+		req.Cwd = x.Folder
 	}
 	e := &store.Session{ID: "s" + ident.Random(8), SandboxID: x.ID, OwnerUserID: actor.ID, HarnessID: h.ID,
 		Title: req.Title, TitleSource: titleSource, Cwd: req.Cwd, Status: store.SessionStarting, ModeID: req.ModeID, Picks: req.Config}
@@ -163,7 +175,7 @@ func (s *Service) StartSession(ctx context.Context, actor *store.User, req Start
 		s.discardSandbox(bg, x)
 		return nil, err
 	}
-	s.Audit.Record(ctx, actor.ID, "session.create", "session", e.ID, map[string]any{"sandbox": x.Name, "harness": h.ID, "repos": len(repos)})
+	s.Audit.Record(ctx, actor.ID, "session.create", "session", e.ID, map[string]any{"sandbox": x.Name, "harness": h.ID, "repos": len(repos), "folder": req.Folder})
 	if fellBack != nil {
 		s.record(ctx, e.ID, proto.KindAgentSwitched, fellBack)
 	}
@@ -229,6 +241,12 @@ func (s *Service) launch(ctx context.Context, owner *store.User, x *store.Sandbo
 }
 
 func (s *Service) launchAgent(ctx context.Context, owner *store.User, x *store.Sandbox, e *store.Session) error {
+	if x.Folder != "" {
+		if err := s.prepareLocal(ctx, owner, x, e); err != nil {
+			return err
+		}
+		return s.startLaunched(ctx, owner, x, e, nil)
+	}
 	s.ensureGitIdentity(ctx, owner)
 	var dirs []string
 	if x.Status == store.SandboxProvisioning {
@@ -258,6 +276,12 @@ func (s *Service) launchAgent(ctx context.Context, owner *store.User, x *store.S
 			return err
 		}
 	}
+	return s.startLaunched(ctx, owner, x, e, dirs)
+}
+
+// startLaunched starts the agent of a session whose files are ready, and
+// waits for it.
+func (s *Service) startLaunched(ctx context.Context, owner *store.User, x *store.Sandbox, e *store.Session, dirs []string) error {
 	e.AgentRef = e.ID + "-" + ident.Random(2)
 	if err := s.Store.UpdateSession(ctx, e.ID, store.SessionUpdate{AgentRef: &e.AgentRef, Cwd: &e.Cwd}); err != nil {
 		return err
@@ -282,7 +306,7 @@ func (s *Service) cancelSetup(sessionID string) {
 // checkConnected refuses a harness whose token the user has not saved yet.
 // Directory logins (Codex) are made in the session's terminal instead.
 func (s *Service) checkConnected(ctx context.Context, actor *store.User, h harness.Harness) error {
-	if h.Strategy != harness.EnvToken || h.Optional {
+	if s.Folders != nil || h.Strategy != harness.EnvToken || h.Optional { // a local session uses the agent's own login
 		return nil
 	}
 	conns, err := s.Store.ListAuthConnections(ctx, actor.ID)
@@ -346,6 +370,9 @@ func (s *Service) ensureRunning(ctx context.Context, owner *store.User, x *store
 		return err
 	}
 	if err := s.Runner.StartSandbox(ctx, x.DriverRef, owner.ID, s.dirHarnesses()); err != nil {
+		if x.Folder != "" {
+			return invalid("%v", err)
+		}
 		return fmt.Errorf("resume the session's sandbox: %w", err)
 	}
 	x.Status = store.SandboxRunning
@@ -529,7 +556,10 @@ func (e UnsavedWork) Error() string {
 	return "this session has uncommitted or unpushed work in " + strings.Join(ps, ", ")
 }
 
-const findRepos = `find "$HOME" -maxdepth 5 -name node_modules -prune -o -name .git -print -prune 2>/dev/null | while IFS= read -r g; do echo "${g%/.git}"; done`
+// findRepos lists repositories under the home directory of a sandbox. In a
+// local session it looks in the session's folder, $COT_ROOT, which can also be
+// inside a repository.
+const findRepos = `{ [ -z "${COT_ROOT:-}" ] || git -C "$COT_ROOT" rev-parse --show-toplevel 2>/dev/null; find "${COT_ROOT:-$HOME}" -maxdepth 5 -name node_modules -prune -o -name .git -print -prune 2>/dev/null | while IFS= read -r g; do echo "${g%/.git}"; done; } | awk '!seen[$0]++'`
 
 // workScript prints "ok", then one tab-separated line per repository: path,
 // branch, uncommitted files, unpushed commits and stashes since $1. Commits
@@ -558,12 +588,15 @@ func (s *Service) execAsDevWith(ctx context.Context, x *store.Sandbox, stdin, sc
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	return s.Runner.Exec(ctx, x.DriverRef, runner.ExecReq{
-		Command: append([]string{"sh", "-c", script, "sh"}, args...), UID: 1000, Cwd: "/home/dev", Stdin: stdin,
-		Env: map[string]string{"GIT_OPTIONAL_LOCKS": "0"}})
+		Command: append([]string{"sh", "-c", script, "sh"}, args...), UID: 1000, Cwd: workdir(x), Stdin: stdin,
+		Env: rootEnv(x, map[string]string{"GIT_OPTIONAL_LOCKS": "0"})})
 }
 
 // inspectWork looks for unsaved git work in a running sandbox.
 func (s *Service) inspectWork(ctx context.Context, x *store.Sandbox) Work {
+	if x.Folder != "" {
+		return Work{Known: true, Repos: []RepoWork{}} // the folder stays
+	}
 	unknown := Work{Repos: []RepoWork{}}
 	created, err := time.Parse(time.RFC3339Nano, x.CreatedAt)
 	if err != nil {
@@ -614,7 +647,7 @@ func (s *Service) rememberWork(ctx context.Context, x *store.Sandbox) {
 }
 
 func (s *Service) unsavedWork(ctx context.Context, x *store.Sandbox) Work {
-	if x.Status == store.SandboxRunning {
+	if x.Folder != "" || x.Status == store.SandboxRunning {
 		return s.inspectWork(ctx, x)
 	}
 	w := Work{}
