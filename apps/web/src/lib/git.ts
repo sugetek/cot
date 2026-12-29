@@ -25,25 +25,6 @@ export function gitLabel(a: GitAction, repos: RepoChanges[]) {
   return repos.some(possible.commit) ? `Commit & ${then}` : then[0].toUpperCase() + then.slice(1);
 }
 
-// Each repository goes as far as it can: one may have a pull request already,
-// another no remote.
-export function gitRequest(a: GitAction, repos: RepoChanges[]) {
-  const steps = repos.flatMap((r) => {
-    const step = order.slice(order.indexOf(a)).find((x) => possible[x](r));
-    if (!step) return [];
-    const then = step === "pr" ? `push and open a pull request into ${r.base}` : step === "push" ? (hasOpenPR(r) ? `push to its open pull request #${r.pr!.number}` : "push") : "";
-    return [{ step, line: `- ${r.path}: ${[r.uncommitted > 0 && "commit all changes", then].filter(Boolean).join(", ")}` }];
-  });
-  const any = (s: GitAction) => steps.some((x) => x.step === s);
-  return [
-    `${gitLabel(a, repos).replace("&", "and").replace("PR", "pull request")}:`,
-    ...steps.map((s) => s.line),
-    "",
-    [
-      "Use the cot-commit-pr skill if you have it. Follow the repository's conventions for messages.",
-      "Never commit or push to the base branch: create a branch first if you are on it. Never force-push.",
-      any("pr") && "Open the pull request with gh, or with the GitHub API and $GH_TOKEN if gh is not there. Never print the token. Reply with the link.",
-      !any("pr") && !any("push") && "Do not push.",
-    ].filter(Boolean).join(" "),
-  ].join("\n");
-}
+// How to do it, and what never to do, is in the built-in cot-commit-pr skill.
+export const gitRequest = (a: GitAction, repos: RepoChanges[]) =>
+  gitLabel(a, repos).replace("Commit", "Commit all changes").replace("&", "and").replace("PR", "a pull request");
