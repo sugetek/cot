@@ -91,6 +91,18 @@ func (p *pair) start(req service.StartSessionReq) *store.Session {
 	return p.idle(s.ID)
 }
 
+// say sends a message and waits for the answer: Echo writes a file, also while
+// the test's folders are removed.
+func (p *pair) say(id, text string) {
+	p.t.Helper()
+	last := lastEvent(p.t, p.local.Svc(), id)
+	if err := p.local.Svc().Prompt(ctx, p.local.Alice(), id, text); err != nil {
+		p.t.Fatalf("%s: %v", text, err)
+	}
+	service.WaitEvent(p.t, p.local.Svc(), p.local.Alice(), id, last, proto.KindTurnCompleted)
+	p.idle(id)
+}
+
 func (p *pair) idle(id string) *store.Session {
 	p.t.Helper()
 	for {
@@ -268,9 +280,7 @@ func TestBringBackToChangedFolder(t *testing.T) {
 	if err := p.local.Svc().Reconcile(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.local.Svc().Prompt(ctx, p.local.Alice(), s.ID, "after a restart"); err != nil {
-		t.Errorf("after a restart: %v", err)
-	}
+	p.say(s.ID, "after a restart")
 }
 
 func TestHandoffRefusals(t *testing.T) {
@@ -322,9 +332,7 @@ func TestHandoffRefusals(t *testing.T) {
 	if err := svc.ReopenSession(ctx, alice, s.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.Prompt(ctx, alice, s.ID, "hi"); err != nil {
-		t.Errorf("after reopening: %v", err)
-	}
+	p.say(s.ID, "hi")
 
 	// A server is no local cotd, and the other way round.
 	if _, err := p.server.Svc().GetCloud(ctx, p.server.Alice()); !errors.Is(err, store.ErrNotFound) {
