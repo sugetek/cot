@@ -123,6 +123,23 @@ export default async function ({ page, url, shot, step }) {
   await shot("14-pull-request-open");
   step("asked the agent for a pull request; it is shown once it is open");
 
+  const github = (path, body) => fetch(process.env.COT_GITHUB_API + path, { method: "POST", headers: { Authorization: "Bearer github_pat_e2e" }, body: JSON.stringify(body) });
+  await github("/test/checks", { conclusion: "failure" });
+  const follow = app.getByRole("switch", { name: "Follow this pull request" });
+  await follow.click();
+  const told = page.getByTestId("user-message").filter({ hasText: "Checks failed on pull request #41 of acme/app" });
+  await told.filter({ hasText: "unit tests" }).waitFor({ timeout: 30000 });
+  if (!(await follow.isChecked())) throw new Error("the pull request is not followed");
+  await app.getByTestId("file-diff").nth(3).waitFor({ timeout: 30000 }); // the test agent's answer
+  await shot("15-follow");
+  await page.reload();
+  await follow.waitFor({ timeout: 30000 });
+  if (!(await follow.isChecked())) throw new Error("following was forgotten");
+  await follow.click();
+  await page.waitForFunction(() => { const i = document.querySelector("[data-testid=repo-changes] [role=switch]"); return i && !i.checked && !i.disabled; }, null, { timeout: 20000 });
+  await github("/test/checks", { conclusion: "success" });
+  step("followed the pull request; failed checks reached the agent");
+
   await sessionMenu(page, "Delete…");
   await page.getByText("No uncommitted or unpushed git work found.").waitFor({ timeout: 20000 });
   await page.getByRole("button", { name: "Delete session" }).click();

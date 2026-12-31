@@ -59,6 +59,8 @@ type Session struct {
 	Changes json.RawMessage `json:"changes,omitempty"`
 	// Queue are messages that wait to be sent. Lists of sessions omit it.
 	Queue []QueuedMessage `json:"queue,omitempty"`
+	// Follows are the pull requests it follows. Lists of sessions omit them.
+	Follows []Follow `json:"follows,omitempty"`
 	// Unread is set when the agent finished since the user last looked.
 	Unread bool `json:"unread,omitempty"`
 	// Branch is the name for branches Cot creates for this session.
@@ -162,7 +164,10 @@ func (s *Store) GetSession(ctx context.Context, id string) (*Session, error) {
 	if len(out) == 0 {
 		return nil, ErrNotFound
 	}
-	out[0].Queue, err = s.ListQueue(ctx, id)
+	if out[0].Queue, err = s.ListQueue(ctx, id); err != nil {
+		return out[0], err
+	}
+	out[0].Follows, err = s.ListFollows(ctx, id)
 	return out[0], err
 }
 

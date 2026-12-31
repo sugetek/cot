@@ -15,6 +15,7 @@ REPOS = [
     for n in ("app", "web")
 ]
 pulls = []
+checks = {"conclusion": "success"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -35,6 +36,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, REPOS)
         if url.path.endswith("/branches"):
             return self.reply(200, [{"name": "main"}, {"name": "dev"}])
+        # For the tests: how checks end, and the state of a pull request.
+        if url.path == "/test/checks":
+            checks["conclusion"] = body["conclusion"]
+            return self.reply(200, {})
+        if url.path == "/test/pull":
+            next(p for p in pulls if p["number"] == body["number"]).update(body)
+            return self.reply(200, {})
+        if "/pulls/" in url.path:
+            return self.reply(200, next(p for p in pulls if p["number"] == int(url.path.rsplit("/", 1)[1])))
         if url.path.endswith("/pulls") and body is not None:
             pulls.append({"number": 41 + len(pulls), "html_url": "https://github.com/acme/app/pull/%d" % (41 + len(pulls)),
                           "title": body["title"], "state": "open", "draft": body["draft"], "head": {"sha": "abc"}, "ref": body["head"]})
@@ -43,7 +53,8 @@ class Handler(BaseHTTPRequestHandler):
             head = parse_qs(url.query)["head"][0].split(":", 1)[1]
             return self.reply(200, [p for p in pulls if p["ref"] == head])
         if url.path.endswith("/check-runs"):
-            return self.reply(200, {"check_runs": [{"status": "completed", "conclusion": "success"}]})
+            return self.reply(200, {"check_runs": [{"name": "unit tests", "status": "completed", "conclusion": checks["conclusion"],
+                                                    "html_url": "https://github.com/acme/app/actions/runs/1/job/2"}]})
         return self.reply(404, {"message": "Not Found"})
 
     def do_GET(self):
