@@ -414,7 +414,8 @@ func (s *Service) setupRepos(ctx context.Context, owner *store.User, x *store.Sa
 	}
 
 	// The session's changes in other repositories begin at their current HEAD.
-	if e.AgentRef == "" {
+	// Those of a fork began in the session it comes from.
+	if e.AgentRef == "" && e.ForkedFrom == "" {
 		known := map[string]bool{}
 		for _, r := range repos {
 			known[r.Path] = true

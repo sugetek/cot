@@ -11,7 +11,8 @@ import { PreviewPanel } from "../components/Preview";
 import { PanelBar, SidePanel, useSidePanelWidth } from "../components/SidePanel";
 import { tip, useCommands, useShortcut, type ShortcutId } from "../lib/keys";
 import { Terminal } from "../components/Terminal";
-import { Details, useCopyBranch } from "../components/Details";
+import { Details, useCopyBranch, type Related } from "../components/Details";
+import { ForkModal } from "../components/Fork";
 import { BringBackModal, ContinueModal } from "../components/Handoff";
 import { PlaceIcon } from "../components/rows";
 import { SharedLink } from "../components/SharedLink";
@@ -39,6 +40,15 @@ export function useSessions() {
 
 // The copy here of a session that this computer sent to the server.
 const useOriginal = (id: string) => useOwnSessions().data?.find((s) => isCloud(id) && s.moved?.session === serverID(id));
+
+// The session this one was forked from, and its own forks.
+function useRelated(s?: Session): Related {
+  const all = useSessions().data;
+  return useMemo(() => ({
+    origin: s?.forked_from ? all?.find((x) => x.id === s.forked_from) : undefined,
+    forks: s ? (all ?? []).filter((x) => x.forked_from === s.id) : [],
+  }), [all, s?.id, s?.forked_from]); // eslint-disable-line react-hooks/exhaustive-deps
+}
 
 function patchSessions(qc: QueryClient, f: (l: Session[]) => Session[]) {
   for (const k of [["sessions"], ["sessions", "cloud"]]) qc.setQueryData<Session[]>(k, (l) => l && f(l));
@@ -246,8 +256,9 @@ function SessionView({ id }: { id: string }) {
   const preview = loc.pathname.endsWith("/preview");
   const planOpen = loc.pathname.endsWith("/plan");
   const q = useQuery({ queryKey: ["session", id], queryFn: () => get<Session>(`/sessions/${id}`), refetchInterval: 5000 });
-  const [dialog, setDialog] = useState<"rename" | "delete" | "continue" | "bring" | null>(null);
+  const [dialog, setDialog] = useState<"rename" | "delete" | "fork" | "continue" | "bring" | null>(null);
   const nav = useNavigate();
+  const related = useRelated(q.data);
 
   // Looking at a finished session makes it read.
   const qc = useQueryClient();
@@ -328,6 +339,7 @@ function SessionView({ id }: { id: string }) {
     ...(canDetail ? [{ id: "details", label: `${details ? "Hide" : "Show"} the details`, group: "Session", run: () => setWantDetails(!details) }] : []),
     ...(q.data.folder && !q.data.moved ? [{ id: "continue", label: "Continue in the cloud…", group: "Session", run: () => setDialog("continue") }] : []),
     ...(original && !q.data.moved ? [{ id: "bring", label: "Bring back to this computer…", group: "Session", run: () => setDialog("bring") }] : []),
+    ...(canFork(q.data) ? [{ id: "fork", label: "Fork session…", group: "Session", run: () => setDialog("fork") }] : []),
     { id: "rename", label: "Rename session…", group: "Session", run: () => setDialog("rename") },
     { id: "delete", label: "Delete session…", group: "Session", run: () => setDialog("delete") },
   ] : []);
@@ -372,13 +384,14 @@ function SessionView({ id }: { id: string }) {
               <span aria-hidden className="mx-0.5">/</span>
             </span>
             <h1 className="min-w-12 shrink-[0.5] truncate text-title" title={s.title}>{s.title || "New session"}</h1>
-            <Popover label="Session menu" tip="Rename, delete and details" panelClass="top-full left-0 mt-1 w-72 p-1.5"
+            <Popover label="Session menu" tip="Fork, rename, delete and details" panelClass="top-full left-0 mt-1 w-72 p-1.5"
               buttonClass="grid size-6 shrink-0 place-items-center rounded-code text-ink-soft transition-colors duration-150 hover:bg-fill hover:text-ink"
               button={<svg className="size-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden><path d="M3 4.5l3 3 3-3" strokeLinecap="round" strokeLinejoin="round" /></svg>}>
               {(close) => (
                 <>
                   {s.folder && !s.moved && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("continue"); }}>Continue in the cloud…</button>}
                   {original && !s.moved && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("bring"); }}>Bring back to this computer…</button>}
+                  {canFork(s) && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("fork"); }}>Fork…</button>}
                   <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("rename"); }}>Rename…</button>
                   <button type="button" className={cx(menuItemCls, "text-danger-text")} onClick={() => { close(); setDialog("delete"); }}>Delete…</button>
                   <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-line px-2.5 pt-2 pb-1 text-caption">
@@ -387,6 +400,8 @@ function SessionView({ id }: { id: string }) {
                     {!!s.repos?.length && <><dt className="text-ink-soft">{s.repos.length > 1 ? "Repositories" : "Repository"}</dt><dd className="break-all">{s.repos.join(", ")}</dd></>}
                     {s.changes?.branch && <><dt className="text-ink-soft">Branch</dt><dd className="font-mono break-all">{s.changes.branch}</dd></>}
                     <dt className="text-ink-soft">Folder</dt><dd className="font-mono break-all">{s.cwd}</dd>
+                    {related.origin && <><dt className="text-ink-soft">Forked from</dt><dd><Link className="link" to={`/sessions/${related.origin.id}`} onClick={close}>{related.origin.title || "New session"}</Link></dd></>}
+                    {related.forks.length > 0 && <><dt className="text-ink-soft">{related.forks.length > 1 ? "Forks" : "Fork"}</dt><dd>{related.forks.map((f) => <Link key={f.id} className="link block w-fit" to={`/sessions/${f.id}`} onClick={close}>{f.title || "New session"}</Link>)}</dd></>}
                   </dl>
                 </>
               )}
@@ -424,13 +439,14 @@ function SessionView({ id }: { id: string }) {
         )}
         <div className="min-h-0 flex-1"><Thread key={id} id={id} onPlan={setPlan} details={details} usageSlot={usageSlot} panelOpen={panelOpen} planShown={planOpen} onShowPlan={() => nav(`/sessions/${id}/plan`)} /></div>
       </div>
-      {details && <div className="col-start-2 row-start-2 min-h-0 overflow-y-auto pt-1 pr-3 pb-3"><Details s={s} usageRef={setUsageSlot} onContinue={s.folder && !s.moved ? () => setDialog("continue") : undefined} onBring={original && !s.moved ? () => setDialog("bring") : undefined} /></div>}
+      {details && <div className="col-start-2 row-start-2 min-h-0 overflow-y-auto pt-1 pr-3 pb-3"><Details s={s} related={related} usageRef={setUsageSlot} onContinue={s.folder && !s.moved ? () => setDialog("continue") : undefined} onBring={original && !s.moved ? () => setDialog("bring") : undefined} /></div>}
       {panelOpen && (
         <SidePanel width={side.width} change={side.change} className="col-start-1 row-start-2 xl:col-start-2 xl:row-span-2 xl:row-start-1">
           {changes ? <ChangesPanel key={id} s={s} /> : files ? <FilesPanel key={id} s={s} /> : preview ? <PreviewPanel key={id} s={s} /> : planOpen ? <PlanPanel plan={plan} /> : <SessionTerminal key={id} id={id} />}
         </SidePanel>
       )}
       {dialog === "delete" && <DeleteSessionModal s={s} onClose={() => setDialog(null)} />}
+      {dialog === "fork" && <ForkModal s={s} onClose={() => setDialog(null)} />}
       {dialog === "continue" && <ContinueModal s={s} onClose={() => setDialog(null)} />}
       {dialog === "bring" && original && <BringBackModal s={s} original={original} onClose={() => setDialog(null)} />}
       {dialog === "rename" && <RenameModal s={s} onClose={() => setDialog(null)} />}
@@ -443,6 +459,9 @@ const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 const repoNames = (s: Session) => (s.repos?.length ? s.repos : (s.changes?.git ?? []).map((r) => r.name));
 // The repository the agent works in, or else the environment.
 const place = (s: Session) => (repoNames(s).length ? baseName(repoNames(s)[0]) : s.cwd && s.cwd !== "/home/dev" ? baseName(s.cwd) : s.environment);
+
+// A session in a folder of this computer has no sandbox to copy.
+const canFork = (s: Session) => !s.folder && !s.moved && s.workspace_status !== "error";
 
 // Sessions that work on this computer have a folder; one that moved is in the
 // cloud.

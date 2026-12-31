@@ -148,6 +148,13 @@ func (s *Server) sessionRoutes(m *http.ServeMux, v string) {
 				return nil, err
 			}
 			return svc.SwitchAgent(context.WithoutCancel(ctx), u, id, req.Harness)
+		case "fork":
+			var req service.ForkReq
+			if err := decode(r, &req); err != nil {
+				return nil, err
+			}
+			// Finish (or clean up) even if the browser goes away.
+			return svc.ForkSession(context.WithoutCancel(ctx), u, id, req)
 		case "stop":
 			return nil, svc.StopSession(context.WithoutCancel(ctx), u, id)
 		case "preview":

@@ -65,6 +65,7 @@ func (r *Runner) DeleteSnapshot(context.Context, string, string) error { return 
 func (r *Runner) Clone(context.Context, runner.CloneReq) (runner.CloneResult, error) {
 	return runner.CloneResult{}, ErrNoSandboxes
 }
+func (r *Runner) Fork(context.Context, runner.CloneReq) error { return ErrNoSandboxes }
 func (r *Runner) StartSandbox(context.Context, string, string, []harness.Harness) error {
 	return runner.ErrNotFound
 }

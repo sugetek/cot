@@ -253,7 +253,18 @@ func (s *Service) brief(ctx context.Context, e *store.Session) string {
 		intro = "You worked on this session before. Since then " + who + " continued it: check `git status` and `git log` for its changes. " +
 			"Below is what happened since, oldest first. Continue from there and answer the user's message that follows."
 	}
+	if e.ForkedFrom != "" && !workedSinceFork(evs) {
+		intro = "This coding session is a fork of another one, to try something else. You have a copy of its files, uncommitted changes included, and its repositories are on a new branch of their own. " +
+			"The other session goes on by itself and nothing you do changes it. Programs that ran there, such as dev servers, do not run here. " +
+			"Below is its conversation up to the fork, oldest first, as background: do not continue its work unless the user's message that follows asks for that."
+	}
 	return handoverTag + "\n" + intro + "\n\n" + strings.Join(body, "\n") + "\n</cot-handover>"
+}
+
+// workedSinceFork reports whether an agent already took a turn in a fork: the
+// copied events have no agent.
+func workedSinceFork(evs []*store.SessionEvent) bool {
+	return slices.ContainsFunc(evs, func(ev *store.SessionEvent) bool { return ev.Kind == proto.KindTurnStarted && ev.AgentRef != "" })
 }
 
 // handoverTag opens the summary that brief puts before a message.

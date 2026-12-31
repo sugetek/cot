@@ -60,6 +60,15 @@ func TestRoutesAndCarriesCredentials(t *testing.T) {
 		t.Fatalf("local vault after a refresh there: %v", got)
 	}
 
+	// A fork is made where the sandbox is, whatever the new one is called.
+	if err := p.Fork(ctx, runner.CloneReq{Ref: "sbx-fork", SnapshotRef: "sbx-b", Owner: "alice", Creds: creds}); err != nil {
+		t.Fatal(err)
+	}
+	if far.Instances["sbx-fork"] == nil || local.Instances["sbx-fork"] != nil {
+		t.Fatal("the fork is not on the runner of its sandbox")
+	}
+	delete(far.Instances, "sbx-fork")
+
 	// Offboarding reaches every runner.
 	if err := p.WipeUserVault(ctx, "alice"); err != nil {
 		t.Fatal(err)

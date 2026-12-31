@@ -49,6 +49,11 @@ type Runner interface {
 
 	// Clone creates, generalizes and starts a Sandbox and waits for its agent.
 	Clone(ctx context.Context, req CloneReq) (CloneResult, error)
+	// Fork makes a stopped Sandbox from another one of the same owner, as its
+	// files are now. req.SnapshotRef is the other Sandbox's reference. The
+	// copy gets what a clone gets: its own identity, token, network and
+	// credentials. The other Sandbox keeps running.
+	Fork(ctx context.Context, req CloneReq) error
 	// StartSandbox starts a stopped Sandbox, waits for its agent and copies in
 	// copy_in_writeback credentials.
 	StartSandbox(ctx context.Context, ref, owner string, creds []harness.Harness) error
@@ -168,7 +173,7 @@ func (e *ScanError) Error() string {
 // CloneReq never carries filesystem paths: only the owner and harnesses.
 type CloneReq struct {
 	Ref         string // new instance name
-	SnapshotRef string // "<environment ref>/<label>"
+	SnapshotRef string // "<environment ref>/<label>"; for Fork a sandbox's ref
 	Owner       string
 	Creds       []harness.Harness
 	Limits      Limits

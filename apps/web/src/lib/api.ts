@@ -252,6 +252,7 @@ export type Session = {
   step?: string; // what the agent does or asks for right now
   created_at: string;
   active_at: string; // when something last happened in the conversation
+  forked_from?: string; // the session this one was forked from; it may be deleted
   moved?: { name: string; url?: string; session?: string }; // it went on elsewhere; this copy is only for reading
 };
 
@@ -305,7 +306,7 @@ const addressOf = (path: string) =>
 
 function mark(path: string, data: any): any {
   if (!/^\/cloud\/sessions$|^\/sessions\/cloud-/.test(path)) return data;
-  const one = (s: any) => (s && typeof s.id === "string" && "harness" in s ? { ...s, id: cloudID(s.id) } : s);
+  const one = (s: any) => (s && typeof s.id === "string" && "harness" in s ? { ...s, id: cloudID(s.id), ...(s.forked_from && { forked_from: cloudID(s.forked_from) }) } : s);
   return Array.isArray(data) ? data.map(one) : one(data);
 }
 

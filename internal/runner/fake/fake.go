@@ -59,6 +59,8 @@ type Runner struct {
 	// ExecHook, if set, serves Exec.
 	ExecHook   func(ref string, req runner.ExecReq) (runner.ExecResult, error)
 	AttachHook func(ctx context.Context, req runner.AttachReq, stream io.ReadWriter) (int, error)
+	// ForkHook, if set, copies the files of one sandbox to another.
+	ForkHook func(from, to string) error
 	// Created lists the environments made, in order.
 	Created []string
 	// EnvironmentFiles are planted in each new environment, for the
@@ -263,6 +265,31 @@ func (r *Runner) Clone(_ context.Context, req runner.CloneReq) (runner.CloneResu
 	}
 	r.Instances[req.Ref] = i
 	return runner.CloneResult{}, nil
+}
+
+func (r *Runner) Fork(_ context.Context, req runner.CloneReq) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	src, err := r.get(req.SnapshotRef)
+	if err != nil {
+		return err
+	}
+	if src.Kind != "sandbox" || src.Owner != req.Owner {
+		return fmt.Errorf("refusing to copy %s for %s", req.SnapshotRef, req.Owner)
+	}
+	if r.ForkHook != nil {
+		if err := r.ForkHook(req.SnapshotRef, req.Ref); err != nil {
+			return err
+		}
+	}
+	i := &Instance{Kind: "sandbox", Status: "stopped", Owner: req.Owner, Mounts: map[string]string{}, Token: req.AgentToken, Egress: req.Egress}
+	for _, h := range req.Creds {
+		if h.Strategy == harness.DirMountRW {
+			i.Mounts[h.ID] = req.Owner
+		}
+	}
+	r.Instances[req.Ref] = i
+	return nil
 }
 
 func (r *Runner) StartSandbox(ctx context.Context, ref, owner string, creds []harness.Harness) error {

@@ -841,9 +841,20 @@ type Sandbox struct {
 	// Folder is set for a local session: it works in this folder of the
 	// machine, as the user, and there is no sandbox.
 	Folder string `json:"folder,omitempty"`
+	// FilesSince is when the first session worked in these files, for a copy
+	// of another sandbox ("" = since CreatedAt).
+	FilesSince string `json:"-"`
 }
 
-const sbxCols = `x.id, coalesce(x.environment_id, ''), coalesce(t.name, ''), coalesce(x.build_id, ''), x.runner_id, x.owner_user_id, x.name, x.driver_ref, x.status, x.error, x.limits_json, x.created_at, x.managed, x.work_json, x.egress, x.folder`
+// Since is when sessions began to work in the sandbox's files.
+func (x *Sandbox) Since() string {
+	if x.FilesSince != "" {
+		return x.FilesSince
+	}
+	return x.CreatedAt
+}
+
+const sbxCols = `x.id, coalesce(x.environment_id, ''), coalesce(t.name, ''), coalesce(x.build_id, ''), x.runner_id, x.owner_user_id, x.name, x.driver_ref, x.status, x.error, x.limits_json, x.created_at, x.managed, x.work_json, x.egress, x.folder, x.files_since`
 const sbxFrom = ` FROM sandboxes x LEFT JOIN environments t ON t.id = x.environment_id`
 
 func scanSandboxes(rows *sql.Rows) ([]*Sandbox, error) {
@@ -851,7 +862,7 @@ func scanSandboxes(rows *sql.Rows) ([]*Sandbox, error) {
 	var out []*Sandbox
 	for rows.Next() {
 		var x Sandbox
-		if err := rows.Scan(&x.ID, &x.EnvironmentID, &x.Environment, &x.BuildID, &x.RunnerID, &x.OwnerUserID, &x.Name, &x.DriverRef, &x.Status, &x.Error, &x.LimitsJSON, &x.CreatedAt, &x.Managed, &x.WorkJSON, &x.Egress, &x.Folder); err != nil {
+		if err := rows.Scan(&x.ID, &x.EnvironmentID, &x.Environment, &x.BuildID, &x.RunnerID, &x.OwnerUserID, &x.Name, &x.DriverRef, &x.Status, &x.Error, &x.LimitsJSON, &x.CreatedAt, &x.Managed, &x.WorkJSON, &x.Egress, &x.Folder, &x.FilesSince); err != nil {
 			return nil, err
 		}
 		out = append(out, &x)
@@ -872,8 +883,8 @@ func (s *Store) CreateSandbox(ctx context.Context, x *Sandbox, maxRunning int) e
 		if maxRunning > 0 && n >= maxRunning {
 			return fmt.Errorf("%w: %d of %d running sandboxes in use", ErrQuota, n, maxRunning)
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO sandboxes (id, build_id, runner_id, owner_user_id, name, driver_ref, status, error, limits_json, created_at, managed, folder, environment_id)
-			VALUES (?,nullif(?, ''),?,?,?,?,?,?,?,?,?,?,nullif(?, ''))`, x.ID, x.BuildID, x.RunnerID, x.OwnerUserID, x.Name, x.DriverRef, x.Status, x.Error, x.LimitsJSON, x.CreatedAt, x.Managed, x.Folder, x.EnvironmentID)
+		_, err := tx.ExecContext(ctx, `INSERT INTO sandboxes (id, build_id, runner_id, owner_user_id, name, driver_ref, status, error, limits_json, created_at, managed, folder, files_since, environment_id)
+			VALUES (?,nullif(?, ''),?,?,?,?,?,?,?,?,?,?,?,nullif(?, ''))`, x.ID, x.BuildID, x.RunnerID, x.OwnerUserID, x.Name, x.DriverRef, x.Status, x.Error, x.LimitsJSON, x.CreatedAt, x.Managed, x.Folder, x.FilesSince, x.EnvironmentID)
 		return mapErr(err)
 	})
 }
