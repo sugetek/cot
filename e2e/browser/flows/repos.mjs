@@ -138,6 +138,12 @@ export default async function ({ page, url, shot, step }) {
   await follow.click();
   await page.waitForFunction(() => { const i = document.querySelector("[data-testid=repo-changes] [role=switch]"); return i && !i.checked && !i.disabled; }, null, { timeout: 20000 });
   await github("/test/checks", { conclusion: "success" });
+  // The test agent's answer is a file. Nothing may be left to lose.
+  await page.getByRole("link", { name: "Terminal" }).click();
+  await page.locator("[data-testid=terminal][data-state=open]").waitFor({ timeout: 30000 });
+  await page.getByTestId("terminal").click();
+  await page.keyboard.type("clear; cd ~/app && git clean -fdq; echo TB-$((6*9))\n");
+  await page.waitForFunction(() => document.querySelector("[data-testid=terminal]")?.innerText.includes("TB-54"), null, { timeout: 30000 });
   step("followed the pull request; failed checks reached the agent");
 
   await sessionMenu(page, "Delete…");
