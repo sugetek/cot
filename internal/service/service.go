@@ -94,6 +94,7 @@ type Service struct {
 	ReleasesAPI string
 	updates     updates
 	prChecks    prChecks
+	following   sync.Map // store.Follow keys that are being checked
 
 	liveOnce    sync.Once
 	live        *live

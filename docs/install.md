@@ -64,7 +64,7 @@ A browser works too, at `https://cot.<tailnet>.ts.net` (or on the box itself at 
 
 Then connect your credentials and optionally customize an environment:
 
-- **Credentials:** open **Settings → Credentials** (or run `cot auth login claude` / `codex` / `antigravity` on the box) to sign in or add API keys and a fine-grained GitHub token (read/write **Contents** and **Pull requests**; optional read **Checks**). To try Cot without an AI account, pick the built-in **Echo** agent.
+- **Credentials:** open **Settings → Credentials** (or run `cot auth login claude` / `codex` / `antigravity` on the box) to sign in or add API keys and a fine-grained GitHub token (read/write **Contents** and **Pull requests**; read **Actions**, for the state of checks). To try Cot without an AI account, pick the built-in **Echo** agent.
 - **Environments:** every server starts with a `default` environment. Edit its setup/startup scripts or network allowlist in **Settings → Environments**, or via `cot environment create` / `set` / `egress` (keep secrets and logins out of the setup script—builds that leave credentials behind are refused).
 
 ## 5. Open it on your phone

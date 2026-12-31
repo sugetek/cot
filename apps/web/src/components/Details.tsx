@@ -4,7 +4,7 @@ import type { PullRequest, RepoChanges, Session } from "../lib/api";
 import { tip } from "../lib/keys";
 import { useShared } from "../lib/cloud";
 import { environmentLink } from "../pages/Environments";
-import { PRMark, Totals } from "./Changes";
+import { FollowSwitch, PRMark, Totals } from "./Changes";
 import { BoxIcon, BranchIcon, CloudIcon, DiffIcon, LaptopIcon, RepoIcon, rowCls } from "./rows";
 import { SharedLink } from "./SharedLink";
 import { cx, menuItemCls, Popover, useToast } from "./ui";
@@ -28,7 +28,8 @@ function Checks({ pr }: { pr: PullRequest }) {
 
 // A pull request: opens on GitHub, except for its diff size, which opens the
 // changes. Links cannot nest, so the title's link is stretched over the row.
-function PRRow({ session, r, pr }: { session: string; r: RepoChanges; pr: PullRequest }) {
+function PRRow({ s, r, pr }: { s: Session; r: RepoChanges; pr: PullRequest }) {
+  const session = s.id;
   const nav = useNavigate();
   const copy = useCopy("Link");
   return (
@@ -49,6 +50,7 @@ function PRRow({ session, r, pr }: { session: string; r: RepoChanges; pr: PullRe
             <span className="ml-auto" />
             <Checks pr={pr} />
           </span>
+          <FollowSwitch s={s} r={r} className="relative mt-1" />
         </span>
       </div>
       <div className="absolute top-1 right-1">
@@ -106,7 +108,7 @@ export function Details({ s, usageRef, onContinue, onBring }: { s: Session; usag
           {prs.length > 0 ? (
             <>
               <h2 className="px-2 pt-1 pb-0.5 text-caption font-medium text-ink-soft">Changes</h2>
-              {prs.map((r) => <PRRow key={r.path} session={s.id} r={r} pr={r.pr!} />)}
+              {prs.map((r) => <PRRow key={r.path} s={s} r={r} pr={r.pr!} />)}
               {repos.filter((r) => !r.pr && r.files > 0).map((r) => (
                 <Link key={r.path} to={changes} className={rowCls} {...tip("Open Changes", "changes")}>
                   <DiffIcon /><span className="min-w-0 flex-1 truncate">{baseName(r.name)}</span><Totals c={r} />

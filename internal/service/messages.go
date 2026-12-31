@@ -138,44 +138,55 @@ func working(status string) bool {
 // the end of the turn. A paused sandbox is resumed and an ended session is
 // restarted first, resuming the conversation when the harness supports it.
 func (s *Service) Prompt(ctx context.Context, actor *store.User, id, text string, images ...proto.Image) error {
+	_, err := s.prompt(ctx, actor, id, text, images, nil)
+	return err
+}
+
+// prompt is Prompt. It also reports whether the session has the message now,
+// in its thread or its queue, which may be so even after an error. If still is
+// set, nothing is sent once it returns false.
+func (s *Service) prompt(ctx context.Context, actor *store.User, id, text string, images []proto.Image, still func() bool) (bool, error) {
 	_, x, err := s.ownSession(ctx, actor, id)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if text, err = checkMessage(text, images); err != nil {
-		return err
+		return false, err
 	}
 	if text == "" && len(images) == 0 {
-		return invalid("empty prompt")
+		return false, invalid("empty prompt")
 	}
 	defer s.lockWorkspace(x.ID)()
 	e, err := s.Store.GetSession(ctx, id)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if e.Moved != nil {
-		return movedErr(e)
+		return false, movedErr(e)
+	}
+	if still != nil && !still() {
+		return false, nil
 	}
 	if len(e.Queue) >= maxQueue {
-		return invalid("%d messages are waiting already; remove one or wait for the agent", maxQueue)
+		return false, invalid("%d messages are waiting already; remove one or wait for the agent", maxQueue)
 	}
 	m, err := s.newMessage(ctx, id, text, images)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if working(e.Status) {
 		if err := s.Store.Enqueue(ctx, id, m); err != nil {
 			s.dropMessage(ctx, id, m)
-			return err
+			return false, err
 		}
 		s.publishQueue(id)
-		return nil
+		return true, nil
 	}
 	ready, err := s.sendNow(ctx, actor, x, e, m)
 	if !ready {
 		s.dropMessage(ctx, id, m) // the client still has it
 	}
-	return err
+	return ready, err
 }
 
 // sendNow gets a session's agent ready and gives it a message. It reports

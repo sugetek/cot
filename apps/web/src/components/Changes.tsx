@@ -143,6 +143,28 @@ export function PRBadge({ pr }: { pr: PullRequest }) {
   );
 }
 
+// While it is on, Cot tells the session about failed checks.
+export function FollowSwitch({ s, r, className }: { s: Session; r: RepoChanges; className?: string }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const pr = r.pr;
+  const follow = useMutation({
+    mutationFn: async (on: boolean) => {
+      await post(`/sessions/${s.id}/follow`, { repo: r.github, number: pr?.number, on });
+      await qc.invalidateQueries({ queryKey: ["session", s.id] });
+    },
+    onError: (e) => toast((e as Error).message, "error"),
+  });
+  if (!pr || !r.github || s.moved || (pr.state !== "open" && pr.state !== "draft")) return null;
+  const on = follow.isPending ? follow.variables : !!s.follows?.some((f) => f.repo === r.github && f.number === pr.number);
+  return (
+    <label className={cx("inline-flex w-fit items-center gap-1.5 text-caption text-ink-soft", className)} title="When checks fail on a new commit, Cot asks the agent to fix them, also while the session is paused. It stops after 5 failed attempts.">
+      <input type="checkbox" role="switch" checked={on} disabled={follow.isPending} onChange={(e) => follow.mutate(e.target.checked)} />
+      Follow this pull request
+    </label>
+  );
+}
+
 function Repo({ s, r, review }: { s: Session; r: RepoChanges; review: Review }) {
   const files = useMemo(() => parsePatch(r.patch), [r.patch]);
   // The agent may have changed the line since.
@@ -160,7 +182,7 @@ function Repo({ s, r, review }: { s: Session; r: RepoChanges; review: Review }) 
       </button>
       {show && (
         <>
-          {r.pr && <PRBadge pr={r.pr} />}
+          {r.pr && <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5"><PRBadge pr={r.pr} /><FollowSwitch s={s} r={r} /></div>}
           {r.error && <ErrorText error={r.error} />}
           {lost.length > 0 && (
             <div className="space-y-2 rounded-tile px-3 py-2 shadow-hairline">
