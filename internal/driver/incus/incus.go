@@ -866,8 +866,50 @@ func (d *Driver) checkHeadroom() error {
 // Clone creates an isolated Sandbox for req.Owner and waits for its agent.
 func (d *Driver) Clone(ctx context.Context, req runner.CloneReq) (runner.CloneResult, error) {
 	start := time.Now()
-	if err := d.checkHeadroom(); err != nil {
+	if err := d.copySandbox(ctx, req, nil); err != nil {
 		return runner.CloneResult{}, err
+	}
+	if err := d.StartSandbox(ctx, req.Ref, req.Owner, req.Creds); err != nil {
+		return runner.CloneResult{}, err
+	}
+	return runner.CloneResult{TotalMS: time.Since(start).Milliseconds()}, nil
+}
+
+// agentState is where cot-agent keeps the events of its sessions.
+const agentState = "/var/lib/cot-agent"
+
+// Fork copies a Sandbox of req.Owner, which may be running: Incus freezes it
+// for the moment that the copy-on-write copy takes.
+func (d *Driver) Fork(ctx context.Context, req runner.CloneReq) error {
+	src, _, err := d.c.GetInstance(req.SnapshotRef)
+	if err != nil {
+		return d.wrapNotFound(err)
+	}
+	if src.Config[cfgKind] != "sandbox" || !d.mine(src.Config) || src.Config[cfgOwner] != req.Owner {
+		return fmt.Errorf("refusing to copy %s: it is not a sandbox of %s", req.SnapshotRef, req.Owner)
+	}
+	if err := d.copySandbox(ctx, req, src.Devices); err != nil {
+		return err
+	}
+	// Logins that were copied in, and the events of the other's sessions.
+	files, err := d.c.GetInstanceFileSFTP(req.Ref)
+	if err != nil {
+		return fmt.Errorf("open the copy: %w", err)
+	}
+	defer files.Close()
+	for _, dir := range []string{harness.AuthMountRoot, agentState} {
+		if err := files.RemoveAll(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("remove %s from the copy: %w", dir, err)
+		}
+	}
+	return nil
+}
+
+// copySandbox makes a stopped Sandbox from a build's snapshot, or from another
+// Sandbox with the devices from, and gives it an identity of its own.
+func (d *Driver) copySandbox(ctx context.Context, req runner.CloneReq, from map[string]map[string]string) error {
+	if err := d.checkHeadroom(); err != nil {
+		return err
 	}
 	devices := map[string]map[string]string{
 		"root": {"type": "disk", "path": "/", "pool": d.cfg.Pool},
@@ -886,7 +928,7 @@ func (d *Driver) Clone(ctx context.Context, req runner.CloneReq) (runner.CloneRe
 		}
 		dev, err := d.authDevice(req.Owner, h)
 		if err != nil {
-			return runner.CloneResult{}, err
+			return err
 		}
 		devices[authDevicePrefix+h.ID] = dev
 	}
@@ -898,7 +940,17 @@ func (d *Driver) Clone(ctx context.Context, req runner.CloneReq) (runner.CloneRe
 		cfgSnapshot:               req.SnapshotRef,
 	}
 	if err := d.egressConfig(req.Ref, req.Egress, config, devices); err != nil {
-		return runner.CloneResult{}, err
+		return err
+	}
+	// Incus copies what is not set here, such as the policy of the other
+	// Sandbox and its login directories.
+	if _, ok := config[cfgEgress]; !ok {
+		config[cfgEgress] = ""
+	}
+	for name := range from {
+		if _, ok := devices[name]; !ok {
+			devices[name] = map[string]string{"type": "none"}
+		}
 	}
 	if req.Limits.CPU != "" {
 		config["limits.cpu"] = req.Limits.CPU
@@ -909,7 +961,7 @@ func (d *Driver) Clone(ctx context.Context, req runner.CloneReq) (runner.CloneRe
 	op, err := d.c.CreateInstance(api.InstancesPost{
 		Name:   req.Ref,
 		Type:   api.InstanceTypeContainer,
-		Source: api.InstanceSource{Type: "copy", Source: req.SnapshotRef},
+		Source: api.InstanceSource{Type: "copy", Source: req.SnapshotRef, InstanceOnly: true},
 		InstancePut: api.InstancePut{
 			Config: config, Devices: devices, Profiles: []string{},
 		},
@@ -918,25 +970,22 @@ func (d *Driver) Clone(ctx context.Context, req runner.CloneReq) (runner.CloneRe
 		err = op.WaitContext(ctx)
 	}
 	if err != nil {
-		return runner.CloneResult{}, fmt.Errorf("copy snapshot: %w", err)
+		return fmt.Errorf("copy %s: %w", req.SnapshotRef, err)
 	}
 
 	// Generalize before first boot (FR-1.6).
 	if err := d.pushFile(req.Ref, "/etc/machine-id", nil, 0o444); err != nil {
-		return runner.CloneResult{}, fmt.Errorf("generalize machine-id: %w", err)
+		return fmt.Errorf("generalize machine-id: %w", err)
 	}
 	if err := d.pushFile(req.Ref, "/etc/cot/firstboot", []byte("1\n"), 0o644); err != nil {
-		return runner.CloneResult{}, fmt.Errorf("generalize marker: %w", err)
+		return fmt.Errorf("generalize marker: %w", err)
 	}
 	if req.AgentToken != "" {
 		if err := d.pushFile(req.Ref, proto.AgentTokenPath, []byte(req.AgentToken+"\n"), 0o600); err != nil {
-			return runner.CloneResult{}, fmt.Errorf("agent token: %w", err)
+			return fmt.Errorf("agent token: %w", err)
 		}
 	}
-	if err := d.StartSandbox(ctx, req.Ref, req.Owner, req.Creds); err != nil {
-		return runner.CloneResult{}, err
-	}
-	return runner.CloneResult{TotalMS: time.Since(start).Milliseconds()}, nil
+	return nil
 }
 
 // cfgAgent records the hash of the agent binary and system files installed in a

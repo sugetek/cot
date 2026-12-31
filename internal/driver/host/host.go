@@ -480,6 +480,7 @@ func (r *Runner) CreateEnvironment(context.Context, runner.CreateEnvironmentReq)
 func (r *Runner) Snapshot(context.Context, runner.SnapshotReq) (runner.SnapshotResult, error) {
 	return runner.SnapshotResult{}, ErrNoSandboxes
 }
+func (r *Runner) Fork(context.Context, runner.CloneReq) error { return ErrNoSandboxes }
 func (r *Runner) Clone(context.Context, runner.CloneReq) (runner.CloneResult, error) {
 	return runner.CloneResult{}, ErrNoSandboxes
 }

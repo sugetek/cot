@@ -197,6 +197,15 @@ The page talks only to the local `cotd`, which passes a fixed list of requests u
 3. Any queued initial prompt is delivered once the agent is ready.
 4. If the agent sends a title (ACP `session_info_update`), `cotd` takes it only while the title still comes from the prompt (`sessions.title_source`), and ignores one that repeats the prompt. The work branch keeps the name made from the prompt.
 
+### Forking a Session
+
+`POST /sessions/{id}/fork` (`service/fork.go`), for the owner only, while no turn runs:
+
+1. `ForkSession` holds the workspace lock of the session, so that neither a turn nor a pause starts, and makes room under the user's cap without pausing that session.
+2. `Runner.Fork` copies the sandbox itself, on its runner, to a stopped one. Like a clone of a build it needs free storage, and gets its own machine ID, SSH host keys, agent token, uid range, address and egress proxy, with the network policy of the first sandbox. Login directories are attached again as for a new sandbox; what is left of them and the first agent's event outbox are removed from the copy. Its snapshots are not copied, and no build is ever made from it.
+3. The conversation is copied in the database (`sessions.forked_from` names the first session), and the next message carries the summary, as after switching agents.
+4. In the background, the copy starts and each repository moves to a new `cot/...` branch at the same commit, without touching its files or index. `sandboxes.files_since` keeps the start of the first session, so that its unpushed commits count as unsaved work of the fork too.
+
 ### Session Streaming & Persistence
 
 1. `cot-agent` writes each normalized durable event to its local outbox with a monotonic `seq` and streams events over the sandbox Unix socket.

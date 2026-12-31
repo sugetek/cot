@@ -2,7 +2,7 @@
 # Sessions through the web UI, in a real browser that runs as the Unix user
 # alice (the UI knows her by the uid owning the loopback connection). Uses the
 # built-in echo agent, so no AI account is needed, and a fake GitHub.
-# Covers starting, approving, queueing, the terminal, repositories and pull
+# Covers starting, approving, queueing, the terminal, repositories and forks, pull
 # requests, files, previews, pause and resume, skills, MCP servers, automations, secrets, the environment's page and startup script, the web
 # guards, and that bob and the admin cannot see alice's sessions.
 #
@@ -204,6 +204,60 @@ http_is "saving a file needs the CSRF header" 403 alice -X PUT "http://$WEB/api/
 for a in 'config {"id":"model","value":"large"}'; do
   http_is "bob cannot ${a%% *} in alice's session" 404 bob -X POST -H 'X-Cot-Request: 1' "http://$WEB/api/v1/sessions/$SID/${a%% *}" -d "${a#* }"
 done
+
+section "fork a session"
+name_of() { api alice "http://$WEB/api/v1/sessions/$1" | sed -n 's/.*"sandbox": *"\([^"]*\)".*/\1/p'; }
+ref_of() { as alice --json sandbox show "$(name_of "$1")" | sed -n 's/.*"driver_ref": *"\([^"]*\)".*/\1/p'; }
+if browse fork; then ok "a fork has the files, and neither session sees the other's changes"; else bad "a fork has the files, and neither session sees the other's changes"; fi
+ORIG=$(sed -n 's#.*/sessions/##p' "$ARTIFACTS/original-url" 2>/dev/null || true) FORK=$(sed -n 's#.*/sessions/##p' "$ARTIFACTS/fork-url" 2>/dev/null || true)
+OREF=$(ref_of "$ORIG") FREF=$(ref_of "$FORK")
+in_ref() { local r=$1; shift; incus exec "$r" --user 1000 -- "$@"; }
+ip_of() { incus exec "$1" -- hostname -I | tr ' ' '\n' | grep '^10\.78\.' | head -1; }
+differ() { local a b; a=$(incus exec "$OREF" -- sh -c "$1"); b=$(incus exec "$FREF" -- sh -c "$1"); [ -n "$a" ] && [ -n "$b" ] && [ "$a" != "$b" ]; }
+check "the fork is in a sandbox of its own" test -n "$OREF" -a -n "$FREF" -a "$OREF" != "$FREF"
+check "its agent token is its own" differ 'cat /etc/cot/agent-token'
+check "its machine-id is its own" differ 'cat /etc/machine-id'
+check "its agent does not have the other's events" bash -c "! incus exec $FREF -- grep -rqs 'Improve the readme' /var/lib/cot-agent"
+oip=$(ip_of "$OREF") fip=$(ip_of "$FREF")
+check "its address is its own" test -n "$oip" -a -n "$fip" -a "$oip" != "$fip"
+in_ref "$FREF" sh -c 'cd /tmp && setsid python3 -m http.server 3000 >/dev/null 2>&1 </dev/null &'
+sleep 1
+check "the original's app still runs" in_ref "$OREF" python3 -c 'import urllib.request as u; u.urlopen("http://localhost:3000/", timeout=5)'
+connect() { in_ref "$1" python3 -c 'import socket,sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), 3)' "$2" "$3"; }
+check "the fork's app runs beside it on the same port" connect "$FREF" localhost 3000
+refuse "the fork cannot reach the original ($oip:3000)" connect "$FREF" "$oip" 3000
+refuse "the original cannot reach the fork ($fip:3000)" connect "$OREF" "$fip" 3000
+refuse "the fork cannot reach the sandbox gateway" connect "$FREF" 10.78.0.1 22
+host_ip=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '/src/ {for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}')
+[ -n "$host_ip" ] && refuse "the fork cannot reach the host ($host_ip)" connect "$FREF" "$host_ip" "${WEB##*:}"
+refuse "the fork cannot reach the tailnet" connect "$FREF" 100.100.100.100 80
+isolated() { incus config get "$1" security.idmap.isolated; incus config device get "$1" eth0 security.port_isolation; }
+check "the fork has the same network isolation" test "$(isolated "$FREF")" = "$(printf 'true\ntrue')"
+idmap() { incus config get "$1" volatile.idmap.base; }
+check "its range of host uids is its own" test "$(idmap "$OREF")" != "$(idmap "$FREF")"
+check "the fork never becomes a build" test "$(incus list '^bld-' -c n -f csv | wc -l)" = 1
+http_is "bob cannot read alice's fork" 404 bob "http://$WEB/api/v1/sessions/$FORK"
+http_is "bob cannot fork alice's session" 404 bob -X POST -H 'X-Cot-Request: 1' "http://$WEB/api/v1/sessions/$ORIG/fork" -d '{}'
+http_is "an admin cannot fork it either" 404 root -X POST -H 'X-Cot-Request: 1' "http://$WEB/api/v1/sessions/$ORIG/fork" -d '{}'
+http_is "forking needs the CSRF header" 403 alice -X POST "http://$WEB/api/v1/sessions/$ORIG/fork" -d '{}'
+if browse forked; then ok "the fork works on after its original is deleted"; else bad "the fork works on after its original is deleted"; fi
+check "deleting the original removed only its sandbox" bash -c "! incus info $OREF"
+
+# A restricted network stays restricted in a fork.
+cot environment egress "$ENV_NAME" allowlist deb.debian.org >/dev/null
+session_idle() { for _ in $(seq 1 60); do api alice "http://$WEB/api/v1/sessions/$1" | grep -q '"status": *"idle"' && return 0; sleep 1; done; return 1; }
+new_id() { sed -n 's/.*"id": *"\(s[^"]*\)".*/\1/p' | head -1; }
+FENCED=$(api alice -X POST "http://$WEB/api/v1/sessions" -d '{"environment":"'"$ENV_NAME"'","harness":"echo"}' | new_id)
+session_idle "$FENCED" || true
+FENCED2=$(api alice -X POST "http://$WEB/api/v1/sessions/$FENCED/fork" -d '{}' | new_id)
+check "a session with an allowlist is forked" session_idle "$FENCED2"
+F2REF=$(ref_of "$FENCED2")
+check "its fork has no network card" test "$(incus exec "$F2REF" -- ls /sys/class/net)" = lo
+fetch() { as alice sandbox exec "$(name_of "$FENCED2")" -- python3 -c 'import urllib.request as u, sys; u.urlopen(sys.argv[1], timeout=20)' "$1"; }
+check "an allowed host answers its fork through the proxy" fetch http://deb.debian.org/debian/
+refuse_with "the proxy refuses the fork other hosts" "403" fetch https://example.com/
+for s in "$FENCED2" "$FENCED"; do api alice -o /dev/null -X DELETE "http://$WEB/api/v1/sessions/$s?force=true"; done
+cot environment egress "$ENV_NAME" open >/dev/null
 
 section "an inactive session is paused, and a message resumes it (up to 2 minutes)"
 http_is "bob cannot delete alice's session" 404 bob -X DELETE -H 'X-Cot-Request: 1' "http://$WEB/api/v1/sessions/$SID"

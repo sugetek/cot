@@ -73,6 +73,16 @@ func TestCalls(t *testing.T) {
 	if fr.Instances["sbx-1"].Mounts["codex"] != "alice" || fr.Instances["sbx-1"].Token != "t" {
 		t.Fatalf("clone: %+v", fr.Instances["sbx-1"])
 	}
+	if err := c.Fork(ctx, runner.CloneReq{Ref: "sbx-2", SnapshotRef: "sbx-1", Owner: "bob"}); err == nil {
+		t.Fatal("copied alice's sandbox for bob")
+	}
+	if err := c.Fork(ctx, runner.CloneReq{Ref: "sbx-2", SnapshotRef: "sbx-1", Owner: "alice", Creds: []harness.Harness{codex}, AgentToken: "t2"}); err != nil {
+		t.Fatal(err)
+	}
+	if i := fr.Instances["sbx-2"]; i.Token != "t2" || i.Mounts["codex"] != "alice" || i.Status != "stopped" {
+		t.Fatalf("fork: %+v", i)
+	}
+	delete(fr.Instances, "sbx-2")
 	sec := []egress.Secret{{Placeholder: "p", Value: "v", Hosts: []string{"api.test"}}}
 	if err := c.SetSecrets(ctx, "sbx-1", sec); err != nil || len(fr.Instances["sbx-1"].Secrets) != 1 || fr.Instances["sbx-1"].Secrets[0].Value != "v" {
 		t.Fatalf("secrets: %v %+v", err, fr.Instances["sbx-1"].Secrets)

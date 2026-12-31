@@ -31,6 +31,10 @@ export function BranchIcon({ className }: { className?: string }) {
   return <svg {...icon} className={className ?? icon.className}><circle cx="4.5" cy="3.5" r="1.5" /><circle cx="4.5" cy="12.5" r="1.5" /><circle cx="11.5" cy="5" r="1.5" /><path d="M4.5 5v6M11.5 6.5c0 2.5-3 2.5-5 3.2-1.2.4-2 .8-2 1.3" /></svg>;
 }
 
+export function ForkIcon() {
+  return <svg {...icon}><circle cx="4" cy="3.5" r="1.5" /><circle cx="12" cy="3.5" r="1.5" /><circle cx="8" cy="12.5" r="1.5" /><path d="M4 5v1.2c0 1 .8 1.8 1.8 1.8h4.4c1 0 1.8-.8 1.8-1.8V5M8 8v3" /></svg>;
+}
+
 export function GaugeIcon() {
   return <svg {...icon}><path d="M3.4 12.5a6 6 0 1 1 9.2 0M8 9l2.5-3" /></svg>;
 }

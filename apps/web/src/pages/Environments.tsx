@@ -218,7 +218,7 @@ function EnvironmentDetail({ name }: { name: string }) {
         <Section title="Startup">
           <ScriptForm key={`startup-${t.startup_script}`} t={t} which="startup" editable={editable} max={30}
             placeholder={"docker compose up -d\nnpm install"}
-            hint={<>Runs in every session, in its repository, after the repositories are cloned and before the agent starts, and again when a paused session resumes. <span className="font-mono">$COT_FIRST_START</span> is 1 in a new session. It has the session's secrets.</>} />
+            hint={<>Runs in every session, in its repository, after the repositories are cloned and before the agent starts, and again when a paused session resumes. <span className="font-mono">$COT_FIRST_START</span> is 1 in a new session, not in a fork. It has the session's secrets.</>} />
         </Section>
         <Section title="Network" hint="Changes apply to new sessions, and to paused sessions when they resume. Sessions never reach this machine, the tailnet or each other.">
           <NetworkForm key={`${t.egress_mode}-${t.egress_allow.join(",")}`} t={t} editable={editable} />

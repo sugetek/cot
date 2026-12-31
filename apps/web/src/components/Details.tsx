@@ -5,7 +5,7 @@ import { tip } from "../lib/keys";
 import { useShared } from "../lib/cloud";
 import { environmentLink } from "../pages/Environments";
 import { PRMark, Totals } from "./Changes";
-import { BoxIcon, BranchIcon, CloudIcon, DiffIcon, LaptopIcon, RepoIcon, rowCls } from "./rows";
+import { BoxIcon, BranchIcon, CloudIcon, DiffIcon, ForkIcon, LaptopIcon, RepoIcon, rowCls } from "./rows";
 import { SharedLink } from "./SharedLink";
 import { cx, menuItemCls, Popover, useToast } from "./ui";
 
@@ -67,9 +67,22 @@ function PRRow({ session, r, pr }: { session: string; r: RepoChanges; pr: PullRe
   );
 }
 
+// The session that this one was forked from, and its forks, as far as they
+// still exist.
+export type Related = { origin?: Session; forks: Session[] };
+
+function ForkRow({ s, label }: { s: Session; label: string }) {
+  const title = s.title || "New session";
+  return (
+    <Link to={`/sessions/${s.id}`} className={rowCls} title={`${label}: ${title}`}>
+      <ForkIcon /><span className="shrink-0 text-ink-soft">{label}</span><span className="truncate">{title}</span>
+    </Link>
+  );
+}
+
 // A card beside the chat: where the agent works, what it used, and what
 // became of its work. The thread knows the usage and fills usageRef with it.
-export function Details({ s, usageRef, onContinue, onBring }: { s: Session; usageRef: Ref<HTMLDivElement>; onContinue?: () => void; onBring?: () => void }) {
+export function Details({ s, related, usageRef, onContinue, onBring }: { s: Session; related: Related; usageRef: Ref<HTMLDivElement>; onContinue?: () => void; onBring?: () => void }) {
   const { cloud } = useShared();
   const copy = useCopyBranch();
   const branch = s.changes?.branch;
@@ -90,6 +103,12 @@ export function Details({ s, usageRef, onContinue, onBring }: { s: Session; usag
           </button>
         )}
       </div>
+      {(related.origin || related.forks.length > 0) && (
+        <div className="border-t border-line p-1.5" data-testid="forks">
+          {related.origin && <ForkRow s={related.origin} label="Forked from" />}
+          {related.forks.map((f) => <ForkRow key={f.id} s={f} label="Fork" />)}
+        </div>
+      )}
       {onContinue && (
         <div className="border-t border-line p-1.5">
           <button type="button" className={rowCls} onClick={onContinue}><CloudIcon />Continue in the cloud…</button>
