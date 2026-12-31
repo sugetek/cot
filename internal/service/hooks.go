@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/tuanna-hsp/cot/internal/ident"
+	"github.com/tuanna-hsp/cot/internal/proto"
 	"github.com/tuanna-hsp/cot/internal/store"
 )
 
@@ -34,6 +36,9 @@ const (
 	// A hook starts at most this many runs an hour, so that an event loop,
 	// such as an agent's comment that triggers the next run, stops soon.
 	hookRunsPerHour = 20
+	// Slack threads take at most this many messages an hour, over all of an
+	// automation's threads. They start no sandbox, so more fit than runs.
+	hookMessagesPerHour = 60
 	// Runs started by events may overlap, unlike scheduled ones.
 	hookRunsAtOnce = 3
 	// Event text the agent gets, at most.
@@ -279,6 +284,19 @@ type hookEvent struct {
 	Repo    *RepoPick // the event's repository, if the automation names none
 	// reply, if set, is called with the run once it started or failed.
 	reply func(ctx context.Context, run *store.AutomationRun)
+	// Thread, if set, is where the event was written. If the thread has a
+	// session already, the event is a message to it instead of a run.
+	Thread *slackThread
+}
+
+// slackThread is a Slack thread that can go on with its session.
+type slackThread struct {
+	Channel string
+	TS      string // of the thread's first message
+	Message string // for the agent, when the thread has a session
+	// reply, if set, is called once the session has the message, or with why
+	// it does not.
+	reply func(ctx context.Context, sessionID string, err error)
 }
 
 // Hook handles a request to /hooks/<hookID>.
@@ -313,13 +331,25 @@ func (s *Service) startFromHook(ctx context.Context, a *store.Automation, delive
 	if !a.Enabled {
 		return hookReply(http.StatusAccepted, "ignored: the automation is paused")
 	}
-	n, err := s.Store.CountAutomationRuns(ctx, a.ID, time.Now().UTC().Add(-time.Hour).Format(time.RFC3339Nano))
+	goesOn := false
+	if t := ev.Thread; t != nil {
+		_, err := s.Store.SlackThreadSession(ctx, a.ID, t.Channel, t.TS)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return hookReply(http.StatusInternalServerError, "Cot could not look up the thread's session")
+		}
+		goesOn = err == nil
+	}
+	count, limit, what := s.Store.CountAutomationRuns, hookRunsPerHour, "started %d runs"
+	if goesOn {
+		count, limit, what = s.Store.CountHookDeliveries, hookMessagesPerHour, "took %d messages"
+	}
+	n, err := count(ctx, a.ID, time.Now().UTC().Add(-time.Hour).Format(time.RFC3339Nano))
 	if err != nil {
 		return hookReply(http.StatusInternalServerError, "Cot could not check this automation's runs")
 	}
-	if n >= hookRunsPerHour {
-		s.Log.Warn("hook: too many runs", "automation", a.ID)
-		return hookReply(http.StatusTooManyRequests, fmt.Sprintf("ignored: this automation started %d runs in the last hour, its limit", hookRunsPerHour))
+	if n >= limit {
+		s.Log.Warn("hook: over the hourly limit", "automation", a.ID, "limit", limit)
+		return hookReply(http.StatusTooManyRequests, fmt.Sprintf("ignored: this automation "+what+" in the last hour, its limit", limit))
 	}
 	if delivery != "" {
 		fresh, err := s.Store.TakeHookDelivery(ctx, a.ID, delivery)
@@ -331,8 +361,100 @@ func (s *Service) startFromHook(ctx context.Context, a *store.Automation, delive
 		}
 	}
 	// The service waits seconds at most; a sandbox takes longer.
-	go s.runAutomation(context.WithoutCancel(ctx), a, ev.Trigger, ev)
+	if t := ev.Thread; t == nil {
+		go s.runAutomation(context.WithoutCancel(ctx), a, ev.Trigger, ev)
+	} else {
+		// In line before the answer, so that mentions keep their order.
+		wait, done := s.lineUp(a.ID + "\x00" + t.Channel + "\x00" + t.TS)
+		go func() {
+			defer done()
+			wait()
+			s.takeMention(context.WithoutCancel(ctx), a, ev)
+		}()
+	}
+	if goesOn {
+		return hookReply(http.StatusAccepted, "sent to the thread's session")
+	}
 	return hookReply(http.StatusAccepted, "started")
+}
+
+// lineUp gives the caller the next place in a thread's line: wait returns once
+// those before it are done. A later mention so finds the session that the
+// first is still starting.
+func (s *Service) lineUp(thread string) (wait, done func()) {
+	l := s.state()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	before, mine := l.threads[thread], make(chan struct{})
+	l.threads[thread] = mine
+	wait = func() {
+		if before != nil {
+			<-before
+		}
+	}
+	done = func() {
+		close(mine)
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.threads[thread] == mine {
+			delete(l.threads, thread)
+		}
+	}
+	return wait, done
+}
+
+// takeMention sends a mention to its thread's session, or starts a run. The
+// caller has its turn in the thread's line.
+func (s *Service) takeMention(ctx context.Context, a *store.Automation, ev *hookEvent) {
+	t := ev.Thread
+	id, err := s.Store.SlackThreadSession(ctx, a.ID, t.Channel, t.TS)
+	switch {
+	case err == nil:
+		if s.continueThread(ctx, a, ev, id) {
+			return
+		}
+	case !errors.Is(err, store.ErrNotFound):
+		s.Log.Error("hook: look up the thread's session", "automation", a.ID, "err", err)
+		return
+	}
+	run := s.runAutomation(ctx, a, ev.Trigger, ev)
+	if run.SessionID == "" {
+		return
+	}
+	if err := s.Store.SetSlackThread(ctx, a.ID, t.Channel, t.TS, run.SessionID); err != nil {
+		s.Log.Warn("hook: remember the thread's session", "automation", a.ID, "session", run.SessionID, "err", err)
+	}
+}
+
+// continueThread sends an event to a session as a message from its owner. It
+// reports false if the session was deleted meanwhile.
+func (s *Service) continueThread(ctx context.Context, a *store.Automation, ev *hookEvent, sessionID string) bool {
+	owner, err := s.Store.GetUser(ctx, a.OwnerID)
+	if err == nil {
+		err = s.Prompt(ctx, owner, sessionID, ev.Thread.Message)
+	}
+	if err != nil {
+		if _, gone := s.Store.GetSession(ctx, sessionID); errors.Is(gone, store.ErrNotFound) {
+			return false
+		}
+	}
+	info := map[string]any{"trigger": ev.Trigger, "detail": ev.Detail, "session": sessionID}
+	if err != nil {
+		info["error"] = userError(err)
+		// Without a bot token, only the session can tell.
+		s.record(ctx, sessionID, proto.KindSystemNotice, proto.TextPayload{Level: "warn",
+			Text: "A message from Slack did not reach the agent: " + userError(err)})
+	}
+	s.Audit.Record(ctx, a.OwnerID, "automation.message", "automation", a.ID, info)
+	if ev.Thread.reply != nil {
+		ev.Thread.reply(ctx, sessionID, err)
+	}
+	return true
+}
+
+// userError is an error's text without the kind that only the API needs.
+func userError(err error) string {
+	return strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": ")
 }
 
 // --- GitHub ---
@@ -710,11 +832,20 @@ func (s *Service) slackHook(ctx context.Context, a *store.Automation, sec hookSe
 		thread = e.TS
 	}
 	ev := &hookEvent{Trigger: TriggerSlack, Detail: "Slack mention by " + e.User,
-		Text: slackRequest("<@"+e.User+">", "<#"+e.Channel+">", text)}
+		Text:   slackRequest("<@"+e.User+">", "<#"+e.Channel+">", text),
+		Thread: &slackThread{Channel: e.Channel, TS: thread, Message: slackFollowUp("<@"+e.User+">", text)}}
 	if sec.BotToken != "" {
-		ev.reply = func(ctx context.Context, run *store.AutomationRun) {
+		post := func(ctx context.Context, text string) {
 			s.slackPost(ctx, s.slackAPI()+"/chat.postMessage", sec.BotToken,
-				map[string]any{"channel": e.Channel, "thread_ts": thread, "text": s.slackRunText(a, run)})
+				map[string]any{"channel": e.Channel, "thread_ts": thread, "text": text})
+		}
+		ev.reply = func(ctx context.Context, run *store.AutomationRun) { post(ctx, s.slackRunText(a, run)) }
+		ev.Thread.reply = func(ctx context.Context, sessionID string, err error) {
+			if err != nil {
+				post(ctx, "Cot could not send this to "+s.slackSession(a, sessionID)+": "+userError(err))
+				return
+			}
+			post(ctx, "Sent to "+s.slackSession(a, sessionID)+" in Cot.")
 		}
 	}
 	// Slack retries what is not answered within 3 seconds.
@@ -736,17 +867,32 @@ func slackRequest(user, channel, text string) string {
 	return t + ". Their message:\n" + clip(text, maxEventText)
 }
 
+// slackFollowUp is the message for a session from a later mention in its
+// thread. It names its author, as others than the first may write there.
+func slackFollowUp(user, text string) string {
+	if text == "" {
+		return user + " mentioned you again in the Slack thread, with no message."
+	}
+	return "Message from " + user + " in the Slack thread:\n" + clip(text, maxEventText)
+}
+
+// slackSession names an automation's session, with a link if Cot has an
+// address.
+func (s *Service) slackSession(a *store.Automation, sessionID string) string {
+	if s.PublicURL != nil {
+		if base := s.PublicURL(); base != "" {
+			return "<" + strings.TrimSuffix(base, "/") + "/sessions/" + sessionID + "|" + a.Name + ">"
+		}
+	}
+	return a.Name
+}
+
 // slackRunText says how a run went, with a link to its session.
 func (s *Service) slackRunText(a *store.Automation, run *store.AutomationRun) string {
 	if run.SessionID == "" {
 		return "Cot could not start " + a.Name + ": " + run.Error
 	}
-	if s.PublicURL != nil {
-		if base := s.PublicURL(); base != "" {
-			return "Started <" + strings.TrimSuffix(base, "/") + "/sessions/" + run.SessionID + "|" + a.Name + "> in Cot."
-		}
-	}
-	return "Started " + a.Name + " in Cot."
+	return "Started " + s.slackSession(a, run.SessionID) + " in Cot."
 }
 
 func (s *Service) slackAPI() string {

@@ -4,8 +4,8 @@ import type { PullRequest, RepoChanges, Session } from "../lib/api";
 import { tip } from "../lib/keys";
 import { useShared } from "../lib/cloud";
 import { environmentLink } from "../pages/Environments";
-import { PRMark, Totals } from "./Changes";
-import { BoxIcon, BranchIcon, CloudIcon, DiffIcon, LaptopIcon, RepoIcon, rowCls } from "./rows";
+import { FollowSwitch, PRMark, Totals } from "./Changes";
+import { BoxIcon, BranchIcon, CloudIcon, DiffIcon, ForkIcon, LaptopIcon, RepoIcon, rowCls } from "./rows";
 import { SharedLink } from "./SharedLink";
 import { cx, menuItemCls, Popover, useToast } from "./ui";
 
@@ -28,7 +28,8 @@ function Checks({ pr }: { pr: PullRequest }) {
 
 // A pull request: opens on GitHub, except for its diff size, which opens the
 // changes. Links cannot nest, so the title's link is stretched over the row.
-function PRRow({ session, r, pr }: { session: string; r: RepoChanges; pr: PullRequest }) {
+function PRRow({ s, r, pr }: { s: Session; r: RepoChanges; pr: PullRequest }) {
+  const session = s.id;
   const nav = useNavigate();
   const copy = useCopy("Link");
   return (
@@ -49,6 +50,7 @@ function PRRow({ session, r, pr }: { session: string; r: RepoChanges; pr: PullRe
             <span className="ml-auto" />
             <Checks pr={pr} />
           </span>
+          <FollowSwitch s={s} r={r} className="relative mt-1" />
         </span>
       </div>
       <div className="absolute top-1 right-1">
@@ -67,9 +69,22 @@ function PRRow({ session, r, pr }: { session: string; r: RepoChanges; pr: PullRe
   );
 }
 
+// The session that this one was forked from, and its forks, as far as they
+// still exist.
+export type Related = { origin?: Session; forks: Session[] };
+
+function ForkRow({ s, label }: { s: Session; label: string }) {
+  const title = s.title || "New session";
+  return (
+    <Link to={`/sessions/${s.id}`} className={rowCls} title={`${label}: ${title}`}>
+      <ForkIcon /><span className="shrink-0 text-ink-soft">{label}</span><span className="truncate">{title}</span>
+    </Link>
+  );
+}
+
 // A card beside the chat: where the agent works, what it used, and what
 // became of its work. The thread knows the usage and fills usageRef with it.
-export function Details({ s, usageRef, onContinue, onBring }: { s: Session; usageRef: Ref<HTMLDivElement>; onContinue?: () => void; onBring?: () => void }) {
+export function Details({ s, related, usageRef, onContinue, onBring }: { s: Session; related: Related; usageRef: Ref<HTMLDivElement>; onContinue?: () => void; onBring?: () => void }) {
   const { cloud } = useShared();
   const copy = useCopyBranch();
   const branch = s.changes?.branch;
@@ -90,6 +105,12 @@ export function Details({ s, usageRef, onContinue, onBring }: { s: Session; usag
           </button>
         )}
       </div>
+      {(related.origin || related.forks.length > 0) && (
+        <div className="border-t border-line p-1.5" data-testid="forks">
+          {related.origin && <ForkRow s={related.origin} label="Forked from" />}
+          {related.forks.map((f) => <ForkRow key={f.id} s={f} label="Fork" />)}
+        </div>
+      )}
       {onContinue && (
         <div className="border-t border-line p-1.5">
           <button type="button" className={rowCls} onClick={onContinue}><CloudIcon />Continue in the cloud…</button>
@@ -106,7 +127,7 @@ export function Details({ s, usageRef, onContinue, onBring }: { s: Session; usag
           {prs.length > 0 ? (
             <>
               <h2 className="px-2 pt-1 pb-0.5 text-caption font-medium text-ink-soft">Changes</h2>
-              {prs.map((r) => <PRRow key={r.path} session={s.id} r={r} pr={r.pr!} />)}
+              {prs.map((r) => <PRRow key={r.path} s={s} r={r} pr={r.pr!} />)}
               {repos.filter((r) => !r.pr && r.files > 0).map((r) => (
                 <Link key={r.path} to={changes} className={rowCls} {...tip("Open Changes", "changes")}>
                   <DiffIcon /><span className="min-w-0 flex-1 truncate">{baseName(r.name)}</span><Totals c={r} />

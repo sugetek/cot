@@ -73,7 +73,7 @@ func (s *Service) runStartup(ctx context.Context, owner *store.User, x *store.Sa
 	s.record(ctx, e.ID, proto.KindSystemNotice, proto.TextPayload{Text: "Running the startup script…", Level: "info"})
 	env := s.sandboxEnv(ctx, owner, x)
 	env["COT_FIRST_START"] = "0"
-	if e.AgentRef == "" {
+	if e.AgentRef == "" && e.ForkedFrom == "" { // a fork has what the first start made
 		env["COT_FIRST_START"] = "1"
 	}
 	stop := s.followLog(ctx, x.DriverRef, 1000, startupLog, func(m string) { s.publishSetupOutput(e.ID, m) }, func(m string) string { return s.redact(env, m) })

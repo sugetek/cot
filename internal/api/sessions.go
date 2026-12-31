@@ -108,6 +108,16 @@ func (s *Server) sessionRoutes(m *http.ServeMux, v string) {
 				return nil, err
 			}
 			return nil, svc.RenameSession(ctx, u, id, req.Title)
+		case "follow":
+			var req struct {
+				Repo   string `json:"repo"`
+				Number int    `json:"number"`
+				On     bool   `json:"on"`
+			}
+			if err := decode(r, &req); err != nil {
+				return nil, err
+			}
+			return nil, svc.FollowPR(ctx, u, id, req.Repo, req.Number, req.On)
 		case "seen":
 			return nil, svc.SeeSession(ctx, u, id)
 		case "cancel":
@@ -138,6 +148,13 @@ func (s *Server) sessionRoutes(m *http.ServeMux, v string) {
 				return nil, err
 			}
 			return svc.SwitchAgent(context.WithoutCancel(ctx), u, id, req.Harness)
+		case "fork":
+			var req service.ForkReq
+			if err := decode(r, &req); err != nil {
+				return nil, err
+			}
+			// Finish (or clean up) even if the browser goes away.
+			return svc.ForkSession(context.WithoutCancel(ctx), u, id, req)
 		case "stop":
 			return nil, svc.StopSession(context.WithoutCancel(ctx), u, id)
 		case "preview":

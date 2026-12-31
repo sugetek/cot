@@ -243,7 +243,7 @@ function SlackFields({ channels, users, onChannels, onUsers, signing, onSigning,
           <input className={cx(boxCls, "w-64 font-mono text-code")} spellCheck={false} value={channels} onChange={(e) => onChannels(e.target.value)} />
         </Field>
       </div>
-      {!users.trim() && <Caution>Anyone in the Slack workspace can start runs, which use your agent and GitHub logins. List the people who may.</Caution>}
+      {!users.trim() && <Caution>Anyone in the Slack workspace can start runs and send them messages, and runs use your agent and GitHub logins. List the people who may.</Caution>}
     </>
   );
 }
@@ -291,6 +291,7 @@ function HookSetup({ a }: { a: Automation }) {
           </li>
           <li>Under OAuth & Permissions, add the bot scopes <code className={codeCls}>app_mentions:read</code> and <code className={codeCls}>chat:write</code>, install the app, and invite it to the channels.</li>
           <li>For a slash command as well, add one under Slash Commands with the same URL, and the scope <code className={codeCls}>commands</code>.</li>
+          <li>Mention the app in a channel to start a session. Mention it again in the same thread to send that session another message.</li>
         </ol>
       )}
       {a.trigger === "github" && hook.url && (

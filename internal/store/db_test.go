@@ -138,6 +138,42 @@ func TestMoveAndSwitch(t *testing.T) {
 	}
 }
 
+func TestFollowsAndSlackThreads(t *testing.T) {
+	s := open(t)
+	seedSession(t, s)
+	ctx := context.Background()
+	f := Follow{SessionID: "s", Repo: "o/r", Number: 7}
+	for range 2 {
+		if err := s.AddFollow(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.ToldSHA, f.Attempts = "abc", 2
+	if err := s.UpdateFollow(ctx, f); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"", "s"} {
+		if l, err := s.ListFollows(ctx, id); err != nil || len(l) != 1 || l[0] != f {
+			t.Fatalf("%q: %+v %v", id, l, err)
+		}
+	}
+	if err := s.PutAutomation(ctx, &Automation{ID: "a", OwnerID: "alice", Name: "a", Enabled: true, Spec: json.RawMessage(`{}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetSlackThread(ctx, "a", "C", "1.2", "s"); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := s.SlackThreadSession(ctx, "a", "C", "1.2"); err != nil || id != "s" {
+		t.Fatal(id, err)
+	}
+	if err := s.DeleteSession(ctx, "s"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SlackThreadSession(ctx, "a", "C", "1.2"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("the thread outlives its session: %v", err)
+	}
+}
+
 // Text that Postgres refuses is stored without what it refuses.
 func TestOddText(t *testing.T) {
 	s := open(t)

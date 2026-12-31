@@ -118,6 +118,8 @@ func (c *Client) decode(resp *http.Response, outs []any) error {
 		return errors.New(e.Error)
 	case http.StatusUnauthorized:
 		return fmt.Errorf("runner %s refused cotd's secret: remove it and join it again", c.Name)
+	case http.StatusNotFound:
+		return fmt.Errorf("runner %s runs an older Cot that cannot do this: update cot-runner there", c.Name)
 	default:
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return fmt.Errorf("runner %s: %s: %s", c.Name, resp.Status, bytes.TrimSpace(b))
@@ -184,6 +186,10 @@ func (c *Client) DeleteSnapshot(ctx context.Context, environmentRef, label strin
 func (c *Client) Clone(ctx context.Context, req runner.CloneReq) (runner.CloneResult, error) {
 	var r runner.CloneResult
 	return r, c.call(ctx, "Clone", []any{&r}, req)
+}
+
+func (c *Client) Fork(ctx context.Context, req runner.CloneReq) error {
+	return c.call(ctx, "Fork", nil, req)
 }
 
 func (c *Client) StartSandbox(ctx context.Context, ref, owner string, creds []harness.Harness) error {

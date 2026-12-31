@@ -190,7 +190,7 @@ var builtin = []Harness{
 		ID: "gh", DisplayName: "GitHub", Strategy: EnvToken,
 		TokenEnv:  "GH_TOKEN",
 		Inject:    true,
-		LoginHint: "Create a fine-grained token for your repositories with read and write access to Contents and Pull requests, then add it here. Cot uses it to list and clone repositories, push, and open pull requests.",
+		LoginHint: "Create a fine-grained token for your repositories with read and write access to Contents and Pull requests, and read access to Actions for the state of their checks, then add it here. Cot uses it to list and clone repositories, push, and open pull requests.",
 		StatusCmd: []string{"gh", "auth", "status"},
 		Egress:    []string{"github.com", "*.github.com", "*.githubusercontent.com"},
 	},

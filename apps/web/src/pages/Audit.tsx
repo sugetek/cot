@@ -37,7 +37,7 @@ function Details({ e }: { e: AuditEvent }) {
 // What happened, in words; the raw name stays in the tooltip.
 const phrases: Record<string, string> = {
   "auth.connect": "Connected a credential", "auth.disconnect": "Disconnected a credential",
-  "automation.delete": "Deleted an automation", "automation.run": "Ran an automation",
+  "automation.delete": "Deleted an automation", "automation.run": "Ran an automation", "automation.message": "Sent a Slack message to an automation's session",
   "environment.build": "Built an environment", "environment.build_failed": "An environment build failed", "environment.create": "Created an environment",
   "environment.delete": "Deleted an environment", "environment.egress": "Changed network access", "environment.update": "Changed an environment",
   "mcp.delete": "Deleted an MCP server", "mcp.set": "Saved an MCP server",

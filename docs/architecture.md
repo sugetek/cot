@@ -82,7 +82,7 @@ flowchart TB
   - Environments are readable by all active users and editable by their maintainers or admins. Sandboxes, sessions, terminals, and credentials are strictly owner-only (no admin override; non-owners receive `404`). Global secrets/skills/MCP, users, runners, and the audit log are admin-only.
   - Security-relevant events are written to the append-only `audit_events` table.
 - **Service Layer (`internal/service`):**
-  - Implements all domain workflows while keeping HTTP handlers in `internal/api` thin: session & workspace lifecycle (`workspaces.go`, `sessions.go`, `messages.go`), environment builds (`builds.go`, `environments.go`), runner management & placement (`runners.go`), secrets/skills/MCP (`secrets.go`, `skills.go`, `mcp.go`), automations & webhooks (`automations.go`, `hooks.go`), Git diff/PR helpers (`changes.go`, `repos.go`), file editing (`files.go`), shared session terminals (`terminals.go`), and agent login flows (`login.go`).
+  - Implements all domain workflows while keeping HTTP handlers in `internal/api` thin: session & workspace lifecycle (`workspaces.go`, `sessions.go`, `messages.go`), environment builds (`builds.go`, `environments.go`), runner management & placement (`runners.go`), secrets/skills/MCP (`secrets.go`, `skills.go`, `mcp.go`), automations & webhooks (`automations.go`, `hooks.go`), Git diff/PR helpers (`changes.go`, `repos.go`), following pull requests (`follow.go`, polled by `cotd`, state in `session_follows`), file editing (`files.go`), shared session terminals (`terminals.go`), and agent login flows (`login.go`).
 - **Persistence & Encryption (`internal/store`, `internal/seal`):**
   - Embedded SQLite (`modernc.org/sqlite`) in WAL mode, or Postgres (`pgx`) with `--database-url-file`, with embedded SQL migrations (`internal/store/migrations/` and `migrations_postgres/`). `cotd --local` always uses SQLite.
   - Queries are written once: `internal/store/db.go` translates placeholders for Postgres. SQLite runs one writing transaction at a time; on Postgres, transactions lock the user's or session's row first, so that quotas hold and a session's events commit in the order of their ids.
@@ -198,6 +198,15 @@ The page talks only to the local `cotd`, which passes a fixed list of requests u
    - Clones requested repositories inside the sandbox as `dev` onto `cot/...` branches, syncs the user's global + personal skills into the agent's skills directory, runs the environment's startup script (with session secrets), and starts the ACP session in `cot-agent`.
 3. Any queued initial prompt is delivered once the agent is ready.
 4. If the agent sends a title (ACP `session_info_update`), `cotd` takes it only while the title still comes from the prompt (`sessions.title_source`), and ignores one that repeats the prompt. The work branch keeps the name made from the prompt.
+
+### Forking a Session
+
+`POST /sessions/{id}/fork` (`service/fork.go`), for the owner only, while no turn runs:
+
+1. `ForkSession` holds the workspace lock of the session, so that neither a turn nor a pause starts, and makes room under the user's cap without pausing that session.
+2. `Runner.Fork` copies the sandbox itself, on its runner, to a stopped one. Like a clone of a build it needs free storage, and gets its own machine ID, SSH host keys, agent token, uid range, address and egress proxy, with the network policy of the first sandbox. Login directories are attached again as for a new sandbox; what is left of them and the first agent's event outbox are removed from the copy. Its snapshots are not copied, and no build is ever made from it.
+3. The conversation is copied in the database (`sessions.forked_from` names the first session), and the next message carries the summary, as after switching agents.
+4. In the background, the copy starts and each repository moves to a new `cot/...` branch at the same commit, without touching its files or index. `sandboxes.files_since` keeps the start of the first session, so that its unpushed commits count as unsaved work of the fork too.
 
 ### Session Streaming & Persistence
 

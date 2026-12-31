@@ -204,6 +204,15 @@ func (p *Pool) Clone(ctx context.Context, req runner.CloneReq) (runner.CloneResu
 	return r.Clone(ctx, req)
 }
 
+// Fork copies a sandbox on the runner that holds it.
+func (p *Pool) Fork(ctx context.Context, req runner.CloneReq) error {
+	r, _, err := p.at(ctx, req.SnapshotRef)
+	if err != nil {
+		return err
+	}
+	return r.Fork(ctx, req)
+}
+
 func (p *Pool) StartSandbox(ctx context.Context, ref, owner string, creds []harness.Harness) error {
 	r, id, err := p.at(ctx, ref)
 	if err != nil {

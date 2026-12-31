@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -29,7 +30,9 @@ type gitEnvironment struct {
 	home string
 	hub  string // <hub>/acme/app.git
 	mu   sync.Mutex
-	prs  []map[string]any
+	// homes are those of forks, by sandbox; all others share home.
+	homes map[string]string
+	prs   []map[string]any
 }
 
 func newGitEnv(t *testing.T) *gitEnvironment {
@@ -47,14 +50,28 @@ git init -q -b main seed; cd seed; printf '1\n2\n3\n' >a.txt; git add .; git com
 for r in acme/app acme/web other/app; do git push -q ../$r.git main; done
 git switch -qc dev; echo dev >dev.txt; git add .; git commit -qm dev; git push -q ../acme/app.git dev`, g.hub)
 
-	g.fr.ExecHook = func(_ string, req runner.ExecReq) (runner.ExecResult, error) {
+	g.fr.ForkHook = func(from, to string) error {
+		home := g.t.TempDir()
+		if out, err := exec.Command("cp", "-a", g.homeOf(from)+"/.", home).CombinedOutput(); err != nil {
+			return fmt.Errorf("%w: %s", err, out)
+		}
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		if g.homes == nil {
+			g.homes = map[string]string{}
+		}
+		g.homes[to] = home
+		return nil
+	}
+	g.fr.ExecHook = func(ref string, req runner.ExecReq) (runner.ExecResult, error) {
+		home := g.homeOf(ref)
 		c := exec.Command(req.Command[0], req.Command[1:]...)
-		c.Dir = g.home
+		c.Dir = home
 		c.Stdin = strings.NewReader(req.Stdin)
 		for i, a := range c.Args {
-			c.Args[i] = strings.ReplaceAll(a, "/home/dev", g.home)
+			c.Args[i] = strings.ReplaceAll(a, "/home/dev", home)
 		}
-		c.Env = g.environ()
+		c.Env = append(g.environ(), "HOME="+home)
 		for k, v := range req.Env {
 			c.Env = append(c.Env, k+"="+v)
 		}
@@ -65,7 +82,7 @@ git switch -qc dev; echo dev >dev.txt; git add .; git commit -qm dev; git push -
 		if err != nil && !errors.As(err, &ee) {
 			return runner.ExecResult{}, err
 		}
-		return runner.ExecResult{Stdout: strings.ReplaceAll(out.String(), g.home, "/home/dev"), Stderr: stderr.String(), Exit: c.ProcessState.ExitCode()}, nil
+		return runner.ExecResult{Stdout: strings.ReplaceAll(out.String(), home, "/home/dev"), Stderr: stderr.String(), Exit: c.ProcessState.ExitCode()}, nil
 	}
 
 	g.alice.GitName, g.alice.GitEmail = "", "" // looked up on GitHub
@@ -79,6 +96,15 @@ git switch -qc dev; echo dev >dev.txt; git add .; git commit -qm dev; git push -
 		t.Fatal(err)
 	}
 	return g
+}
+
+func (g *gitEnvironment) homeOf(ref string) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if h := g.homes[ref]; h != "" {
+		return h
+	}
+	return g.home
 }
 
 func (g *gitEnvironment) environ() []string {

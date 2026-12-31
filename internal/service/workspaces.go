@@ -288,6 +288,11 @@ func (s *Service) launchAgent(ctx context.Context, owner *store.User, x *store.S
 	}
 	if x.Managed {
 		var err error
+		if e.ForkedFrom != "" && e.AgentRef == "" {
+			if err := s.forkBranches(ctx, owner, x, e); err != nil {
+				return err
+			}
+		}
 		if e.Cwd, dirs, err = s.setupRepos(ctx, owner, x, e); err != nil {
 			return err
 		}
@@ -589,8 +594,8 @@ func (e UnsavedWork) Error() string {
 const findRepos = `{ [ -z "${COT_ROOT:-}" ] || git -C "$COT_ROOT" rev-parse --show-toplevel 2>/dev/null; find "${COT_ROOT:-$HOME}" -maxdepth 5 -name node_modules -prune -o -name .git -print -prune 2>/dev/null | while IFS= read -r g; do echo "${g%/.git}"; done; } | awk '!seen[$0]++'`
 
 // workScript prints "ok", then one tab-separated line per repository: path,
-// branch, uncommitted files, unpushed commits and stashes since $1. Commits
-// and stashes older than the sandbox are in its snapshot. Any repository that
+// branch, uncommitted files, unpushed commits and stashes since $1. Older
+// commits and stashes came with the environment. Any repository that
 // git cannot read fails the whole check.
 const workScript = `set -e
 repos=$(` + findRepos + `)
@@ -625,11 +630,11 @@ func (s *Service) inspectWork(ctx context.Context, x *store.Sandbox) Work {
 		return Work{Known: true, Repos: []RepoWork{}} // the folder stays
 	}
 	unknown := Work{Repos: []RepoWork{}}
-	created, err := time.Parse(time.RFC3339Nano, x.CreatedAt)
+	since, err := time.Parse(time.RFC3339Nano, x.Since())
 	if err != nil {
 		return unknown
 	}
-	res, err := s.execAsDev(ctx, x, workScript, created.UTC().Format(time.RFC3339))
+	res, err := s.execAsDev(ctx, x, workScript, since.UTC().Format(time.RFC3339))
 	if err != nil || res.Exit != 0 {
 		s.Log.Warn("check for unsaved work", "sandbox", x.Name, "exit", res.Exit, "stderr", strings.TrimSpace(res.Stderr), "err", err)
 		return unknown
