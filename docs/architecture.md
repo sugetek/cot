@@ -139,6 +139,15 @@ The local `cotd` is a client of the server's normal API; the server never calls 
 3. `sessions.moved_json` marks the copy that was left; it accepts no messages until it is brought back or reopened.
 4. `carry.Return` fast-forwards the user's branch only if `HEAD` and the files are the ones that were sent, no other file would be overwritten and the branch is not the default one. Otherwise the work goes into a new worktree in `~/.cot/worktrees`.
 
+#### The server's sessions in the local window (`internal/api/cloud.go`, `internal/cloud/forward.go`)
+
+The page talks only to the local `cotd`, which passes a fixed list of requests under `/api/v1/local/cloud/api/` on to the server as the user: what it takes to show, use and start sessions, and nothing that manages the server or gives out credentials.
+
+- **Answers are only data.** This page can start agents on the user's computer, so an answer passes only as JSON, an event stream or a PNG, JPEG, GIF or WebP image. Cookies, redirects, HTML and SVG do not pass. The sign-in cookie of the server never reaches the page.
+- **Ids say where a session is.** In the UI, a session of the server has the id `cloud-<id>`. `apps/web/src/lib/api.ts` turns it into the address above, so that routes, caches and drafts of the two sides never mix. `SideContext` tells the parts of a page which side's agents, logins and environments to use.
+- **Errors have a code:** `cloud_offline` when the server does not answer, `cloud_signin` when its sign-in has ended.
+- **Versions:** the two sides compare theirs, and the UI says which one to update.
+
 ### 2.3 In-Sandbox Agent (`cmd/cot-agent`, `internal/agentd`, `internal/acp`, `internal/proto`)
 
 `cot-agent` is a static Go binary (`CGO_ENABLED=0`) installed into every build and updated automatically in stopped sandboxes whenever the host binary's hash changes.
@@ -207,6 +216,7 @@ The local `cotd` is a client of the server's normal API; the server never calls 
 | **Sandbox → Internet & Credentials** | Optional host allowlist (`eth0: none` + per-sandbox proxy); injectable tokens and network secrets replaced by placeholders in sandbox and swapped by the host egress proxy only on allowed hosts. |
 | **Local mode → the computer** | None: agents run as the user, by design. Other users of the computer are kept out by the cookie and the `0600` socket. |
 | **Local mode → server** | Only the owner can send a session, after seeing what goes. The server checks an import like any other request and treats its contents as data from the user. |
+| **Server → local page** | A fixed list of requests, passed on by the local `cotd`; answers only as data (JSON, events, four image types), never as a page, script, cookie or redirect. |
 | **Environment Builds** | Setup scripts receive no secrets; immutable snapshots are credential-scanned on the host before any session can clone them (no override). |
 | **Webhooks (`/hooks/`)** | Only `/hooks/` is exposed publicly; GitHub/Slack signatures verified before processing; delivery deduplication and hourly rate limits; runs execute strictly as the automation owner. |
 | **Secrets at Rest** | Secrets, hook secrets, runner secrets, and cloud-hub vault files encrypted with `/etc/cot/secrets.key` stored outside `/var/lib/cot`. |

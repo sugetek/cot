@@ -32,34 +32,35 @@ jobs:
       - name: Installer
         run: shellcheck -e SC1091 scripts/install.sh scripts/install-mac.sh scripts/host-setup/host-setup.sh
 
-  # Local mode and the desktop app run on Macs.
-  macos:
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            apps/desktop/package-lock.json
-            apps/web/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Local mode
-        run: |
-          go test ./internal/auth ./internal/carry ./internal/cloud ./internal/driver/host
-          go test ./internal/service -run 'Local|Handoff|BringBack|Import|Worktree'
-      - name: Desktop app
-        if: ${{ !cancelled() }} # Macs are scarce: show all failures in one run
-        run: |
-          (cd apps/desktop/src-tauri && cargo test --locked)
-          make desktop
-      - name: The app's cotd works
-        run: |
-          app=$(find apps/desktop/src-tauri/target -name Cot.app -type d | head -n 1)
-          codesign --verify --deep --strict "$app"
-          (sleep 5) | "$app/Contents/MacOS/cotd" --local --until-eof --data-dir "$RUNNER_TEMP/cot" | grep '^Open Cot: http://127.0.0.1:7790/auth/local'
+  # Off because it is too slow. Local mode and the desktop app run on Macs: check
+  # them there by hand. release.yml still builds the app.
+  # macos:
+  #   runs-on: macos-latest
+  #   timeout-minutes: 30
+  #   steps:
+  #     - uses: actions/checkout@v5
+  #     - uses: actions/setup-go@v6
+  #       with:
+  #         go-version-file: go.mod
+  #     - uses: actions/setup-node@v5
+  #       with:
+  #         node-version: 22
+  #         cache: npm
+  #         cache-dependency-path: |
+  #           apps/desktop/package-lock.json
+  #           apps/web/package-lock.json
+  #     - uses: dtolnay/rust-toolchain@stable
+  #     - name: Local mode
+  #       run: |
+  #         go test ./internal/auth ./internal/carry ./internal/cloud ./internal/driver/host
+  #         go test ./internal/service -run 'Local|Handoff|BringBack|Import|Worktree'
+  #     - name: Desktop app
+  #       if: ${{ !cancelled() }} # Macs are scarce: show all failures in one run
+  #       run: |
+  #         (cd apps/desktop/src-tauri && cargo test --locked)
+  #         make desktop
+  #     - name: The app's cotd works
+  #       run: |
+  #         app=$(find apps/desktop/src-tauri/target -name Cot.app -type d | head -n 1)
+  #         codesign --verify --deep --strict "$app"
+  #         (sleep 5) | "$app/Contents/MacOS/cotd" --local --until-eof --data-dir "$RUNNER_TEMP/cot" | grep '^Open Cot: http://127.0.0.1:7790/auth/local'

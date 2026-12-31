@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tuanna-hsp/cot/internal/api"
 	"github.com/tuanna-hsp/cot/internal/auth"
@@ -180,9 +182,8 @@ func TestHandoffRoundTrip(t *testing.T) {
 			t.Errorf("%s after the move: %v", name, err)
 		}
 	}
-	list, err := p.local.Svc().CloudSessions(ctx, p.local.Alice())
-	if err != nil || len(list) != 1 || list[0].URL != p.url+"/sessions/"+c.ID || s.Moved.URL != list[0].URL {
-		t.Errorf("sessions in the cloud: %+v %v", list, err)
+	if s.Moved.URL != p.url+"/sessions/"+c.ID {
+		t.Errorf("moved to %s", s.Moved.URL)
 	}
 
 	// The agent there hears what was said here.
@@ -347,9 +348,6 @@ func TestHandoffRefusals(t *testing.T) {
 	if st, err := svc.GetCloud(ctx, alice); err != nil || st.State != service.CloudNone {
 		t.Errorf("after disconnecting: %+v %v", st, err)
 	}
-	if l, err := svc.CloudSessions(ctx, alice); err != nil || len(l) != 0 {
-		t.Errorf("sessions without a server: %v %v", l, err)
-	}
 }
 
 func TestImportDropsPermissionEvents(t *testing.T) {
@@ -423,4 +421,61 @@ func TestLocalWorktree(t *testing.T) {
 
 func runnerReq(script string) runner.ExecReq {
 	return runner.ExecReq{UID: 1000, Command: []string{"sh", "-c", script}}
+}
+
+// The page of the local cotd shows the server's sessions through it.
+func TestCloudRequests(t *testing.T) {
+	p := newPair(t)
+	_, c := p.send(p.start(service.StartSessionReq{}).ID)
+	h := (&api.Server{Svc: p.local.Svc(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}).Handler()
+	uid := 2001
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, r.WithContext(auth.WithPeer(r.Context(), auth.Peer{UID: uid, OK: true})))
+	}))
+	defer srv.Close()
+	ask := func(method, path, body string) (int, string) {
+		t.Helper()
+		rctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		req, _ := http.NewRequestWithContext(rctx, method, srv.URL+"/api/v1/local/cloud/api"+path, strings.NewReader(body))
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var out strings.Builder
+		sc := bufio.NewScanner(res.Body)
+		sc.Buffer(nil, 1<<20)
+		for sc.Scan() && sc.Text() != "event: ready" { // events do not end
+			out.WriteString(sc.Text() + "\n")
+		}
+		return res.StatusCode, out.String()
+	}
+
+	if code, out := ask("GET", "/sessions", ""); code != 200 || !strings.Contains(out, c.ID) {
+		t.Errorf("sessions: %d %s", code, out)
+	}
+	last := lastEvent(t, p.server.Svc(), c.ID)
+	if code, out := ask("POST", "/sessions/"+c.ID+"/prompt", `{"text":"through the local one"}`); code != 200 {
+		t.Fatalf("prompt: %d %s", code, out)
+	}
+	service.WaitEvent(t, p.server.Svc(), p.server.Alice(), c.ID, last, proto.KindTurnCompleted)
+	if code, out := ask("GET", "/sessions/"+c.ID+"/events?after=0", ""); code != 200 || !strings.Contains(out, "through the local one") {
+		t.Errorf("events: %d %s", code, out)
+	}
+	if code, out := ask("GET", "/sessions/nope", ""); code != 404 || !strings.Contains(out, "not_found") {
+		t.Errorf("a session that is not there: %d %s", code, out)
+	}
+
+	// Nothing else gets through.
+	for _, r := range [][2]string{{"GET", "/users"}, {"GET", "/secrets"}, {"PUT", "/auth/claude/token"}, {"PUT", "/environments/myapp"}, {"POST", "/sessions/import"},
+		{"POST", "/sessions/" + c.ID + "/export"}, {"POST", "/sessions/" + c.ID + "/moved"}, {"GET", "/sessions/%2e%2e"}, {"GET", "/sessions/..%2fusers"}} {
+		if code, out := ask(r[0], r[1], "{}"); code != 404 && code != 405 {
+			t.Errorf("%s %s: %d %s", r[0], r[1], code, out)
+		}
+	}
+	uid = 4242
+	if code, out := ask("GET", "/sessions", ""); code != 401 {
+		t.Errorf("somebody else: %d %s", code, out)
+	}
 }

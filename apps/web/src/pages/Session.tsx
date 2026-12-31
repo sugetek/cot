@@ -1,7 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { Link, NavLink, useLocation, useNavigate, useParams } from "react-router";
-import { del, get, post, type Session, type Work } from "../lib/api";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Link, Navigate, NavLink, useLocation, useNavigate, useParams } from "react-router";
+import { ApiError, cloudID, del, get, isCloud, post, serverID, type Session, type Work } from "../lib/api";
 import { useVisible } from "../lib/alerts";
 import { Badge, barCls, Button, Caution, cx, DoneMark, Empty, ErrorText, Field, inputCls, menuItemCls, Modal, Popover, Spinner, timeAgo, useToast } from "../components/ui";
 import { ChangesPanel, PRMark } from "../components/Changes";
@@ -12,25 +12,55 @@ import { PanelBar, SidePanel, useSidePanelWidth } from "../components/SidePanel"
 import { tip, useCommands, useShortcut, type ShortcutId } from "../lib/keys";
 import { Terminal } from "../components/Terminal";
 import { Details, useCopyBranch } from "../components/Details";
-import { ContinueModal } from "../components/Handoff";
-import { hostOf, openInCloud, useCloud, useCloudSessions, type CloudSession } from "../lib/cloud";
+import { BringBackModal, ContinueModal } from "../components/Handoff";
+import { PlaceIcon } from "../components/rows";
+import { SharedLink } from "../components/SharedLink";
+import { hostOf, SideContext, useCloud, useCloudSessions, useCloudTrouble, useShared } from "../lib/cloud";
 import { useAgentName } from "../components/Options";
 import { environmentLink } from "./Environments";
+import { settingsLink } from "./Settings";
 
+const useOwnSessions = () => useQuery({ queryKey: ["sessions"], queryFn: () => get<Session[]>("/sessions"), refetchInterval: 5000, refetchIntervalInBackground: true });
+
+// All sessions: in a local Cot, also those on the server. One that moved is
+// there twice, and only the copy that goes on is listed.
 export function useSessions() {
-  return useQuery({ queryKey: ["sessions"], queryFn: () => get<Session[]>("/sessions"), refetchInterval: 5000, refetchIntervalInBackground: true });
+  const here = useOwnSessions();
+  const there = useCloudSessions().data;
+  const data = useMemo(() => {
+    if (!here.data || !there) return here.data;
+    const live = there.filter((s) => !s.moved);
+    const ids = new Set(live.map((s) => s.id));
+    return [...here.data.filter((s) => !(s.moved?.session && ids.has(cloudID(s.moved.session)))), ...live]
+      .sort((a, b) => Date.parse(b.active_at) - Date.parse(a.active_at));
+  }, [here.data, there]);
+  return { data, error: here.error };
+}
+
+// The copy here of a session that this computer sent to the server.
+const useOriginal = (id: string) => useOwnSessions().data?.find((s) => isCloud(id) && s.moved?.session === serverID(id));
+
+function patchSessions(qc: QueryClient, f: (l: Session[]) => Session[]) {
+  for (const k of [["sessions"], ["sessions", "cloud"]]) qc.setQueryData<Session[]>(k, (l) => l && f(l));
 }
 
 function DeleteSessionModal({ s, onClose }: { s: Session; onClose: () => void }) {
   const qc = useQueryClient();
   const nav = useNavigate();
+  const toast = useToast();
+  const original = useOriginal(s.id);
   const work = useQuery({ queryKey: ["work", s.id], queryFn: () => get<Work>(`/sessions/${s.id}/work`), gcTime: 0, staleTime: 0, retry: false });
   const unsaved = !!work.data && (!work.data.known || work.data.repos.length > 0);
   const remove = useMutation({
     // Only override the server's check for what is shown here.
-    mutationFn: () => del(`/sessions/${s.id}${unsaved ? "?force=true" : ""}`),
+    mutationFn: async () => {
+      await del(`/sessions/${s.id}${unsaved ? "?force=true" : ""}`);
+      // Or the copy here would take its place in the list.
+      if (original) await del(`/sessions/${original.id}`).catch((e) => toast((e as Error).message, "error"));
+    },
     onSuccess: () => {
-      qc.setQueryData<Session[]>(["sessions"], (l) => l?.filter((x) => x.id !== s.id));
+      patchSessions(qc, (l) => l.filter((x) => x.id !== s.id && x.id !== original?.id));
+      qc.invalidateQueries({ queryKey: ["sessions"] });
       onClose();
       nav("/");
     },
@@ -44,6 +74,7 @@ function DeleteSessionModal({ s, onClose }: { s: Session; onClose: () => void })
             : work.data?.shared
             ? "This permanently deletes the conversation. Its files are kept, because another session uses them too."
             : "This permanently deletes the conversation and every file in this session."}
+          {original && <> Its folder on this computer, <span className="font-mono text-code-small break-all">{original.folder}</span>, stays, without the work done in the cloud.</>}
         </p>
         {work.isFetching ? (
           <p className="flex items-center gap-2 text-ink-soft"><Spinner className="size-3.5" /> Checking for unsaved work…</p>
@@ -176,10 +207,10 @@ function Where({ s }: { s: Session }) {
   return (
     <p className="flex min-w-0 items-center gap-1.5 text-caption text-ink-soft" data-testid="where">
       {s.environment && (
-        <Link to={environmentLink(s.environment)} className="flex shrink-0 items-center gap-1 transition-colors duration-150 hover:text-ink" {...tip("Environment settings")}>
+        <SharedLink to={environmentLink(s.environment)} className="flex shrink-0 items-center gap-1 transition-colors duration-150 hover:text-ink" {...tip("Environment settings")}>
           <svg className="size-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden><path d="M8 1.8 13.5 4.8v6.4L8 14.2 2.5 11.2V4.8z" /><path d="M2.5 4.8 8 7.8l5.5-3M8 7.8v6.4" /></svg>
           {s.environment}
-        </Link>
+        </SharedLink>
       )}
       {s.environment && (repo || branch) && <span aria-hidden className={cx(!branch && "sm:hidden")}>·</span>}
       {/* Wide enough, the title has it. */}
@@ -199,8 +230,15 @@ const DETAILS = "cot.details";
 const ROOMY = 1000; // px: the details and a comfortable chat
 
 export function SessionPage() {
-  const agentName = useAgentName();
   const { id = "" } = useParams();
+  return <SideContext.Provider value={isCloud(id) ? "cloud" : "here"}><SessionView id={id} /></SideContext.Provider>;
+}
+
+function SessionView({ id }: { id: string }) {
+  const agentName = useAgentName();
+  const shared = useShared();
+  const original = useOriginal(id);
+  const there = useCloudSessions().data;
   const loc = useLocation();
   const terminal = loc.pathname.endsWith("/terminal");
   const changes = loc.pathname.endsWith("/changes");
@@ -208,7 +246,7 @@ export function SessionPage() {
   const preview = loc.pathname.endsWith("/preview");
   const planOpen = loc.pathname.endsWith("/plan");
   const q = useQuery({ queryKey: ["session", id], queryFn: () => get<Session>(`/sessions/${id}`), refetchInterval: 5000 });
-  const [dialog, setDialog] = useState<"rename" | "delete" | "continue" | null>(null);
+  const [dialog, setDialog] = useState<"rename" | "delete" | "continue" | "bring" | null>(null);
   const nav = useNavigate();
 
   // Looking at a finished session makes it read.
@@ -220,7 +258,7 @@ export function SessionPage() {
     const seen = (s: Session) => (s.id === id ? { ...s, unread: false } : s);
     post(`/sessions/${id}/seen`).then(() => {
       qc.setQueryData<Session>(["session", id], (s) => s && seen(s));
-      qc.setQueryData<Session[]>(["sessions"], (l) => l?.map(seen));
+      patchSessions(qc, (l) => l.map(seen));
     }, () => {});
   }, [unread, id, qc]);
 
@@ -273,6 +311,8 @@ export function SessionPage() {
   // The newest plan, which the thread finds. A plan that waits for approval
   // opens beside the chat once, where there is room and no other panel is open.
   const [plan, setPlan] = useState<PlanDoc>();
+  // The app itself cannot show the previews of a server yet.
+  const previewPage = shared.page(`/sessions/${isCloud(id) ? serverID(id) : id}/preview`);
   const planPanel = { path: "/plan", open: planOpen, there: !!plan || planOpen };
   const previewPanel = { path: "/preview", open: preview };
   const offered = useRef(new Set<string>());
@@ -283,15 +323,22 @@ export function SessionPage() {
   }, [plan?.pending, plan?.requestId]); // eslint-disable-line react-hooks/exhaustive-deps
   useCommands(q.data ? [
     ...panels.filter((p) => p.there).map((p) => ({ id: p.key, label: `${p.open ? "Close" : "Open"} ${p.label}`, group: "Session", keys: p.key as ShortcutId, run: () => flip(p) })),
-    ...(q.data.folder ? [] : [{ id: "preview", label: `${preview ? "Close" : "Open"} Preview`, group: "Session", run: () => flip(previewPanel) }]),
+    ...(q.data.folder ? [] : [{ id: "preview", label: `${preview ? "Close" : "Open"} Preview`, group: "Session", run: () => (previewPage ? void window.open(previewPage, "_blank", "noopener") : flip(previewPanel)) }]),
     ...(planPanel.there ? [{ id: "plan", label: `${planOpen ? "Close" : "Open"} Plan`, group: "Session", run: () => flip(planPanel) }] : []),
     ...(canDetail ? [{ id: "details", label: `${details ? "Hide" : "Show"} the details`, group: "Session", run: () => setWantDetails(!details) }] : []),
     ...(q.data.folder && !q.data.moved ? [{ id: "continue", label: "Continue in the cloud…", group: "Session", run: () => setDialog("continue") }] : []),
+    ...(original && !q.data.moved ? [{ id: "bring", label: "Bring back to this computer…", group: "Session", run: () => setDialog("bring") }] : []),
     { id: "rename", label: "Rename session…", group: "Session", run: () => setDialog("rename") },
     { id: "delete", label: "Delete session…", group: "Session", run: () => setDialog("delete") },
   ] : []);
 
   if (q.isLoading) return <div className="h-full p-7 text-ink-soft md:railless:pt-14"><Spinner /></div>;
+  if (!q.data && !(q.error instanceof ApiError && q.error.status === 404))
+    return (
+      <div className="h-full p-7 md:railless:pt-14">
+        <Empty title="This session cannot be shown now." action={shared.cloud && <Link className="link" to={settingsLink("cloud")}>Open the cloud settings</Link>}>{q.error?.message}</Empty>
+      </div>
+    );
   if (!q.data)
     return (
       <div className="h-full p-7 md:railless:pt-14">
@@ -299,6 +346,9 @@ export function SessionPage() {
       </div>
     );
   const s = q.data;
+  // It went on in the cloud: so does this page.
+  const now = s.moved?.session && !isCloud(id) && there?.find((x) => !x.moved && x.id === cloudID(s.moved!.session!));
+  if (now) return <Navigate to={`/sessions/${now.id}${loc.pathname.slice(`/sessions/${id}`.length)}`} replace />;
   // Opens its side panel, or closes it.
   const toggle = (path: string, open: boolean, key: ShortcutId | undefined, label: string) => ({
     to: `/sessions/${id}${open ? "" : path}`,
@@ -317,7 +367,7 @@ export function SessionPage() {
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="hidden min-w-0 shrink items-center gap-2 text-ink-soft sm:flex" title={repoNames(s).join("\n")}>
-              <Monogram name={place(s)} /><span className="truncate">{place(s)}</span>
+              <PlaceIcon cloud={inCloud(s)} /><span className="truncate">{place(s)}</span>
               {repoNames(s).length > 1 && <span className="shrink-0 text-caption">+{repoNames(s).length - 1}</span>}
               <span aria-hidden className="mx-0.5">/</span>
             </span>
@@ -328,6 +378,7 @@ export function SessionPage() {
               {(close) => (
                 <>
                   {s.folder && !s.moved && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("continue"); }}>Continue in the cloud…</button>}
+                  {original && !s.moved && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("bring"); }}>Bring back to this computer…</button>}
                   <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("rename"); }}>Rename…</button>
                   <button type="button" className={cx(menuItemCls, "text-danger-text")} onClick={() => { close(); setDialog("delete"); }}>Delete…</button>
                   <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-line px-2.5 pt-2 pb-1 text-caption">
@@ -362,7 +413,8 @@ export function SessionPage() {
           )}
           <Link {...toggle("/files", files, "files", "Files")}><FilesIcon /></Link>
           <Link {...toggle("/terminal", terminal, "terminal", "Terminal")}><TerminalIcon /></Link>
-          {!s.folder && <Link {...toggle("/preview", preview, undefined, "Preview")}><PreviewIcon /></Link>}
+          {previewPage ? <a href={previewPage} target="_blank" rel="noreferrer" aria-label="Preview" {...tip("Open Preview in your browser")} className={toggleCls(false)}><PreviewIcon /></a>
+            : !s.folder && <Link {...toggle("/preview", preview, undefined, "Preview")}><PreviewIcon /></Link>}
           {planPanel.there && <Link {...toggle("/plan", planOpen, undefined, "Plan")}><PlanIcon /></Link>}
         </nav>
       </header>
@@ -372,7 +424,7 @@ export function SessionPage() {
         )}
         <div className="min-h-0 flex-1"><Thread key={id} id={id} onPlan={setPlan} details={details} usageSlot={usageSlot} panelOpen={panelOpen} planShown={planOpen} onShowPlan={() => nav(`/sessions/${id}/plan`)} /></div>
       </div>
-      {details && <div className="col-start-2 row-start-2 min-h-0 overflow-y-auto pt-1 pr-3 pb-3"><Details s={s} usageRef={setUsageSlot} onContinue={s.folder && !s.moved ? () => setDialog("continue") : undefined} /></div>}
+      {details && <div className="col-start-2 row-start-2 min-h-0 overflow-y-auto pt-1 pr-3 pb-3"><Details s={s} usageRef={setUsageSlot} onContinue={s.folder && !s.moved ? () => setDialog("continue") : undefined} onBring={original && !s.moved ? () => setDialog("bring") : undefined} /></div>}
       {panelOpen && (
         <SidePanel width={side.width} change={side.change} className="col-start-1 row-start-2 xl:col-start-2 xl:row-span-2 xl:row-start-1">
           {changes ? <ChangesPanel key={id} s={s} /> : files ? <FilesPanel key={id} s={s} /> : preview ? <PreviewPanel key={id} s={s} /> : planOpen ? <PlanPanel plan={plan} /> : <SessionTerminal key={id} id={id} />}
@@ -380,6 +432,7 @@ export function SessionPage() {
       )}
       {dialog === "delete" && <DeleteSessionModal s={s} onClose={() => setDialog(null)} />}
       {dialog === "continue" && <ContinueModal s={s} onClose={() => setDialog(null)} />}
+      {dialog === "bring" && original && <BringBackModal s={s} original={original} onClose={() => setDialog(null)} />}
       {dialog === "rename" && <RenameModal s={s} onClose={() => setDialog(null)} />}
     </div>
   );
@@ -391,14 +444,9 @@ const repoNames = (s: Session) => (s.repos?.length ? s.repos : (s.changes?.git ?
 // The repository the agent works in, or else the environment.
 const place = (s: Session) => (repoNames(s).length ? baseName(repoNames(s)[0]) : s.cwd && s.cwd !== "/home/dev" ? baseName(s.cwd) : s.environment);
 
-// Tells projects apart at a glance: the hue comes from the name.
-function Monogram({ name }: { name: string }) {
-  const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  const letters = words.length > 1 ? words[0][0] + words[1][0] : (words[0]?.[0] ?? "") + (words[0]?.slice(1).at(-1) ?? "");
-  let hue = 0;
-  for (const c of name) hue = (hue * 31 + c.codePointAt(0)!) % 360;
-  return <span aria-hidden className="monogram" style={{ "--hue": hue } as React.CSSProperties}>{letters}</span>;
-}
+// Sessions that work on this computer have a folder; one that moved is in the
+// cloud.
+const inCloud = (s: Session) => !s.folder || !!s.moved;
 
 function SessionRow({ s }: { s: Session }) {
   const waiting = s.status === "waiting_permission";
@@ -409,7 +457,7 @@ function SessionRow({ s }: { s: Session }) {
   const step = (waiting || busy) && s.step;
   return (
     <NavLink
-      to={`/sessions/${s.id}`} title={[title, ...(step ? [step] : []), ...repos].join("\n")}
+      to={`/sessions/${s.id}`} title={[title, ...(step ? [step] : []), ...repos, ...(s.folder && !s.moved ? [s.folder] : [])].join("\n")}
       className={({ isActive }) => cx("block rounded-control px-2 py-2 transition-colors duration-150", isActive ? "rim bg-selected" : "hover:bg-fill")}
     >
       {({ isActive }) => {
@@ -417,7 +465,7 @@ function SessionRow({ s }: { s: Session }) {
         return (
           <>
             <div className="flex items-center gap-2 text-caption text-ink-soft">
-              {repos.length > 0 && <Monogram name={place(s)} />}
+              <PlaceIcon cloud={inCloud(s)} />
               <span className="min-w-0 flex-1 truncate" data-testid="repos">{s.moved ? `On ${s.moved.name}` : repos.join(", ") || "No repository"}</span>
               <span className="shrink-0 tabular-nums">{timeAgo(s.active_at).replace(" ago", "")}</span>
               {/* Only a mark: the group's heading says it in words. */}
@@ -444,33 +492,16 @@ const groups: { name: string; has: (s: Session) => boolean }[] = [
 // In the order of the rail.
 export const ordered = (l: Session[]) => groups.flatMap((g) => l.filter(g.has));
 
-// The user's sessions on the server, below those on this computer.
-function CloudList() {
-  const toast = useToast();
+// Why the list may lack the sessions of the server.
+function CloudNote() {
   const cloud = useCloud().data;
-  const q = useCloudSessions();
-  if (cloud?.state !== "ready") return null;
-  const row = (s: CloudSession) => (
-    <button key={s.id} type="button" title={s.title} onClick={() => openInCloud(s.url).catch((e) => toast(String(e), "error"))}
-      className="block w-full rounded-control px-2 py-2 text-left transition-colors duration-150 hover:bg-fill">
-      <span className="flex items-center gap-2 text-caption text-ink-soft">
-        <span className="min-w-0 flex-1 truncate">{s.repos?.join(", ") || "No repository"}</span>
-        <span className="shrink-0 tabular-nums">{timeAgo(s.active_at).replace(" ago", "")}</span>
-        {s.status === "waiting_permission" ? <span role="img" aria-label="Waiting on you" className="size-1.5 shrink-0 rounded-full bg-warning-text" />
-          : s.status === "running" || s.status === "starting" ? <span role="img" aria-label="Working" className="size-1.5 shrink-0 animate-live rounded-full bg-live" />
-          : s.unread && <DoneMark />}
-      </span>
-      <span className="mt-0.5 block truncate text-body text-ink-medium">{s.title || "New session"}</span>
-    </button>
-  );
-  return (
-    <section className="mb-2" data-testid="cloud-sessions">
-      <h2 className="flex justify-between gap-2 px-2 pt-1 pb-1 text-caption font-medium text-ink-soft"><span className="truncate">On {hostOf(cloud.url!)}</span>{q.data && <span className="tabular-nums" aria-hidden>{q.data.length}</span>}</h2>
-      <ErrorText error={q.error} />
-      {q.data?.length === 0 && <p className="px-2 py-1 text-ink-soft">No sessions there.</p>}
-      <div className="space-y-0.5">{q.data?.map(row)}</div>
-    </section>
-  );
+  const trouble = useCloudTrouble();
+  if (!cloud?.url) return null;
+  const text = trouble ? trouble
+    : cloud.outdated === "server" ? `${hostOf(cloud.url)} runs an older Cot. Update it.`
+    : cloud.outdated === "here" ? "This computer runs an older Cot than the server. Update the app." : "";
+  if (!text) return null;
+  return <Link to={settingsLink("cloud")} className="block rounded-control px-2 py-1.5 text-caption text-warning-text transition-colors duration-150 hover:bg-fill" data-testid="cloud-note">{text}</Link>;
 }
 
 export function SessionList() {
@@ -480,6 +511,7 @@ export function SessionList() {
     <>
       <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-1" data-testid="session-list">
         <ErrorText error={q.error} />
+        <CloudNote />
         {q.data?.length === 0 && <p className="px-2 py-2 text-ink-soft">No sessions yet.</p>}
         {groups.map((g) => {
           const list = found.filter(g.has);
@@ -490,7 +522,6 @@ export function SessionList() {
             </section>
           );
         })}
-        <CloudList />
       </div>
     </>
   );

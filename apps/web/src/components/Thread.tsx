@@ -4,7 +4,8 @@ import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type
 import { createPortal } from "react-dom";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { get, imageURL, post, sandboxImageURL, streamSession, type Command, type Environment, type Session, type SessionEvent, type Usage } from "../lib/api";
+import { get, imageURL, isCloud, post, sandboxImageURL, streamSession, type Command, type Environment, type Session, type SessionEvent, type Usage } from "../lib/api";
+import { useShared } from "../lib/cloud";
 import { changedLines, diffTotals } from "../lib/diff";
 import { Badge, Button, Caution, Chevron, CopyButton, cx, Empty, ErrorText, floatCls, Spinner, useToast } from "./ui";
 import { PanelBar } from "./SidePanel";
@@ -446,7 +447,8 @@ const network = (mode: string, allow: string[]) => (mode === "allowlist" ? ["Onl
 
 // What a change to the environment does, against the environment as it is now.
 function EnvChangeBody({ change }: { change: EnvChange }) {
-  const cur = useQuery({ queryKey: ["environment", change.environment], queryFn: () => get<Environment>(`/environments/${encodeURIComponent(change.environment)}`) });
+  const at = useShared();
+  const cur = useQuery({ queryKey: at.key("environment", change.environment), queryFn: () => at.get<Environment>(`/environments/${encodeURIComponent(change.environment)}`) });
   if (cur.isPending) return <p className="flex items-center gap-2 text-machine-ink-soft"><Spinner className="size-3.5" /> Reading the environment…</p>;
   if (cur.isError) return <p className="text-machine-ink-soft">Could not read the environment {change.environment}: {(cur.error as Error).message}</p>;
   const t = cur.data;
@@ -724,6 +726,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
 }) {
   const qc = useQueryClient();
   const toast = useToast();
+  const shared = useShared();
   const [st, dispatch] = useReducer(reduceAll, id, recall);
   const [conn, setConn] = useState<"connecting" | "live" | "error">("connecting");
   const [loaded, setLoaded] = useState(() => viewed.has(id));
@@ -743,7 +746,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
       (events) => {
         dispatch(events);
         const kinds = new Set(events.map((e) => e.kind));
-        if (kinds.has("agent.quota")) qc.invalidateQueries({ queryKey: ["auth"] });
+        if (kinds.has("agent.quota")) qc.invalidateQueries({ queryKey: isCloud(id) ? ["cloud", "auth"] : ["auth"] });
         if (kinds.has("session.changes")) for (const k of ["changes", "tree", "file"]) qc.invalidateQueries({ queryKey: [k, id] });
         if (["session.status", "session.started", "session.mode_changed", "session.config", "session.changes", "session.queue", "session.renamed"].some((k) => kinds.has(k))) {
           qc.invalidateQueries({ queryKey: ["session", id] });
@@ -813,7 +816,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
   const answer = useMutation({
     mutationFn: (v: { request_id: string; option_id: string }) => post(`/sessions/${id}/permission`, v),
     // An approved change to the environment changed it.
-    onSettled: () => { qc.invalidateQueries({ queryKey: ["environments"] }); qc.invalidateQueries({ queryKey: ["environment"] }); },
+    onSettled: () => { qc.invalidateQueries({ queryKey: shared.key("environments") }); qc.invalidateQueries({ queryKey: shared.key("environment") }); },
     onError: (e) => toast((e as Error).message, "error"),
   });
   const cancel = useMutation({

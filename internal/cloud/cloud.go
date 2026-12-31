@@ -138,6 +138,12 @@ func noAnswer(at string, err error) error {
 	return fmt.Errorf("no answer from %s (%v). Check that Cot runs there, and that Tailscale is connected if you use it", at, err)
 }
 
+// http does not follow redirects: one could take the cookie or the work
+// somewhere else.
+func (c *Client) http() *http.Client {
+	return &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
 func (c *Client) send(ctx context.Context, method, path string, in any) (*http.Response, error) {
 	var body io.Reader
 	if in != nil {
@@ -158,9 +164,7 @@ func (c *Client) send(ctx context.Context, method, path string, in any) (*http.R
 	if c.Cookie != "" {
 		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: c.Cookie})
 	}
-	// A redirect could take the cookie or the work somewhere else.
-	h := http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	res, err := h.Do(req)
+	res, err := c.http().Do(req)
 	if err != nil {
 		if ctx.Err() == context.Canceled {
 			return nil, ctx.Err()

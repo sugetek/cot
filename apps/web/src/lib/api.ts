@@ -251,7 +251,7 @@ export type Session = {
   step?: string; // what the agent does or asks for right now
   created_at: string;
   active_at: string; // when something last happened in the conversation
-  moved?: { name: string; url?: string }; // it went on elsewhere; this copy is only for reading
+  moved?: { name: string; url?: string; session?: string }; // it went on elsewhere; this copy is only for reading
 };
 
 export type SessionEvent = {
@@ -290,8 +290,26 @@ function headers(extra?: Record<string, string>): Record<string, string> {
   return h;
 }
 
+// Sessions on the server of a local Cot have this before their id, here only.
+// Everything asked about such a session goes to the server, through the local
+// Cot, and nothing mixes them up with the sessions of this computer. "/cloud"
+// before any other path asks the server too.
+const CLOUD = "cloud-";
+export const cloudID = (id: string) => CLOUD + id;
+export const isCloud = (id: string) => id.startsWith(CLOUD);
+export const serverID = (id: string) => id.slice(CLOUD.length); // as the server knows it
+
+const addressOf = (path: string) =>
+  "/api/v1" + (path.startsWith("/cloud/") ? "/local/cloud/api" + path.slice("/cloud".length) : path.replace(/^\/sessions\/cloud-/, "/local/cloud/api/sessions/"));
+
+function mark(path: string, data: any): any {
+  if (!/^\/cloud\/sessions$|^\/sessions\/cloud-/.test(path)) return data;
+  const one = (s: any) => (s && typeof s.id === "string" && "harness" in s ? { ...s, id: cloudID(s.id) } : s);
+  return Array.isArray(data) ? data.map(one) : one(data);
+}
+
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch("/api/v1" + path, {
+  const res = await fetch(addressOf(path), {
     method,
     headers: headers(body !== undefined ? { "Content-Type": "application/json" } : undefined),
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -301,7 +319,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   if (!res.ok) {
     throw new ApiError(res.status, data?.code ?? "error", data?.error ?? res.statusText, data?.findings);
   }
-  return data as T;
+  return mark(path, data) as T;
 }
 
 export const get = <T,>(p: string) => api<T>("GET", p);
@@ -328,7 +346,7 @@ export function streamSession(
       ctrl = new AbortController();
       onState("connecting");
       try {
-        const res = await fetch(`/api/v1/sessions/${id}/events?after=${last}`, {
+        const res = await fetch(addressOf(`/sessions/${id}/events?after=${last}`), {
           headers: headers({ Accept: "text/event-stream" }),
           signal: ctrl.signal,
         });
@@ -391,13 +409,13 @@ export function streamSession(
 
 export function imageURL(session: string, image: string) {
   const d = devUser.get(); // an <img> cannot send headers
-  return `/api/v1/sessions/${session}/images/${image}${d ? `?dev_user=${encodeURIComponent(d)}` : ""}`;
+  return addressOf(`/sessions/${session}/images/${image}`) + `${d ? `?dev_user=${encodeURIComponent(d)}` : ""}`;
 }
 
 // An image file in the session's sandbox, read each time it is shown.
 export function sandboxImageURL(session: string, path: string) {
   const d = devUser.get();
-  return `/api/v1/sessions/${session}/image?path=${encodeURIComponent(path)}${d ? `&dev_user=${encodeURIComponent(d)}` : ""}`;
+  return addressOf(`/sessions/${session}/image`) + `?path=${encodeURIComponent(path)}${d ? `&dev_user=${encodeURIComponent(d)}` : ""}`;
 }
 
 export type TerminalKind = "sessions" | "login";
@@ -408,6 +426,6 @@ export function terminalURL(kind: TerminalKind, name: string, cols: number, rows
   if (root) q.set("root", "true");
   const d = devUser.get();
   if (d) q.set("dev_user", d);
-  const path = kind === "login" ? `auth/${encodeURIComponent(name)}/login` : `${kind}/${encodeURIComponent(name)}/terminal`;
-  return `${proto}//${location.host}/api/v1/${path}?${q}`;
+  const path = addressOf(kind === "login" ? `/auth/${encodeURIComponent(name)}/login` : `/${kind}/${encodeURIComponent(name)}/terminal`);
+  return `${proto}//${location.host}${path}?${q}`;
 }

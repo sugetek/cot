@@ -50,7 +50,8 @@ export function useAlerts(sessions: Session[] | undefined, active?: string) {
     if (!before || !notifications.on) return;
     for (const s of sessions) {
       const what = now.get(s.id);
-      if (!what || what === before.get(s.id) || looking(s)) continue;
+      // One that is new here, such as all of a server that just answered, is no news.
+      if (!what || !before.has(s.id) || what === before.get(s.id) || looking(s)) continue;
       const note = new Notification(s.title || "New session", { body: s.status === "waiting_permission" && s.step ? `${what}: ${s.step}` : what, tag: s.id, icon: "/favicon.svg" });
       note.onclick = () => { window.focus(); nav(`/sessions/${s.id}`); note.close(); };
     }

@@ -10,6 +10,15 @@ export function CloudIcon() {
   return <svg {...icon}><path d="M4.5 12.5a2.8 2.8 0 0 1-.3-5.6 4 4 0 0 1 7.7.6 2.5 2.5 0 0 1 0 5z" /></svg>;
 }
 
+export function LaptopIcon() {
+  return <svg {...icon}><path d="M3.5 3.5h9a.8.8 0 0 1 .8.8v5.9H2.7V4.3a.8.8 0 0 1 .8-.8zM1.3 12.5h13.4" /></svg>;
+}
+
+// Whether a session works on this computer or on a server.
+export function PlaceIcon({ cloud }: { cloud: boolean }) {
+  return <span role="img" aria-label={cloud ? "In the cloud" : "On this computer"} className="flex shrink-0">{cloud ? <CloudIcon /> : <LaptopIcon />}</span>;
+}
+
 export function BoxIcon() {
   return <svg {...icon}><path d="M8 1.8 13.5 4.8v6.4L8 14.2 2.5 11.2V4.8z" /><path d="M2.5 4.8 8 7.8l5.5-3M8 7.8v6.4" /></svg>;
 }

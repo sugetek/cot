@@ -2,9 +2,11 @@ import type { Ref } from "react";
 import { Link, useNavigate } from "react-router";
 import type { PullRequest, RepoChanges, Session } from "../lib/api";
 import { tip } from "../lib/keys";
+import { useShared } from "../lib/cloud";
 import { environmentLink } from "../pages/Environments";
 import { PRMark, Totals } from "./Changes";
-import { BoxIcon, BranchIcon, CloudIcon, DiffIcon, RepoIcon, rowCls } from "./rows";
+import { BoxIcon, BranchIcon, CloudIcon, DiffIcon, LaptopIcon, RepoIcon, rowCls } from "./rows";
+import { SharedLink } from "./SharedLink";
 import { cx, menuItemCls, Popover, useToast } from "./ui";
 
 function useCopy(what: string) {
@@ -67,7 +69,8 @@ function PRRow({ session, r, pr }: { session: string; r: RepoChanges; pr: PullRe
 
 // A card beside the chat: where the agent works, what it used, and what
 // became of its work. The thread knows the usage and fills usageRef with it.
-export function Details({ s, usageRef, onContinue }: { s: Session; usageRef: Ref<HTMLDivElement>; onContinue?: () => void }) {
+export function Details({ s, usageRef, onContinue, onBring }: { s: Session; usageRef: Ref<HTMLDivElement>; onContinue?: () => void; onBring?: () => void }) {
+  const { cloud } = useShared();
   const copy = useCopyBranch();
   const branch = s.changes?.branch;
   const changes = `/sessions/${s.id}/changes`;
@@ -78,7 +81,7 @@ export function Details({ s, usageRef, onContinue }: { s: Session; usageRef: Ref
     <aside aria-label="Details" className="h-fit max-h-full glass" data-testid="details">
       <div className="p-1.5" data-testid="where">
         {s.folder ? <div className={rowCls} title={s.folder}><RepoIcon /><span className="truncate">{baseName(s.folder)}</span><span className="ml-auto shrink-0 text-caption text-ink-soft">This computer</span></div>
-          : s.environment ? <Link to={environmentLink(s.environment)} className={rowCls} {...tip("Environment settings")}><BoxIcon /><span className="truncate">{s.environment}</span></Link>
+          : s.environment ? <SharedLink to={environmentLink(s.environment)} className={rowCls} {...tip("Environment settings")}><BoxIcon /><span className="truncate">{s.environment}</span>{cloud && <span className="ml-auto shrink-0 text-caption text-ink-soft">Cloud</span>}</SharedLink>
           : <div className={cx(rowCls, "text-ink-soft")}><BoxIcon />Environment deleted</div>}
         {!s.folder && s.repos?.map((r) => <div key={r} className={rowCls} title={r}><RepoIcon /><span className="truncate">{r}</span></div>)}
         {branch && (
@@ -90,6 +93,11 @@ export function Details({ s, usageRef, onContinue }: { s: Session; usageRef: Ref
       {onContinue && (
         <div className="border-t border-line p-1.5">
           <button type="button" className={rowCls} onClick={onContinue}><CloudIcon />Continue in the cloud…</button>
+        </div>
+      )}
+      {onBring && (
+        <div className="border-t border-line p-1.5">
+          <button type="button" className={rowCls} onClick={onBring}><LaptopIcon />Bring back to this computer…</button>
         </div>
       )}
       <div ref={usageRef} className="border-t border-line p-1.5 empty:hidden" />
