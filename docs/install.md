@@ -64,7 +64,7 @@ A browser works too, at `https://cot.<tailnet>.ts.net` (or on the box itself at 
 
 Then connect your credentials and optionally customize an environment:
 
-- **Credentials:** open **Settings → Credentials** (or run `cot auth login claude` / `codex` / `antigravity` on the box) to sign in or add API keys and a fine-grained GitHub token (read/write **Contents** and **Pull requests**; optional read **Checks**). To try Cot without an AI account, pick the built-in **Echo** agent.
+- **Credentials:** open **Settings → Credentials** (or run `cot auth login claude` / `codex` / `antigravity` on the box) to sign in or add API keys and a fine-grained GitHub token (read/write **Contents** and **Pull requests**; read **Actions**, for the state of checks). To try Cot without an AI account, pick the built-in **Echo** agent.
 - **Environments:** every server starts with a `default` environment. Edit its setup/startup scripts or network allowlist in **Settings → Environments**, or via `cot environment create` / `set` / `egress` (keep secrets and logins out of the setup script—builds that leave credentials behind are refused).
 
 ## 5. Open it on your phone
@@ -110,9 +110,9 @@ If a proxy that you run already forwards a public address to the box, have it fo
 Then make the automation: Automations → **New automation**, and under **Starts** pick GitHub or Slack. After you save it, its page shows the URL, and the secret too for GitHub. Each automation has its own URL.
 
 - **GitHub:** add a webhook to the repository or organization with that URL and secret, content type `application/json`, and the events that the page lists. If the automation names no repository, each run works on the repository that sent the event, on the event's branch when there is one. Only people with a place in the repository (owners, members, collaborators) start runs. Comments and reviews start one only if they contain the phrase you set, such as `@cot`.
-- **Slack:** [create a Slack app](https://api.slack.com/apps) for your workspace. Paste its signing secret and bot token into the automation and save. Then turn on Event Subscriptions with the URL and subscribe to `app_mention`. Give the bot the scopes `app_mentions:read` and `chat:write`. For a slash command too, add one with the same URL and the scope `commands`. List the people who may start runs: otherwise anyone in the workspace can, and the runs use your logins. Cot replies in the thread with a link to the session.
+- **Slack:** [create a Slack app](https://api.slack.com/apps) for your workspace. Paste its signing secret and bot token into the automation and save. Then turn on Event Subscriptions with the URL and subscribe to `app_mention`. Give the bot the scopes `app_mentions:read` and `chat:write`. For a slash command too, add one with the same URL and the scope `commands`. List the people who may start runs: otherwise anyone in the workspace can, and the runs use your logins. Cot replies in the thread with a link to the session. Mention the app again in that thread to send the same session another message: it waits its turn if the agent is busy, and a paused session resumes. The lists of people and channels hold for these messages too. If you deleted the session, the mention starts a new one. Replies without a mention are ignored, and a session started by the slash command has no thread to go on in.
 
-The event's details follow the task in the run's first message. GitHub and Slack sign each event, and Cot checks the signature. Cot starts nothing twice for one delivery, and no more than 20 runs an hour for one automation. A run is a normal session of yours, as for a schedule.
+The event's details follow the task in the run's first message. GitHub and Slack sign each event, and Cot checks the signature. Cot starts nothing twice for one delivery, and no more than 20 runs an hour for one automation. Once an automation has had 60 Slack messages in an hour, it ignores further ones to its sessions. A run is a normal session of yours, as for a schedule.
 
 ## Add another machine
 

@@ -371,6 +371,20 @@ func run(log *slog.Logger, cfg config) error {
 		}
 	}()
 
+	// Tell sessions about failed checks of the pull requests they follow.
+	go func() {
+		t := time.NewTicker(service.FollowEvery)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				go svc.CheckFollows(ctx) // may take long, as it resumes sessions
+			}
+		}
+	}()
+
 	// Start the automations that are due, at the start of each minute.
 	go func() {
 		for {

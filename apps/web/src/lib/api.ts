@@ -247,6 +247,7 @@ export type Session = {
   usage?: Usage;
   changes?: { files: number; additions: number; deletions: number; repo_count?: number; branch?: string; git?: RepoChanges[] }; // git: without patches and commits
   queue?: QueuedMessage[]; // not sent yet; missing in lists
+  follows?: { repo: string; number: number }[]; // pull requests whose failed checks it is told about; missing in lists
   unread?: boolean; // finished since the user last looked
   step?: string; // what the agent does or asks for right now
   created_at: string;

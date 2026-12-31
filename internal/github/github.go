@@ -177,12 +177,21 @@ type PR struct {
 	Checks Checks `json:"checks"`
 }
 
+// Check is a failed check of a commit. Others choose its name.
+type Check struct {
+	Name string
+	URL  string
+}
+
 // Checks counts the check runs of a PR's head commit.
 type Checks struct {
 	Passed  int `json:"passed"`
 	Failed  int `json:"failed"`
 	Pending int `json:"pending"`
 }
+
+// Open reports whether the pull request can still be merged.
+func (p *PR) Open() bool { return p.State == "open" || p.State == "draft" }
 
 type apiPR struct {
 	Number   int     `json:"number"`
@@ -218,28 +227,91 @@ func (c *Client) FindPR(ctx context.Context, token, repo, branch string) (*PR, e
 		return nil, err
 	}
 	pr := ps[0].pr()
-	if pr.State == "open" || pr.State == "draft" {
-		var runs struct {
-			CheckRuns []struct {
-				Status     string `json:"status"`
-				Conclusion string `json:"conclusion"`
-			} `json:"check_runs"`
+	if pr.Open() {
+		// Optional: tokens often lack the permission.
+		pr.Checks, _, _ = c.checks(ctx, token, repo, pr.Head)
+	}
+	return pr, nil
+}
+
+// PR returns a pull request with its checks, and the checks that failed on its
+// own account: not the ones that were cancelled or wait for an approval.
+// Unlike FindPR it fails if it cannot read the checks of an open one.
+func (c *Client) PR(ctx context.Context, token, repo string, number int) (*PR, []Check, error) {
+	if !ValidRepo(repo) {
+		return nil, nil, errors.New("invalid repository name")
+	}
+	var p apiPR
+	if err := c.do(ctx, token, "GET", fmt.Sprintf("/repos/%s/pulls/%d", repo, number), nil, &p); err != nil {
+		return nil, nil, err
+	}
+	pr := p.pr()
+	if !pr.Open() {
+		return pr, nil, nil
+	}
+	var failed []Check
+	var err error
+	pr.Checks, failed, err = c.checks(ctx, token, repo, pr.Head)
+	return pr, failed, err
+}
+
+type run struct {
+	Name       string `json:"name"`
+	Status     string `json:"status"`
+	Conclusion string `json:"conclusion"`
+	HTMLURL    string `json:"html_url"`
+}
+
+// checks reads the checks of a commit. Fine-grained tokens cannot read the
+// check runs of private repositories, only the workflow runs of GitHub Actions.
+func (c *Client) checks(ctx context.Context, token, repo, sha string) (Checks, []Check, error) {
+	runs, err := c.runs(ctx, token, "/repos/"+repo+"/commits/"+url.PathEscape(sha)+"/check-runs?")
+	var ge *Error
+	if errors.As(err, &ge) && (ge.Status == http.StatusForbidden || ge.Status == http.StatusNotFound) {
+		if wf, werr := c.runs(ctx, token, "/repos/"+repo+"/actions/runs?head_sha="+url.QueryEscape(sha)+"&"); werr == nil {
+			runs, err = wf, nil
 		}
-		// Optional: tokens often lack the checks permission.
-		if c.do(ctx, token, "GET", "/repos/"+repo+"/commits/"+url.PathEscape(ps[0].Head.SHA)+"/check-runs?per_page=100", nil, &runs) == nil {
-			for _, r := range runs.CheckRuns {
-				switch {
-				case r.Status != "completed":
-					pr.Checks.Pending++
-				case r.Conclusion == "success" || r.Conclusion == "neutral" || r.Conclusion == "skipped":
-					pr.Checks.Passed++
-				default:
-					pr.Checks.Failed++
-				}
+	}
+	var n Checks
+	var failed []Check
+	if err != nil {
+		return n, nil, err
+	}
+	for _, r := range runs {
+		switch {
+		case r.Status != "completed":
+			n.Pending++
+		case r.Conclusion == "success" || r.Conclusion == "neutral" || r.Conclusion == "skipped":
+			n.Passed++
+		default:
+			n.Failed++
+			switch r.Conclusion {
+			case "failure", "timed_out", "startup_failure":
+				failed = append(failed, Check{Name: r.Name, URL: r.HTMLURL})
 			}
 		}
 	}
-	return pr, nil
+	return n, failed, nil
+}
+
+// runs reads up to 1000 check runs or workflow runs. path ends with ? or &.
+func (c *Client) runs(ctx context.Context, token, path string) ([]run, error) {
+	var out []run
+	for page := 1; page <= 10; page++ {
+		var res struct {
+			CheckRuns    []run `json:"check_runs"`
+			WorkflowRuns []run `json:"workflow_runs"`
+		}
+		if err := c.do(ctx, token, "GET", fmt.Sprintf("%sper_page=100&page=%d", path, page), nil, &res); err != nil {
+			return nil, err
+		}
+		got := append(res.CheckRuns, res.WorkflowRuns...)
+		out = append(out, got...)
+		if len(got) < 100 {
+			break
+		}
+	}
+	return out, nil
 }
 
 var repoRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$`)

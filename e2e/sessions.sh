@@ -13,7 +13,7 @@ source "$(dirname "$0")/lib/common.sh"
 # Sessions use the default environment, which every server has.
 ENV_NAME=default
 
-need node python3
+need node python3 openssl
 [ -e internal/web/dist/index.html ] || { echo "run make web build first" >&2; exit 2; }
 install_cot
 ensure_users
@@ -188,6 +188,35 @@ http_is "alice deletes the automation" 200 alice -X DELETE -H 'X-Cot-Request: 1'
 http_is "its run's session stays" 200 alice "http://$WEB/api/v1/sessions/$RUN_SID"
 http_is "alice deletes the run's session" 200 alice -X DELETE -H 'X-Cot-Request: 1' "http://$WEB/api/v1/sessions/$RUN_SID?force=true"
 
+section "a Slack thread goes on with its session"
+SLACK_AUTO='{"name":"E2E Slack","trigger":"slack","enabled":true,"slack":{"users":["UALICE"]},"slack_signing_secret":"e2e-signing","spec":{"environment":"'"$ENV_NAME"'","harness":"echo","mode_id":"yolo","prompt":"do what Slack says"}}'
+SLACK_AID=$(api alice -X POST "http://$WEB/api/v1/automations" -d "$SLACK_AUTO" | sed -n 's/.*"id": *"\(a[^"]*\)".*/\1/p' | head -1)
+check "alice creates a Slack automation" test -n "$SLACK_AID"
+# Its URL is not shown without a public address, so read the hook from the database.
+SLACK_HOOK=$(python3 -c 'import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute("select hook_id from automations where id=?", sys.argv[2:]).fetchone()[0])' "$DATA/cot.db" "$SLACK_AID")
+# mention USER EVENT TEXT: mentions the app in the thread 100.1, as Slack would.
+mention() {
+  local at body
+  at=$(date +%s)
+  body='{"type":"event_callback","event_id":"'$2'","event":{"type":"app_mention","user":"'$1'","text":"<@UCOT> '$3'","channel":"CDEV","ts":"'$at'.1","thread_ts":"100.1"}}'
+  runuser -u nobody -- curl -s -X POST -H 'Content-Type: application/json' -H "X-Slack-Request-Timestamp: $at" \
+    -H "X-Slack-Signature: v0=$(printf 'v0:%s:%s' "$at" "$body" | openssl dgst -sha256 -hmac e2e-signing -r | cut -d' ' -f1)" "http://$WEB/hooks/$SLACK_HOOK" -d "$body"
+}
+slack_sid() { api alice "http://$WEB/api/v1/automations" | sed -n 's/.*"session_id": *"\([^"]*\)".*/\1/p'; }
+# slack_messages TEXT: how many of the session's messages contain it.
+slack_messages() { runuser -u alice -- curl -sN --max-time 2 "http://$WEB/api/v1/sessions/$SLACK_SID/events" | grep '"user.message"' | grep -c "$1" || true; }
+slack_has() { for _ in $(seq 1 45); do [ "$(slack_messages "$1")" = 1 ] && return 0; sleep 1; done; return 1; }
+check "a mention starts a session" grep -q started <<<"$(mention UALICE E1 "first slack request")"
+for _ in $(seq 1 30); do SLACK_SID=$(slack_sid); [ -n "$SLACK_SID" ] && break; sleep 1; done
+# Sent while the first is still being set up.
+check "a second mention in the thread goes to that session" grep -q "sent to the thread" <<<"$(mention UALICE E2 "second slack request")"
+check "the agent gets the first message" slack_has "first slack request"
+check "the agent gets the second one" slack_has "second slack request"
+check "a repeated delivery is not taken" grep -q already <<<"$(mention UALICE E2 "second slack request")"
+check "someone who is not listed is ignored" grep -q ignored <<<"$(mention UMALLORY E3 "mallory slack request")"
+check "the thread has one session" test "$(slack_sid | wc -l)" = 1
+check "it has each message once, and none of the stranger's" test "$(slack_messages "second slack request")$(slack_messages mallory)" = 10
+
 section "restart cotd: history is durable and pumps resume"
 stop_cotd
 start_web
@@ -267,6 +296,13 @@ start_web
 state() { incus query "/1.0/instances/$REF" | sed -n 's/.*"status": *"\([^"]*\)".*/\1/p'; }
 for _ in $(seq 1 60); do [ "$(state)" = Stopped ] && break; sleep 2; done
 check "the idle session's sandbox is stopped" test "$(state)" = Stopped
+slack_state() { api alice "http://$WEB/api/v1/sessions/$SLACK_SID" | grep -q "\"workspace_status\": *\"$1\""; }
+for _ in $(seq 1 60); do slack_state stopped && break; sleep 2; done
+check "the Slack thread's session is paused too" slack_state stopped
+mention UALICE E4 "third slack request" >/dev/null
+check "a mention resumes it" slack_has "third slack request"
+http_is "alice deletes the Slack automation" 200 alice -X DELETE -H 'X-Cot-Request: 1' "http://$WEB/api/v1/automations/$SLACK_AID"
+http_is "alice deletes its session" 200 alice -X DELETE -H 'X-Cot-Request: 1' "http://$WEB/api/v1/sessions/$SLACK_SID?force=true"
 if browse paused; then ok "paused session resumes, then is deleted"; else bad "paused session resumes, then is deleted"; fi
 check "deleting the session removed its sandbox" bash -c "! incus info $REF"
 
