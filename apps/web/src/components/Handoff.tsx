@@ -1,10 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
-import { get, post, type Session } from "../lib/api";
-import { hostOf, openInCloud, useCloud, useLocal, type Outgoing } from "../lib/cloud";
+import { Link, useNavigate } from "react-router";
+import { cloudID, get, isCloud, post, type Environment, type Session } from "../lib/api";
+import { hostOf, useCloud, useLocal, type Outgoing } from "../lib/cloud";
+import { moveDraft } from "../lib/draft";
 import { settingsLink } from "../pages/Settings";
-import { Button, Caution, ErrorText, Field, inputCls, Modal, Spinner, useToast } from "./ui";
+import { Button, Caution, ErrorText, Field, inputCls, Modal, Spinner } from "./ui";
 
 // Moving a session between this computer and the server.
 
@@ -24,23 +25,25 @@ function Files({ one, many, names }: { one: string; many: string; names: string[
 
 export function ContinueModal({ s, onClose }: { s: Session; onClose: () => void }) {
   const qc = useQueryClient();
-  const toast = useToast();
+  const nav = useNavigate();
   const cloud = useCloud();
   const ready = cloud.data?.state === "ready";
   const out = useQuery({ queryKey: ["outgoing", s.id, s.status], queryFn: () => get<Outgoing>(`/sessions/${s.id}/outgoing`), enabled: ready, gcTime: 0, staleTime: 0, retry: false });
-  const envs = useQuery({ queryKey: ["cloud", "environments"], queryFn: () => get<string[]>("/local/cloud/environments"), enabled: ready });
+  const envs = useQuery({ queryKey: ["cloud", "environments"], queryFn: () => get<Environment[]>("/cloud/environments"), enabled: ready });
+  const names = (envs.data ?? []).map((e) => e.name);
   const [picked, setEnv] = useState("");
-  const env = picked || (envs.data?.includes("default") ? "default" : envs.data?.[0]) || "";
+  const env = picked || (names.includes("default") ? "default" : names[0]) || "";
   const busy = s.status === "running" || s.status === "waiting_permission" || s.status === "starting";
   const [armed, setArmed] = useState(false); // goes on when the turn ends
   const send = useMutation({
     mutationFn: () => post<Session>(`/sessions/${s.id}/continue`, { environment: env }),
     onSuccess: (n) => {
+      const there = cloudID(n.moved!.session!);
+      moveDraft(s.id, there);
       qc.setQueryData(["session", s.id], n);
       qc.invalidateQueries({ queryKey: ["sessions"] });
-      qc.invalidateQueries({ queryKey: ["cloud", "sessions"] });
       onClose();
-      if (n.moved?.url) openInCloud(n.moved.url).catch((e) => toast(String(e), "error"));
+      nav(`/sessions/${there}`, { replace: true });
     },
   });
   const { mutate } = send;
@@ -81,9 +84,9 @@ export function ContinueModal({ s, onClose }: { s: Session; onClose: () => void 
                 </div>
               </Caution>
             )}
-            {(envs.data?.length ?? 0) > 1 && (
+            {names.length > 1 && (
               <Field label="Environment">
-                <select className={inputCls} value={env} onChange={(e) => setEnv(e.target.value)}>{envs.data!.map((e) => <option key={e}>{e}</option>)}</select>
+                <select className={inputCls} value={env} onChange={(e) => setEnv(e.target.value)}>{names.map((e) => <option key={e}>{e}</option>)}</select>
               </Field>
             )}
             {busy && <p className="text-ink-soft">{armed ? "Waiting for the agent to finish its turn…" : "The agent is working. The session moves when its turn ends."}</p>}
@@ -101,16 +104,49 @@ export function ContinueModal({ s, onClose }: { s: Session; onClose: () => void 
   );
 }
 
-// In place of the message box of a session that went on elsewhere.
+// Fetches a session that was sent from this computer, with the work done there.
+export function BringBackModal({ s, original, onClose }: { s: Session; original: Session; onClose: () => void }) {
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const busy = s.status === "running" || s.status === "waiting_permission" || s.status === "starting";
+  const back = useMutation({
+    mutationFn: () => post<Session>(`/sessions/${original.id}/bring-back`),
+    onSuccess: (n) => {
+      arrived(qc, n.id);
+      qc.setQueryData(["session", n.id], n);
+      moveDraft(s.id, n.id);
+      onClose();
+      nav(`/sessions/${n.id}`, { replace: true });
+    },
+  });
+  return (
+    <Modal title="Bring back to this computer" onClose={onClose}>
+      <div className="space-y-4">
+        <p>The session goes on here, with the work done in the cloud. It goes into <span className="font-mono text-code-small break-all">{original.folder}</span> if nothing changed there since. Otherwise it goes into a new working copy, and the chat says where.</p>
+        {busy && <p className="text-ink-soft">The agent is working. Wait until it is done, or stop it.</p>}
+        <ErrorText error={back.error} />
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="primary" busy={back.isPending} disabled={busy} onClick={() => back.mutate()}>Bring back</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// What was read of the session before is out of date.
+function arrived(qc: QueryClient, id: string) {
+  for (const k of [["session", id], ["sessions"], ["changes", id], ["tree", id], ["file", id]]) qc.invalidateQueries({ queryKey: k });
+}
+
+// In place of the message box of a session that went on elsewhere. Usually its
+// page shows the one there instead: this is for when the server is out of
+// reach, or no longer has it.
 export function MovedBar({ s }: { s: Session }) {
   const qc = useQueryClient();
-  const toast = useToast();
-  const local = useLocal();
-  const refresh = () => {
-    for (const k of [["session", s.id], ["sessions"], ["changes", s.id], ["tree", s.id], ["file", s.id], ["cloud", "sessions"]]) qc.invalidateQueries({ queryKey: k });
-  };
-  const back = useMutation({ mutationFn: () => post<Session>(`/sessions/${s.id}/bring-back`), onSuccess: refresh });
-  const reopen = useMutation({ mutationFn: () => post(`/sessions/${s.id}/reopen`), onSuccess: refresh });
+  const local = useLocal() && !isCloud(s.id);
+  const back = useMutation({ mutationFn: () => post<Session>(`/sessions/${s.id}/bring-back`), onSuccess: () => arrived(qc, s.id) });
+  const reopen = useMutation({ mutationFn: () => post(`/sessions/${s.id}/reopen`), onSuccess: () => arrived(qc, s.id) });
   const busy = back.isPending || reopen.isPending;
   return (
     <div className="mx-auto w-full max-w-3xl space-y-2 px-5 pb-5" data-testid="moved">
@@ -120,8 +156,7 @@ export function MovedBar({ s }: { s: Session }) {
           This session continued on <span className="font-medium">{s.moved!.name}</span>.
           <span className="block text-caption text-ink-soft">{back.isPending ? "Fetching the work…" : local ? "Bring it back to go on here with what happened there." : "To go on here again, continue it in the cloud from there."}</span>
         </p>
-        <Button size="sm" variant="ghost" busy={reopen.isPending} disabled={busy} data-tip="Go on from here, without what happened there" onClick={() => reopen.mutate()}>Use this copy again</Button>
-        {local && s.moved!.url && <Button size="sm" disabled={busy} onClick={() => openInCloud(s.moved!.url!).catch((e) => toast(String(e), "error"))}>Open</Button>}
+        {!isCloud(s.id) && <Button size="sm" variant="ghost" busy={reopen.isPending} disabled={busy} data-tip="Go on from here, without what happened there" onClick={() => reopen.mutate()}>Use this copy again</Button>}
         {local && <Button size="sm" variant="primary" busy={back.isPending} disabled={busy} onClick={() => back.mutate()}>Bring back</Button>}
       </div>
     </div>

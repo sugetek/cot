@@ -156,7 +156,7 @@ export function Keyboard() {
 
   useCommands([
     { id: "new", label: "New session", group: "Go to", keys: "newSession", run: () => nav("/") },
-    { id: "automations", label: "Automations", group: "Go to", run: () => nav("/automations") },
+    ...(local ? [] : [{ id: "automations", label: "Automations", group: "Go to", run: () => nav("/automations") }]),
     ...(sessions.some((s) => s.status === "waiting_permission") ? [{ id: "waiting", label: "Next session waiting on you", group: "Go to", keys: "waiting" as const, run: waiting }] : []),
     ...(local && canPickFolder() ? [{ id: "folder", label: "Open folder…", group: "Go to", run: openFolder }] : []),
     ...settingsSections(admin, local).map((s) => ({ id: `settings-${s.id}`, label: `Settings: ${s.label}`, group: "Go to", run: () => nav(settingsLink(s.id)) })),

@@ -15,6 +15,7 @@ export function CloudPage() {
     setWaiting(null);
     qc.setQueryData(["cloud"], st);
     qc.invalidateQueries({ queryKey: ["cloud"] });
+    qc.invalidateQueries({ queryKey: ["sessions"] });
   };
   const connect = useMutation({
     mutationFn: (url: string) => api<CloudStatus>("PUT", "/local/cloud", { url }),
@@ -25,7 +26,7 @@ export function CloudPage() {
       window.open(st.sign_in_url, "_blank", "noopener"); // the app opens it in the browser
     },
   });
-  const disconnect = useMutation({ mutationFn: () => del("/local/cloud"), onSuccess: () => { setURL(""); qc.removeQueries({ queryKey: ["cloud", "sessions"] }); qc.invalidateQueries({ queryKey: ["cloud"] }); } });
+  const disconnect = useMutation({ mutationFn: () => del("/local/cloud"), onSuccess: () => { setURL(""); qc.removeQueries({ queryKey: ["sessions", "cloud"] }); qc.invalidateQueries({ queryKey: ["cloud"] }); } });
 
   useEffect(() => {
     if (!waiting) return;
@@ -50,7 +51,7 @@ export function CloudPage() {
   const linked = !!st?.url && !waiting;
   const submit = (e: FormEvent) => { e.preventDefault(); connect.mutate(url || st?.known[0] || ""); };
   return (
-    <Page title="Cloud" subtitle="Sessions on this computer can continue on your Cot server, and come back.">
+    <Page title="Cloud" subtitle="Work with the sessions of your Cot server here, and move sessions between it and this computer.">
       <div className="space-y-4">
         <ErrorText error={q.error ?? failed ?? connect.error ?? disconnect.error} />
         {q.isLoading ? <Spinner /> : waiting ? (
@@ -67,6 +68,7 @@ export function CloudPage() {
               <p className="mt-0.5 text-caption text-ink-soft">
                 {st!.state === "ready" ? `Connected as ${st!.user}` : st!.state === "signin" ? "Your sign-in has ended." : st!.error}
               </p>
+              {st!.outdated && <p className="mt-1 text-caption text-warning-text">{st!.outdated === "server" ? "The server runs an older Cot. Update it, or some things may not work here." : "This computer runs an older Cot than the server. Update the app, or some things may not work here."}</p>}
             </div>
             {st!.state !== "ready" && <Button size="sm" variant="primary" busy={connect.isPending} onClick={() => connect.mutate(st!.url!)}>{st!.state === "signin" ? "Sign in" : "Try again"}</Button>}
             <Button size="sm" busy={disconnect.isPending} onClick={() => disconnect.mutate()}>Disconnect</Button>

@@ -137,8 +137,9 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET "+v+"/whoami", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return struct {
 			*store.User
-			SignedIn bool `json:"signed_in,omitempty"` // with a cookie, which Sign out ends
-		}{u, auth.SignedIn(r.Context())}, nil
+			SignedIn bool   `json:"signed_in,omitempty"` // with a cookie, which Sign out ends
+			Version  string `json:"version,omitempty"`   // of cotd, for a local one that uses this server
+		}{u, auth.SignedIn(r.Context()), svc.Version}, nil
 	}))
 	m.HandleFunc("POST "+v+"/local/open", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		if err := authz.Can(u, authz.SelfRead, authz.Resource{}); err != nil {
@@ -168,12 +169,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("DELETE "+v+"/local/cloud", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return nil, svc.DisconnectCloud(context.WithoutCancel(r.Context()), u)
 	}))
-	m.HandleFunc("GET "+v+"/local/cloud/sessions", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
-		return svc.CloudSessions(r.Context(), u)
-	}))
-	m.HandleFunc("GET "+v+"/local/cloud/environments", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
-		return svc.CloudEnvironments(r.Context(), u)
-	}))
+	s.cloudRoutes(m, v)
 	m.HandleFunc("GET "+v+"/quota", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return svc.GetQuota(r.Context(), u)
 	}))

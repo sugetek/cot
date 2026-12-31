@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { get, type AuthStatus, type ConfigOption, type Harness, type Mode, type Usage } from "../lib/api";
+import { type AuthStatus, type ConfigOption, type Harness, type Mode, type Usage } from "../lib/api";
 import { Button, Chevron, cx, inputCls, menuItemCls, Popover, quietPillCls, quietSelectCls } from "./ui";
+import { useShared, type Side } from "../lib/cloud";
 import { tip, useCommands } from "../lib/keys";
 import { usageRowCls } from "./rows";
 import { BrandMark } from "./BrandIcon";
@@ -11,8 +12,9 @@ const boxedPickerCls = "flex items-center gap-1.5 rounded-control bg-raised px-3
 // Model, effort, mode: whatever the agent offers.
 
 // The agent's name as Cot shows it elsewhere.
-export function useAgentName() {
-  const q = useQuery({ queryKey: ["harnesses"], queryFn: () => get<Harness[]>("/harnesses"), staleTime: 60_000 });
+export function useAgentName(side?: Side) {
+  const at = useShared(side);
+  const q = useQuery({ queryKey: at.key("harnesses"), queryFn: () => at.get<Harness[]>("/harnesses"), staleTime: 60_000 });
   return (id: string) => q.data?.find((h) => h.id === id)?.display_name ?? id;
 }
 
@@ -21,8 +23,9 @@ export function useAgentName() {
 // The agents the user can run: signed in, or needing no sign-in. limit says
 // how much of an agent's plan is used, and whether it is used up for now.
 export function useAgents() {
-  const harnesses = useQuery({ queryKey: ["harnesses"], queryFn: () => get<Harness[]>("/harnesses"), staleTime: 60_000 });
-  const auth = useQuery({ queryKey: ["auth"], queryFn: () => get<AuthStatus[]>("/auth") });
+  const at = useShared();
+  const harnesses = useQuery({ queryKey: at.key("harnesses"), queryFn: () => at.get<Harness[]>("/harnesses"), staleTime: 60_000 });
+  const auth = useQuery({ queryKey: at.key("auth"), queryFn: () => at.get<AuthStatus[]>("/auth") });
   useResets(auth.data);
   const status = (id: string) => auth.data?.find((a) => a.id === id);
   const all = (harnesses.data ?? []).filter((h) => h.acp_command?.length);

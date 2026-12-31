@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { get, type AuthStatus, type QuotaMeter } from "../lib/api";
+import type { AuthStatus, QuotaMeter } from "../lib/api";
+import { useShared } from "../lib/cloud";
 import { GaugeIcon, usageRowCls } from "./rows";
 import { cx, Popover } from "./ui";
 
@@ -85,7 +86,8 @@ export function PlanMeters({ a, className }: { a: AuthStatus; className?: string
 // agent reports its limits; some agents never do. inline: every limit, as rows
 // of the session's details instead.
 export function PlanMeter({ harness, inline }: { harness?: string; inline?: boolean }) {
-  const q = useQuery({ queryKey: ["auth"], queryFn: () => get<AuthStatus[]>("/auth") });
+  const at = useShared();
+  const q = useQuery({ queryKey: at.key("auth"), queryFn: () => at.get<AuthStatus[]>("/auth") });
   useResets(q.data);
   const a = q.data?.find((x) => x.id === harness);
   const ms = meters(a);

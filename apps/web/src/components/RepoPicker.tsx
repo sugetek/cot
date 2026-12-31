@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
-import { get, type GitHubRepo, type RepoPick } from "../lib/api";
+import type { GitHubRepo, RepoPick } from "../lib/api";
+import { useShared } from "../lib/cloud";
+import { SharedLink } from "./SharedLink";
 import { Button, CloseIcon, cx, floatCls, IconButton, inputCls, Spinner } from "./ui";
 import { settingsLink } from "../pages/Settings";
 
@@ -12,9 +13,10 @@ const label = (p: RepoPick) => (p.repo ? ghName(p.repo) ?? p.repo.replace(/^http
 function Chip({ pick, first, many, onChange, onRemove }: { pick: RepoPick; first: boolean; many: boolean; onChange: (p: RepoPick) => void; onRemove: () => void }) {
   const gh = pick.repo && (ghName(pick.repo) ?? (pick.repo.includes("://") ? undefined : pick.repo));
   const [editing, setEditing] = useState(false);
+  const at = useShared();
   const branches = useQuery({
-    queryKey: ["branches", gh], enabled: editing && !!gh, staleTime: 60_000, retry: false,
-    queryFn: () => get<string[]>(`/github/branches?repo=${encodeURIComponent(gh!)}`),
+    queryKey: at.key("branches", gh), enabled: editing && !!gh, staleTime: 60_000, retry: false,
+    queryFn: () => at.get<string[]>(`/github/branches?repo=${encodeURIComponent(gh!)}`),
   });
   const listId = `branches-${pickKey(pick)}`;
   return (
@@ -47,7 +49,8 @@ export function RepoPicker({ value, onChange, github, inRow }: { value: RepoPick
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const box = useRef<HTMLDivElement>(null);
-  const repos = useQuery({ queryKey: ["github-repos"], queryFn: () => get<GitHubRepo[]>("/github/repos"), enabled: open && github, staleTime: 60_000, retry: false });
+  const at = useShared();
+  const repos = useQuery({ queryKey: at.key("github-repos"), queryFn: () => at.get<GitHubRepo[]>("/github/repos"), enabled: open && github, staleTime: 60_000, retry: false });
 
   useEffect(() => {
     if (!open) return;
@@ -106,7 +109,7 @@ export function RepoPicker({ value, onChange, github, inRow }: { value: RepoPick
               </>
             ) : (
               <p className="px-2.5 py-2 text-ink-soft">
-                <Link className="link" to={settingsLink("credentials")}>Connect GitHub</Link> to pick from your repositories.
+                <SharedLink className="link" to={settingsLink("credentials")}>Connect GitHub</SharedLink> to pick from your repositories.
               </p>
             )}
           </div>

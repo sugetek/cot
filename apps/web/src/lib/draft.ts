@@ -1,5 +1,12 @@
 import { useState } from "react";
 
+// What was typed for a session goes along when the session moves.
+export function moveDraft(from: string, to: string) {
+  const v = sessionStorage.getItem(`cot.draft.${from}`);
+  if (v) sessionStorage.setItem(`cot.draft.${to}`, v);
+  sessionStorage.removeItem(`cot.draft.${from}`);
+}
+
 // State that survives leaving the page, until the browser tab is closed.
 export function useDraft<T>(key: string, empty: T): [T, (v: T | ((old: T) => T)) => void] {
   const k = `cot.draft.${key}`;

@@ -22,13 +22,21 @@ Cot also works in folders of your own computer, as you, without sandboxes. In th
 - **No isolation:** the agent can read your files and use your network, as if you had started it in a terminal. It asks for approval as its permission mode says.
 - **Not available here:** environments, previews (open your dev server in the browser), network secrets, skills managed in Cot, and pull request status.
 
+### Local and cloud sessions in one window
+
+Connect your Cot server once in **Settings → Cloud**. Its sessions then show in the same list as those of your computer, the latest first: a laptop marks a session on this computer, a cloud one on the server. You read, message, stop and delete both kinds the same way, with changes, files and a terminal, and get notifications for both.
+
+- **New session:** pick **This Mac** and a folder, or **Cloud** with an environment and repositories.
+- **On the server's own pages:** previews, environments and credentials of cloud sessions open in your browser.
+- **When the server cannot be reached,** the sidebar says so, and your local sessions work as before.
+
 ### Continue in the cloud
 
-A local session can go on at your Cot server, in a sandbox, while your computer is off. Connect the server once in **Settings → Cloud**. Its sessions then also show in the sidebar.
+A local session can go on at your server, in a sandbox, while your computer is off. It stays one row in the list and the same chat, also when it comes back.
 
 - **Continue in the cloud…** sends the conversation, your unpushed commits and your uncommitted and new files. The dialog lists them first. Ignored files, such as `.env`, stay on your computer and are named. Nothing is pushed to GitHub, your folder stays as it is, and the session works on a new `cot/…` branch.
 - **Bring back** fetches the conversation and the work. It goes into your folder if nothing changed there since; otherwise into a new worktree, and the session says where.
-- **One copy at a time:** the copy that was left behind can only be read. **Use this copy again** opens it without what happened in the other one.
+- **One copy at a time:** the copy that was left behind can only be read. If the server is gone, **Use this copy again** goes on with the local one, without what happened in the cloud. After you bring a session back, its closed copy stays on the server.
 - **Limits:** the folder must be in one Git repository whose `origin` is on GitHub or another https host, and the server needs access to it. At most 40 MB of work can move. Only sessions sent from this computer can be brought back to it.
 
 ## Multi-Agent Thread UI (ACP)

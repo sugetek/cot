@@ -3,11 +3,13 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +46,8 @@ type CloudStatus struct {
 	// For a sign-in that is under way.
 	Code      string `json:"code,omitempty"`
 	SignInURL string `json:"sign_in_url,omitempty"`
+	// Outdated is which side runs an older Cot, OutdatedServer or OutdatedHere.
+	Outdated string `json:"outdated,omitempty"`
 	// Known are the servers of the desktop app, to choose from.
 	Known []string `json:"known"`
 }
@@ -53,7 +57,36 @@ const (
 	CloudReady  = "ready"
 	CloudSignIn = "signin"
 	CloudError  = "error"
+
+	OutdatedServer = "server"
+	OutdatedHere   = "here"
 )
+
+// outdated compares the versions of two releases, up to the number that new
+// features change. Servers before v0.5 do not say theirs.
+func outdated(here, server string) string {
+	h, ok := minor(here)
+	if !ok {
+		return "" // a build of one's own
+	}
+	s, ok := minor(server)
+	switch {
+	case server == "" || ok && slices.Compare(s, h) < 0:
+		return OutdatedServer
+	case ok && slices.Compare(s, h) > 0:
+		return OutdatedHere
+	}
+	return ""
+}
+
+func minor(version string) ([]int, bool) {
+	if !ReleaseVersion.MatchString(version) {
+		return nil, false
+	}
+	var a, b int
+	_, err := fmt.Sscanf(version, "v%d.%d", &a, &b)
+	return []int{a, b}, err == nil
+}
 
 // ownCloud checks that the actor may use the server's sign-in, which is one of
 // their credentials.
@@ -131,7 +164,8 @@ func (s *Service) askCloud(ctx context.Context, c *cloud.Client, st *CloudStatus
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	var me struct {
-		ID string `json:"id"`
+		ID      string `json:"id"`
+		Version string `json:"version"`
 	}
 	err := c.Do(ctx, http.MethodGet, "/whoami", nil, &me)
 	switch {
@@ -140,7 +174,7 @@ func (s *Service) askCloud(ctx context.Context, c *cloud.Client, st *CloudStatus
 	case err != nil:
 		st.State, st.Error = CloudError, err.Error()
 	default:
-		st.State, st.User = CloudReady, me.ID
+		st.State, st.User, st.Outdated = CloudReady, me.ID, outdated(s.Version, me.Version)
 	}
 }
 
@@ -245,70 +279,16 @@ func (s *Service) DisconnectCloud(ctx context.Context, actor *store.User) error 
 	return nil
 }
 
-// CloudSession is one of the user's sessions on the server.
-type CloudSession struct {
-	ID       string       `json:"id"`
-	URL      string       `json:"url"`
-	Title    string       `json:"title"`
-	Status   string       `json:"status"`
-	Repos    []string     `json:"repos,omitempty"`
-	Unread   bool         `json:"unread,omitempty"`
-	ActiveAt string       `json:"active_at"`
-	Moved    *store.Moved `json:"moved,omitempty"`
-}
-
-// CloudSessions lists the user's sessions on the server, if there is one.
-func (s *Service) CloudSessions(ctx context.Context, actor *store.User) ([]CloudSession, error) {
+// CloudClient returns a client for the actor's server, for the pages that show
+// its sessions.
+func (s *Service) CloudClient(ctx context.Context, actor *store.User) (*cloud.Client, error) {
 	if err := s.ownCloud(actor); err != nil {
 		return nil, err
 	}
-	c, err := s.cloudClient(ctx)
-	if errors.Is(err, ErrInvalid) {
-		return nil, nil
-	} else if err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	var all []CloudSession
-	if err := c.Do(ctx, http.MethodGet, "/sessions", nil, &all); err != nil {
-		return nil, cloudErr(err)
-	}
-	var out []CloudSession
-	for _, e := range all {
-		if e.Moved == nil { // it went on here
-			e.URL = c.URL + sessionPath(e.ID)
-			out = append(out, e)
-		}
-	}
-	return out, nil
+	return s.cloudClient(ctx)
 }
 
 func sessionPath(id string) string { return "/sessions/" + url.PathEscape(id) }
-
-// CloudEnvironments names the environments that a session can continue in.
-func (s *Service) CloudEnvironments(ctx context.Context, actor *store.User) ([]string, error) {
-	if err := s.ownCloud(actor); err != nil {
-		return nil, err
-	}
-	c, err := s.cloudClient(ctx)
-	if err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	var all []struct {
-		Name string `json:"name"`
-	}
-	if err := c.Do(ctx, http.MethodGet, "/environments", nil, &all); err != nil {
-		return nil, cloudErr(err)
-	}
-	var out []string
-	for _, e := range all {
-		out = append(out, e.Name)
-	}
-	return out, nil
-}
 
 // localRun runs the scripts of package carry on this computer, as the user and
 // with their Git setup.

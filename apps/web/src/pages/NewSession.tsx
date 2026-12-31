@@ -1,14 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { defaultEnvironment, get, installable, post, type AuthStatus, type Environment, type Harness, type HarnessOptions, type RepoPick, type Session } from "../lib/api";
-import { canPickFolder, pickFolder } from "../lib/cloud";
+import { defaultEnvironment, installable, post, type AuthStatus, type Environment, type Harness, type HarnessOptions, type RepoPick, type Session } from "../lib/api";
+import { canPickFolder, pickFolder, SideContext, thisComputer, useCloud, useCloudTrouble, useShared, type Side } from "../lib/cloud";
 import { useDraft } from "../lib/draft";
 import { useUIConfig } from "../lib/hooks";
 import { useImages } from "../lib/images";
 import { AttachButton, Attachments } from "../components/Attachments";
 import { choosable, OptionSelects } from "../components/Options";
 import { RepoPicker } from "../components/RepoPicker";
+import { CloudIcon, LaptopIcon } from "../components/rows";
+import { SharedLink } from "../components/SharedLink";
 import { Button, cx, ErrorText, Inline, inputCls, pillSelectCls, quietPillCls, quietSelectCls, sendCls, SendIcon, Spinner } from "../components/ui";
 import { tip } from "../lib/keys";
 import { environmentLink } from "./Environments";
@@ -45,22 +47,48 @@ export function modeChoices(m: NonNullable<HarnessOptions[string]["modes"]>) {
   return [{ id: "", name: usual ? usual.name : "Default mode" }, ...m.availableModes.filter((x) => x !== usual)];
 }
 
+// Where a session of a local Cot starts.
+function SidePicker({ side, onPick }: { side: Side; onPick: (s: Side) => void }) {
+  const option = (v: Side, icon: ReactNode, label: string) => (
+    <button type="button" role="radio" aria-checked={side === v} onClick={() => onPick(v)}
+      className={cx("flex h-7 items-center gap-1.5 rounded-control px-2.5 text-label transition-colors duration-150", side === v ? "bg-selected text-ink" : "text-ink-soft hover:text-ink")}>
+      {icon}{label}
+    </button>
+  );
+  return (
+    <div role="radiogroup" aria-label="Where to work" className="mx-1 flex w-fit gap-0.5 rounded-control p-0.5 shadow-hairline">
+      {option("here", <LaptopIcon />, thisComputer)}
+      {option("cloud", <CloudIcon />, "Cloud")}
+    </div>
+  );
+}
+
 // The home page: say what you want done; Cot prepares a private sandbox from
 // the environment for it, and installs the agent there if needed.
 export function NewSessionPage() {
   const qc = useQueryClient();
   const nav = useNavigate();
   const ui = useUIConfig();
-  const local = !!ui.data?.local;
+  // A local Cot starts sessions here or, once connected, on the server.
+  const both = !!ui.data?.local;
+  const [side, setSide] = useState<Side>(remember.get("side") === "cloud" ? "cloud" : "here");
+  const local = both && side === "here";
+  const cloud = useCloud().data;
+  const linked = !!cloud?.url;
+  const unlinked = both && !local && !linked;
+  const trouble = useCloudTrouble();
+  const away = both && !local && !!trouble; // the server gives nothing to pick from
+  const at = useShared(both ? side : "here");
+  const asks = !ui.isLoading && !unlinked;
   const [folders] = useState(rememberedFolders);
   const [folder, setFolder] = useState(folders[0] ?? "");
   const [worktree, setWorktree] = useState(false);
   // "Open folder" of the desktop app comes here with one.
   const opened = (useLocation().state as { folder?: string } | null)?.folder;
-  useEffect(() => { if (opened) setFolder(opened); }, [opened]);
-  const environments = useQuery({ queryKey: ["environments"], queryFn: () => get<Environment[]>("/environments") });
-  const harnesses = useQuery({ queryKey: ["harnesses"], queryFn: () => get<Harness[]>("/harnesses") });
-  const auth = useQuery({ queryKey: ["auth"], queryFn: () => get<AuthStatus[]>("/auth") });
+  useEffect(() => { if (opened) { setSide("here"); setFolder(opened); } }, [opened]);
+  const environments = useQuery({ queryKey: at.key("environments"), queryFn: () => at.get<Environment[]>("/environments"), enabled: asks });
+  const harnesses = useQuery({ queryKey: at.key("harnesses"), queryFn: () => at.get<Harness[]>("/harnesses"), enabled: asks });
+  const auth = useQuery({ queryKey: at.key("auth"), queryFn: () => at.get<AuthStatus[]>("/auth"), enabled: asks });
   const [prompt, setPrompt] = useDraft("new", "");
   const img = useImages();
   const [envPick, setEnv] = useState(remember.get("environment"));
@@ -78,17 +106,17 @@ export function NewSessionPage() {
 
   // The agent's options are known after its first session. Model and effort
   // start as last used; the permission mode does not.
-  const known = useQuery({ queryKey: ["harness-options"], queryFn: () => get<HarnessOptions>("/harness-options"), staleTime: 0 });
+  const known = useQuery({ queryKey: at.key("harness-options"), queryFn: () => at.get<HarnessOptions>("/harness-options"), staleTime: 0, enabled: asks });
   const options = agent && known.data?.[agent.id];
   const [config, setConfig] = useState<Record<string, string>>({});
   const [mode, setMode] = useState("");
-  useEffect(() => { setConfig({}); setMode(""); }, [agent?.id]);
+  useEffect(() => { setConfig({}); setMode(""); }, [agent?.id, side]);
 
-  const ready = (local ? !!folder.trim() : !!env) && !!agent && connected(agent);
+  const ready = asks && (local ? !!folder.trim() : !!env) && !!agent && connected(agent);
 
   const start = useMutation({
     mutationFn: () =>
-      post<Session>("/sessions", {
+      post<Session>(at.cloud ? "/cloud/sessions" : "/sessions", {
         ...(local ? { folder: folder.trim(), worktree } : { environment: env, repos }),
         harness: agent!.id,
         prompt: prompt.trim() || undefined,
@@ -106,6 +134,7 @@ export function NewSessionPage() {
         remember.set(`repos.${env}`, JSON.stringify(repos));
       }
       remember.set("agent", agent!.id);
+      if (both) remember.set("side", side);
       qc.setQueryData(["session", s.id], s);
       qc.invalidateQueries({ queryKey: ["sessions"] });
       nav(`/sessions/${s.id}`);
@@ -118,13 +147,13 @@ export function NewSessionPage() {
     </option>
   );
 
-  if (ui.isLoading || harnesses.isLoading || auth.isLoading || environments.isLoading) return <div className="h-full p-7 text-ink-soft md:railless:pt-14"><Spinner /></div>;
+  if (ui.isLoading) return <div className="h-full p-7 text-ink-soft md:railless:pt-14"><Spinner /></div>;
   return (
+    <SideContext.Provider value={at.cloud ? "cloud" : "here"}>
     <div className="h-full overflow-y-auto">
       <div data-tauri-drag-region className="mx-auto flex min-h-full max-w-2xl flex-col justify-center px-5 py-10 sm:px-7">
         <>
             <h1 className="mb-7 text-center text-display text-balance">What should the agent work on?</h1>
-            <ErrorText error={environments.error ?? harnesses.error ?? auth.error} />
             <form
               className="space-y-3"
               onSubmit={(e) => {
@@ -132,6 +161,9 @@ export function NewSessionPage() {
                 submit();
               }}
             >
+              {both && <SidePicker side={side} onPick={setSide} />}
+              {/* Of the side that is picked: the other one still works. */}
+              {!unlinked && !away && <ErrorText error={environments.error ?? harnesses.error ?? auth.error} />}
               {/* Where it works: a folder, or the environment and the repositories. */}
               {local ? (
                 <div className="space-y-1.5 px-1">
@@ -147,6 +179,10 @@ export function NewSessionPage() {
                   </label>
                   <p className="text-caption text-ink-soft">The agent works on this computer without isolation: it can read your files and use your network.</p>
                 </div>
+              ) : unlinked ? (
+                <p className="px-1 text-ink-soft">Sessions in the cloud run on your Cot server, also while this computer is off. <Link className="link" to={settingsLink("cloud")}>Connect your server</Link> first.</p>
+              ) : away ? (
+                <p className="px-1 text-warning-text">{trouble} <Link className="underline underline-offset-2" to={settingsLink("cloud")}>Open the cloud settings</Link></p>
               ) : <div className="relative flex flex-wrap items-center gap-x-3 gap-y-2 px-1">
                 {envs.length > 1 && (
                   <label className="flex items-center gap-1.5 text-caption text-ink-soft">
@@ -156,7 +192,7 @@ export function NewSessionPage() {
                     </select>
                   </label>
                 )}
-                {envs.length === 1 && env && <Link to={environmentLink(env)} className="text-caption text-ink-soft hover:text-ink">Environment {env}</Link>}
+                {envs.length === 1 && env && <SharedLink to={environmentLink(env)} className="text-caption text-ink-soft hover:text-ink">Environment {env}</SharedLink>}
                 <RepoPicker value={repos} onChange={setRepos} github={!!auth.data?.find((a) => a.id === "gh")?.connection} inRow />
               </div>}
               <div className="glass p-2 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft" {...img.drop}>
@@ -180,10 +216,10 @@ export function NewSessionPage() {
                   <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
                     <AttachButton onFiles={img.add} />
                     {/* Who works and how: the agent, then its model and mode. */}
-                    <select aria-label="Agent" className={quietSelectCls} value={agent?.id ?? ""} onChange={(e) => setAgent(e.target.value)}>
+                    {agents.length > 0 && <select aria-label="Agent" className={quietSelectCls} value={agent?.id ?? ""} onChange={(e) => setAgent(e.target.value)}>
                       {agents.filter((h) => h.strategy !== "none").map(agentOption)}
                       {agents.some((h) => h.strategy === "none") && <optgroup label="For testing">{agents.filter((h) => h.strategy === "none").map(agentOption)}</optgroup>}
-                    </select>
+                    </select>}
                     {options && (
                       <OptionSelects
                         config={options.config}
@@ -202,9 +238,9 @@ export function NewSessionPage() {
                     className={sendCls}>{start.isPending ? <Spinner className="size-3.5" /> : <SendIcon />}</button>
                 </div>
               </div>
-              {agent && !connected(agent) && (
+              {agent && auth.isSuccess && !connected(agent) && (
                 <p className="px-1 text-warning-text">
-                  {agent.display_name} is not connected. <Link className="underline underline-offset-2" to={settingsLink("credentials")}>Connect it</Link> first.
+                  {agent.display_name} is not connected. <SharedLink className="underline underline-offset-2" to={settingsLink("credentials")}>Connect it</SharedLink> first.
                 </p>
               )}
               {!local && agent?.strategy === "dir_mount_rw" && !auth.data?.find((a) => a.id === agent.id)?.connection && <p className="px-1 text-ink-soft">First time with {agent.display_name}? <Inline text={agent.login_hint ?? ""} /></p>}
@@ -213,5 +249,6 @@ export function NewSessionPage() {
         </>
       </div>
     </div>
+    </SideContext.Provider>
   );
 }

@@ -111,7 +111,7 @@
 }
 
 :root {
-  color-scheme: light; --float: rgb(0 0 0 / 0.16); --scroll: #18181b40; --monogram: 0.48 0.15;
+  color-scheme: light; --float: rgb(0 0 0 / 0.16); --scroll: #18181b40;
   /* Glass: see DESIGN.md. */
   --glow: #3c73ff4d;
   --glow-corner: #5aaaff29;
@@ -129,7 +129,6 @@
   color-scheme: dark;
   --float: rgb(0 0 0 / 0.75);
   --scroll: #ffffff40;
-  --monogram: 0.78 0.14;
   --glow: #4678ff4d;
   --glow-corner: #78aaff21;
   --glass: linear-gradient(#ffffff1d, #ffffff0d);
@@ -258,13 +257,6 @@
   .markdown pre code { background: none; padding: 0; font-size: inherit; }
   .markdown table { @apply text-body; width: 100%; border-collapse: collapse; margin: 0.7em 0; }
   .markdown :is(th, td) { border-bottom: 1px solid var(--color-line); padding: 0.6em 1em 0.6em 0; text-align: left; }
-
-  /* The initials of a project. Only the hue differs from one to the next. */
-  .monogram {
-    display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 4px;
-    font-size: 8px; line-height: 1; font-weight: 700; text-transform: uppercase;
-    color: oklch(var(--monogram) var(--hue)); background: oklch(var(--monogram) var(--hue) / 0.16);
-  }
 }
 
 .xterm { padding: 14px; height: 100%; }
