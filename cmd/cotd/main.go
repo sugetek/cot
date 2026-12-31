@@ -54,6 +54,7 @@ func main() {
 	var (
 		socket      = flag.String("socket", client.DefaultSocket, "API Unix socket")
 		dataDir     = flag.String("data-dir", "/var/lib/cot", "state directory (database, vault)")
+		databaseURL = flag.String("database-url-file", "", "file with the URL of a Postgres database, such as postgres://cot:password@db.example.com/cot?sslmode=verify-full, to keep state there instead of in SQLite in --data-dir; only root may read the file")
 		pool        = flag.String("pool", "default", "Incus storage pool (btrfs or zfs)")
 		envNet      = flag.String("environment-network", "incusbr0", "bridge for Environments")
 		sbxBridge   = flag.String("sandbox-bridge", "twbxbr0", "dedicated bridge for Sandboxes (created)")
@@ -102,7 +103,7 @@ func main() {
 	}
 	cfg := config{
 		local: *local, untilEOF: *untilEOF,
-		socket: *socket, dataDir: *dataDir, secretsKey: *secretsKey, bootstrap: *bootstrap,
+		socket: *socket, dataDir: *dataDir, databaseURLFile: *databaseURL, secretsKey: *secretsKey, bootstrap: *bootstrap,
 		webListen: *webListen, webHosts: splitList(*webHosts), previewPorts: previewPorts, tailscale: *tailscale, funnel: *funnel, noLocal: *noLocal, testAgent: *testAgent, baseImage: *baseImage,
 		publicListen: *pubListen, publicURL: strings.TrimSuffix(*pubURL, "/"), googleID: *googleID, googleSecretFile: *googleKey, googleDomain: *googleHD, hooksURL: strings.TrimSuffix(*hooksURL, "/"),
 		driver: incus.Config{
@@ -154,6 +155,7 @@ type config struct {
 	local, untilEOF            bool
 	socket, dataDir, bootstrap string
 	secretsKey                 string
+	databaseURLFile            string
 	webListen                  string
 	tailscale                  string
 	funnel                     bool
@@ -184,6 +186,26 @@ func openSecrets(ctx context.Context, st *store.Store, path string) (seal.Box, e
 	return box, err
 }
 
+// openStore opens the Postgres database that --database-url-file names, or
+// else SQLite in the data directory.
+func openStore(ctx context.Context, cfg config) (*store.Store, error) {
+	if cfg.databaseURLFile == "" {
+		return store.Open(filepath.Join(cfg.dataDir, "cot.db"))
+	}
+	f, err := os.Stat(cfg.databaseURLFile)
+	if err != nil {
+		return nil, fmt.Errorf("--database-url-file: %w", err)
+	}
+	if f.Mode().Perm()&0o077 != 0 {
+		return nil, fmt.Errorf("%s holds a password and can be read by other users; run chmod 600 on it", cfg.databaseURLFile)
+	}
+	url, err := os.ReadFile(cfg.databaseURLFile)
+	if err != nil {
+		return nil, fmt.Errorf("--database-url-file: %w", err)
+	}
+	return store.OpenPostgres(ctx, strings.TrimSpace(string(url)))
+}
+
 func run(log *slog.Logger, cfg config) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -197,7 +219,7 @@ func run(log *slog.Logger, cfg config) error {
 	if err := os.MkdirAll(cfg.dataDir, 0o700); err != nil {
 		return err
 	}
-	st, err := store.Open(filepath.Join(cfg.dataDir, "cot.db"))
+	st, err := openStore(ctx, cfg)
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}

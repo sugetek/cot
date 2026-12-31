@@ -140,13 +140,13 @@ func (s *Store) ListAutomations(ctx context.Context, ownerID string) ([]*Automat
 // DueAutomations lists the enabled automations whose next run is at or
 // before t (RFC 3339, UTC).
 func (s *Store) DueAutomations(ctx context.Context, t string) ([]*Automation, error) {
-	return s.listAutomations(ctx, `enabled=1 AND next_run_at != '' AND next_run_at <= ? ORDER BY next_run_at`, t)
+	return s.listAutomations(ctx, `enabled=TRUE AND next_run_at != '' AND next_run_at <= ? ORDER BY next_run_at`, t)
 }
 
 // ClaimAutomationRun moves an automation's next run from old to next, and
 // reports whether it did: false means that something else changed it first.
 func (s *Store) ClaimAutomationRun(ctx context.Context, id, old, next string) (bool, error) {
-	r, err := s.db.ExecContext(ctx, `UPDATE automations SET next_run_at=? WHERE id=? AND next_run_at=? AND enabled=1`, next, id, old)
+	r, err := s.db.ExecContext(ctx, `UPDATE automations SET next_run_at=? WHERE id=? AND next_run_at=? AND enabled=TRUE`, next, id, old)
 	if err != nil {
 		return false, err
 	}
@@ -175,13 +175,8 @@ func (s *Store) DeleteUserAutomations(ctx context.Context, ownerID string) error
 // AddAutomationRun records a run.
 func (s *Store) AddAutomationRun(ctx context.Context, r *AutomationRun) error {
 	r.StartedAt = now()
-	res, err := s.db.ExecContext(ctx, `INSERT INTO automation_runs (automation_id, session_id, trigger, detail, error, started_at) VALUES (?,?,?,?,?,?)`,
-		r.AutomationID, r.SessionID, r.Trigger, r.Detail, r.Error, r.StartedAt)
-	if err != nil {
-		return err
-	}
-	r.ID, _ = res.LastInsertId()
-	return nil
+	return s.db.QueryRowContext(ctx, `INSERT INTO automation_runs (automation_id, session_id, trigger, detail, error, started_at) VALUES (?,?,?,?,?,?) RETURNING id`,
+		r.AutomationID, r.SessionID, r.Trigger, r.Detail, r.Error, r.StartedAt).Scan(&r.ID)
 }
 
 // ListAutomationRuns lists an automation's latest runs, newest first.

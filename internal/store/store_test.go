@@ -7,11 +7,19 @@ import (
 	"io/fs"
 	"path/filepath"
 	"testing"
+
+	"github.com/tuanna-hsp/cot/internal/store/pgtest"
 )
 
 func open(t *testing.T) *Store {
 	t.Helper()
-	s, err := Open(filepath.Join(t.TempDir(), "t.db"))
+	var s *Store
+	var err error
+	if url := pgtest.URL(t); url != "" {
+		s, err = OpenPostgres(context.Background(), url)
+	} else {
+		s, err = Open(filepath.Join(t.TempDir(), "t.db"))
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

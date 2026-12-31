@@ -7,7 +7,7 @@ PREFIX ?= /usr/local
 # Build output directory (the dev VM builds from a read-only mount).
 BIN ?= bin
 
-.PHONY: build build-dev web web-dev test test-dev vet install dist desktop desktop-cotd e2e e2e-isolation e2e-sessions clean
+.PHONY: build build-dev web web-dev test test-dev test-postgres vet install dist desktop desktop-cotd e2e e2e-isolation e2e-sessions clean
 
 # The web UI is embedded into cotd; run `make web` before `make build` to
 # include it (without it cotd serves a placeholder page).
@@ -31,6 +31,12 @@ test:
 
 test-dev:
 	$(GO) test -tags dev ./...
+
+# The packages that use the database, on Postgres instead of SQLite. Set
+# COT_TEST_DATABASE_URL to a database that the tests may write to.
+test-postgres:
+	@test -n "$$COT_TEST_DATABASE_URL" || { echo "set COT_TEST_DATABASE_URL, such as postgres://postgres:postgres@localhost/postgres"; exit 1; }
+	$(GO) test -count=1 ./internal/store/... ./internal/service ./internal/api ./internal/auth ./internal/webauth ./internal/cloud ./internal/tailnet
 
 vet:
 	$(GO) vet ./... && $(GO) vet -tags dev ./...

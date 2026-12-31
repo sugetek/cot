@@ -22,7 +22,7 @@ const localWebListen = "127.0.0.1:7790" // beside a tunnel to a server on 7780
 
 // serverOnly are the flags that make cotd reachable from elsewhere or need
 // sandboxes.
-var serverOnly = []string{"tailscale-hostname", "tailscale-funnel", "no-local-runner", "public-listen", "public-url", "hooks-url", "web-host", "bootstrap-admin"}
+var serverOnly = []string{"tailscale-hostname", "tailscale-funnel", "no-local-runner", "public-listen", "public-url", "hooks-url", "web-host", "bootstrap-admin", "database-url-file"}
 
 // localDefaults adapts cfg to --local. given has the flags that were set.
 func localDefaults(cfg *config, given map[string]bool) error {

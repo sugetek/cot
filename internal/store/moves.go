@@ -42,7 +42,10 @@ type Import struct {
 // of it with the next message. It returns the id of the last event.
 func (s *Store) ImportIntoSession(ctx context.Context, id string, im Import) (int64, error) {
 	var last int64
-	err := s.Tx(ctx, func(tx *sql.Tx) error {
+	err := s.Tx(ctx, func(tx *tx) error {
+		if err := tx.lock(ctx, "sessions", id); err != nil {
+			return err
+		}
 		if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(id), 0) FROM session_events WHERE session_id=?`, id).Scan(&last); err != nil {
 			return err
 		}
@@ -56,11 +59,8 @@ func (s *Store) ImportIntoSession(ctx context.Context, id string, im Import) (in
 			}
 		}
 		for _, e := range im.Events {
-			res, err := tx.ExecContext(ctx, `INSERT INTO session_events (session_id, agent_ref, agent_seq, ts, kind, payload_json) VALUES (?,'',NULL,?,?,?)`, id, e.TS, e.Kind, string(e.Payload))
-			if err != nil {
-				return err
-			}
-			if last, err = res.LastInsertId(); err != nil {
+			if err := tx.QueryRowContext(ctx, `INSERT INTO session_events (session_id, agent_ref, agent_seq, ts, kind, payload_json) VALUES (?,'',NULL,?,?,?) RETURNING id`,
+				id, e.TS, e.Kind, string(e.Payload)).Scan(&last); err != nil {
 				return err
 			}
 			e.ID = last
@@ -89,7 +89,7 @@ func (s *Store) ImportDone(ctx context.Context, id string) error {
 // MoveFolder makes a local session work in another folder. Its repositories
 // are looked for again.
 func (s *Store) MoveFolder(ctx context.Context, sessionID, sandboxID, folder string) error {
-	return s.Tx(ctx, func(tx *sql.Tx) error {
+	return s.Tx(ctx, func(tx *tx) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE sandboxes SET folder=? WHERE id=?`, folder, sandboxID); err != nil {
 			return err
 		}

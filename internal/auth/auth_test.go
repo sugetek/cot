@@ -4,20 +4,16 @@ import (
 	"context"
 	"errors"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 
 	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/tuanna-hsp/cot/internal/store/storetest"
 )
 
 // A request from the tailnet has the identity Tailscale gives it, whatever
 // else it carries. This also runs with the dev tag, where headers count.
 func TestTailnetIdentityWins(t *testing.T) {
-	st, err := store.Open(filepath.Join(t.TempDir(), "cot.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
+	st := storetest.Open(t)
 	uid := 7
 	for _, u := range []*store.User{
 		{ID: "admin", Role: store.RoleAdmin, UnixUID: &uid, MaxRunningSandboxes: 1},
