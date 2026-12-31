@@ -52,6 +52,7 @@ type live struct {
 	setups    map[string]context.CancelFunc // session id -> cancels its setup
 	previewed map[string]time.Time          // session id -> when its preview last counted as activity
 	sendNext  map[string]string             // session id -> queued message to send when its turn stops
+	threads   map[string]chan struct{}      // Slack thread -> closed when its last mention is done
 }
 
 type pump struct {
@@ -62,7 +63,7 @@ type pump struct {
 func (s *Service) state() *live {
 	s.liveOnce.Do(func() {
 		s.live = &live{subs: map[string]map[chan *store.SessionEvent]struct{}{}, pumps: map[string]*pump{}, agents: map[string]*http.Client{},
-			locks: map[string]*sync.Mutex{}, shells: map[string]*shell{}, attached: map[string]int{}, envUsed: map[string]time.Time{}, setups: map[string]context.CancelFunc{}, sendNext: map[string]string{}, previewed: map[string]time.Time{}}
+			locks: map[string]*sync.Mutex{}, shells: map[string]*shell{}, attached: map[string]int{}, envUsed: map[string]time.Time{}, setups: map[string]context.CancelFunc{}, sendNext: map[string]string{}, previewed: map[string]time.Time{}, threads: map[string]chan struct{}{}}
 	})
 	return s.live
 }

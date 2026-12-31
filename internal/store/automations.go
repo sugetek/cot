@@ -115,6 +115,30 @@ func (s *Store) CountAutomationRuns(ctx context.Context, automationID, since str
 	return n, err
 }
 
+// CountHookDeliveries counts the deliveries an automation took since t (as
+// now() writes it).
+func (s *Store) CountHookDeliveries(ctx context.Context, automationID, since string) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM hook_deliveries WHERE automation_id=? AND received_at >= ?`, automationID, since).Scan(&n)
+	return n, err
+}
+
+// SetSlackThread records which session a Slack thread belongs to.
+func (s *Store) SetSlackThread(ctx context.Context, automationID, channel, threadTS, sessionID string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO slack_threads (automation_id, channel, thread_ts, session_id) VALUES (?,?,?,?)
+		ON CONFLICT (automation_id, channel, thread_ts) DO UPDATE SET session_id=excluded.session_id`, automationID, channel, threadTS, sessionID)
+	return mapErr(err)
+}
+
+// SlackThreadSession returns the id of a Slack thread's session, or
+// ErrNotFound if it has none or the session was deleted.
+func (s *Store) SlackThreadSession(ctx context.Context, automationID, channel, threadTS string) (string, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT session_id FROM slack_threads WHERE automation_id=? AND channel=? AND thread_ts=?`,
+		automationID, channel, threadTS).Scan(&id)
+	return id, mapErr(err)
+}
+
 func (s *Store) listAutomations(ctx context.Context, where string, args ...any) ([]*Automation, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+automationCols+` FROM automations WHERE `+where, args...)
 	if err != nil {

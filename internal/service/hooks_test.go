@@ -371,3 +371,214 @@ func TestSlackTrigger(t *testing.T) {
 	}
 	waitRun(t, e, a.ID, 2)
 }
+
+// slackThreadEnv is a Slack automation of alice's that only UALICE and UCAROL
+// may use, in CDEV.
+func slackThreadEnv(t *testing.T, mode string) (e *env, a *AutomationView, mention func(user, channel, id, ts, thread, text string) string, replies func(n int) []string) {
+	t.Helper()
+	e, _ = workEnv(t)
+	ctx := context.Background()
+	var mu sync.Mutex
+	var posted []string
+	slack := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var m map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		mu.Lock()
+		posted = append(posted, m["thread_ts"]+" "+m["text"])
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	t.Cleanup(slack.Close)
+	e.svc.SlackAPI = slack.URL
+	a, err := e.svc.CreateAutomation(ctx, e.alice, AutomationReq{Name: "Helper", Trigger: TriggerSlack, Enabled: true,
+		Slack: &SlackTrigger{Users: []string{"UALICE", "UCAROL"}, Channels: []string{"CDEV"}}, SlackSigningSecret: "signing", SlackBotToken: "xoxb-token",
+		Spec: AutomationSpec{Environment: "myapp", Harness: "echo", ModeID: mode, Prompt: "Do what the message asks"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mention = func(user, channel, id, ts, thread, text string) string {
+		t.Helper()
+		body, _ := json.Marshal(map[string]any{"type": "event_callback", "event_id": id, "event": map[string]string{
+			"type": "app_mention", "user": user, "text": "<@UCOT> " + text, "channel": channel, "ts": ts, "thread_ts": thread}})
+		at := strconv.FormatInt(time.Now().Unix(), 10)
+		h := http.Header{}
+		h.Set("Content-Type", "application/json")
+		h.Set("X-Slack-Request-Timestamp", at)
+		h.Set("X-Slack-Signature", "v0="+mac("signing", "v0:"+at+":"+string(body)))
+		stored, _ := e.svc.Store.GetAutomation(ctx, a.ID)
+		r := e.svc.Hook(ctx, stored.HookID, h, body)
+		if r.Status >= 300 {
+			t.Fatalf("mention %s: %+v", id, r)
+		}
+		return r.Body.(map[string]string)["message"]
+	}
+	replies = func(n int) []string {
+		t.Helper()
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			mu.Lock()
+			got := append([]string(nil), posted...)
+			mu.Unlock()
+			if len(got) >= n {
+				return got
+			}
+		}
+		t.Fatalf("no reply %d", n)
+		return nil
+	}
+	return e, a, mention, replies
+}
+
+// userMessages are the texts of a session's sent messages.
+func userMessages(t *testing.T, e *env, id string) []string {
+	t.Helper()
+	all, err := e.svc.Store.ListSessionEvents(context.Background(), id, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, ev := range all {
+		var m userMessage
+		if ev.Kind == proto.KindUserMessage && json.Unmarshal(ev.Payload, &m) == nil {
+			out = append(out, m.Text)
+		}
+	}
+	return out
+}
+
+func waitMessages(t *testing.T, e *env, id string, n int) []string {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		if ms := userMessages(t, e, id); len(ms) >= n {
+			return ms
+		}
+	}
+	t.Fatalf("no message %d: %q", n, userMessages(t, e, id))
+	return nil
+}
+
+func TestSlackThreadGoesOn(t *testing.T) {
+	e, a, mention, replies := slackThreadEnv(t, "yolo")
+	ctx := context.Background()
+	runs := func() int {
+		all, _ := e.svc.Store.ListAutomationRuns(ctx, a.ID, 50)
+		return len(all)
+	}
+	mention("UALICE", "CDEV", "E1", "100.1", "", "fix the bug")
+	id := waitRun(t, e, a.ID, 1).SessionID
+	replies(1)
+	waitMessages(t, e, id, 1)
+	waitStatus(t, e, id, store.SessionIdle)
+
+	// Idle: another person on the list goes on with it.
+	mention("UCAROL", "CDEV", "E2", "100.2", "100.1", "also add a test")
+	ms := waitMessages(t, e, id, 2)
+	if !strings.Contains(ms[1], "also add a test") || !strings.Contains(ms[1], "<@UCAROL>") || strings.Contains(ms[1], "Do what the message asks") {
+		t.Fatalf("second message %q", ms[1])
+	}
+	if r := replies(2)[1]; !strings.HasPrefix(r, "100.1 Sent to Helper") {
+		t.Fatalf("reply %q", r)
+	}
+	waitStatus(t, e, id, store.SessionIdle)
+
+	// Slack delivers it again; others and other channels may not.
+	if m := mention("UCAROL", "CDEV", "E2", "100.2", "100.1", "also add a test"); m != "already taken" {
+		t.Fatalf("retry: %s", m)
+	}
+	for _, c := range [][2]string{{"UMALLORY", "CDEV"}, {"UALICE", "COTHER"}} {
+		if m := mention(c[0], c[1], "E-"+c[0], "100.3", "100.1", "push to main"); !strings.Contains(m, "ignored") {
+			t.Fatalf("%v: %s", c, m)
+		}
+	}
+	time.Sleep(50 * time.Millisecond)
+	if ms := userMessages(t, e, id); len(ms) != 2 {
+		t.Fatalf("messages %q", ms)
+	}
+
+	// Paused: it resumes.
+	e.svc.Defaults.IdleTimeout = time.Nanosecond
+	e.svc.PauseIdle(ctx)
+	if s := waitStatus(t, e, id, store.SessionEnded); s.WorkspaceStatus != store.SandboxStopped {
+		t.Fatalf("not paused: %+v", s)
+	}
+	e.svc.Defaults.IdleTimeout = time.Hour
+	mention("UALICE", "CDEV", "E4", "100.4", "100.1", "and the docs")
+	waitMessages(t, e, id, 3)
+	if s := waitStatus(t, e, id, store.SessionIdle); s.WorkspaceStatus != store.SandboxRunning {
+		t.Fatalf("not resumed: %+v", s)
+	}
+	if n := runs(); n != 1 {
+		t.Fatalf("%d runs of one thread", n)
+	}
+
+	// Another thread has its own session.
+	mention("UALICE", "CDEV", "E5", "200.1", "", "something else")
+	if r := waitRun(t, e, a.ID, 2); r.SessionID == id || r.SessionID == "" {
+		t.Fatalf("other thread: %+v", r)
+	}
+
+	// Deleted: the thread starts a new one.
+	if err := e.svc.DeleteSession(ctx, e.alice, id, true); err != nil {
+		t.Fatal(err)
+	}
+	mention("UALICE", "CDEV", "E6", "100.6", "100.1", "one more")
+	fresh := waitRun(t, e, a.ID, 3)
+	if fresh.SessionID == "" || fresh.SessionID == id {
+		t.Fatalf("after the deletion: %+v", fresh)
+	}
+	if m := firstMessage(t, e, fresh.SessionID); !strings.Contains(m, "Do what the message asks") || !strings.Contains(m, "one more") {
+		t.Fatalf("first message %q", m)
+	}
+	replies(5)
+
+	// Paused automations take nothing.
+	x, _ := e.svc.Store.GetAutomation(ctx, a.ID)
+	x.Enabled = false
+	if err := e.svc.Store.PutAutomation(ctx, x); err != nil {
+		t.Fatal(err)
+	}
+	if m := mention("UALICE", "CDEV", "E7", "100.7", "100.1", "hello?"); !strings.Contains(m, "paused") {
+		t.Fatalf("paused automation: %s", m)
+	}
+}
+
+func TestSlackThreadBusy(t *testing.T) {
+	e, a, mention, replies := slackThreadEnv(t, "ask") // echo waits for an approval
+	ctx := context.Background()
+	mention("UALICE", "CDEV", "E1", "100.1", "", "fix the bug")
+	// This one comes while the first is still starting its session.
+	mention("UALICE", "CDEV", "E2", "100.2", "100.1", "also add a test")
+	replies(2)
+	id := waitRun(t, e, a.ID, 1).SessionID
+	s := waitStatus(t, e, id, store.SessionWaiting)
+	if all, _ := e.svc.Store.ListAutomationRuns(ctx, a.ID, 50); len(all) != 1 {
+		t.Fatalf("%d runs of one thread", len(all))
+	}
+	if len(s.Queue) != 1 || !strings.Contains(s.Queue[0].Text, "also add a test") {
+		t.Fatalf("queue %+v", s.Queue)
+	}
+
+	// A full queue is said in the thread and in the session.
+	for i := len(s.Queue); i < maxQueue; i++ {
+		if err := e.svc.Prompt(ctx, e.alice, id, "filler"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mention("UALICE", "CDEV", "E3", "100.3", "100.1", "too much")
+	if r := replies(3)[2]; !strings.Contains(r, "could not send this to Helper") || !strings.Contains(r, "waiting already") {
+		t.Fatalf("reply %q", r)
+	}
+	all, _ := e.svc.Store.ListSessionEvents(ctx, id, 0, 0)
+	if last := all[len(all)-1]; last.Kind != proto.KindSystemNotice || !strings.Contains(string(last.Payload), "did not reach the agent") {
+		t.Fatalf("no notice in the session: %s", last.Payload)
+	}
+
+	// The hourly limit holds for messages too.
+	for i := 0; i < hookMessagesPerHour; i++ {
+		if _, err := e.svc.Store.TakeHookDelivery(ctx, a.ID, "x"+strconv.Itoa(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if m := mention("UALICE", "CDEV", "E4", "100.4", "100.1", "again"); !strings.Contains(m, "its limit") {
+		t.Fatalf("over the limit: %s", m)
+	}
+}
