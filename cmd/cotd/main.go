@@ -393,6 +393,20 @@ func run(log *slog.Logger, cfg config) error {
 		}
 	}()
 
+	// Make room on machines that are nearly full.
+	go func() {
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			svc.CheckStorage(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
+
 	// Tell sessions about failed checks of the pull requests they follow.
 	go func() {
 		t := time.NewTicker(service.FollowEvery)

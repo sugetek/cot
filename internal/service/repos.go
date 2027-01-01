@@ -406,7 +406,8 @@ func (s *Service) setupRepos(ctx context.Context, owner *store.User, x *store.Sa
 		if len(f) != 3 || f[0] != "ok" {
 			return "", nil, fmt.Errorf("set up %s: unexpected output", repoLabel(r))
 		}
-		r.BaseBranch, r.BaseSHA, r.Ready = f[1], f[2], true
+		// When a session opens again, restoreBranches does the rest.
+		r.BaseBranch, r.BaseSHA, r.Ready = f[1], f[2], e.AgentRef == ""
 		if err := s.Store.PutSessionRepo(ctx, e.ID, r); err != nil {
 			return "", nil, err
 		}

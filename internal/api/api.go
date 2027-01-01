@@ -173,6 +173,15 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET "+v+"/quota", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return svc.GetQuota(r.Context(), u)
 	}))
+	m.HandleFunc("GET "+v+"/storage", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return svc.GetStorage(r.Context(), u)
+	}))
+	m.HandleFunc("GET "+v+"/storage/warning", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return svc.GetStorageWarning(r.Context(), u)
+	}))
+	m.HandleFunc("POST "+v+"/sessions/{id}/free", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return nil, svc.FreeSession(context.WithoutCancel(r.Context()), u, r.PathValue("id"))
+	}))
 	m.HandleFunc("GET "+v+"/runners", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return svc.ListRunners(r.Context(), u)
 	}))
