@@ -196,12 +196,12 @@ function EnvironmentDetail({ name }: { name: string }) {
   const t = q.data?.find((x) => x.name === name);
   const editable = !!t && maintains(t);
   const secrets = useQuery({ queryKey: ["secrets"], queryFn: () => get<Secret[]>("/secrets"), enabled: editable });
-  const back = <Link to="/settings/environments" className="text-ink-soft hover:text-ink">← Environments</Link>;
+  const back = <Link to="/settings/environments" className="text-ink-soft hover:text-ink phone:hidden">← Environments</Link>;
   if (q.isLoading) return <Page title={name} subtitle={back}><Spinner /></Page>;
   if (!t) return <Page title={name} subtitle={back}>{q.error ? <ErrorText error={q.error} /> : <Empty title="No such environment.">It may have been deleted.</Empty>}</Page>;
   const secretCount = secrets.data?.filter((x) => x.scope === "environment" && x.environment === t.name).length;
   return (
-    <Page title={t.name} subtitle={<>{back}<span className="mx-2">·</span>{t.updated_at ? `Changed by ${t.updated_by} ${timeAgo(t.updated_at)}` : `Created ${timeAgo(t.created_at)}`}{!editable && <><span className="mx-2">·</span>Its maintainers and admins can change it.</>}</>}
+    <Page title={t.name} subtitle={<>{back}<span className="mx-2 phone:hidden">·</span>{t.updated_at ? `Changed by ${t.updated_by} ${timeAgo(t.updated_at)}` : `Created ${timeAgo(t.created_at)}`}{!editable && <><span className="mx-2">·</span>Its maintainers and admins can change it.</>}</>}
       actions={editable && t.name !== defaultEnvironment && <Button variant="danger" onClick={() => setRemoving(true)}>Delete…</Button>}>
       {removing && (
         <ConfirmModal title={`Delete ${t.name}?`} action="Delete environment" onClose={() => setRemoving(false)}
@@ -234,7 +234,7 @@ function EnvironmentDetail({ name }: { name: string }) {
                 <dt className="w-28 shrink-0 text-ink-soft">Secrets</dt>
                 <dd className="flex min-w-0 flex-1 items-center gap-3">
                   {secretCount === undefined ? "" : secretCount === 0 ? <span className="text-ink-soft">None</span> : `${secretCount}`}
-                  <Link to={`/settings/secrets#environment-${t.name}`} className="text-ink-soft underline hover:text-ink">Manage</Link>
+                  <Link to={`/settings/secrets#environment-${t.name}`} className="text-ink-soft underline hover:text-ink phone:inline-flex phone:h-11 phone:items-center">Manage</Link>
                 </dd>
               </div>
             )}

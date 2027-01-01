@@ -159,7 +159,23 @@ export default async function ({ page, url, shot, step }) {
   await page.getByRole("link", { name: "Settings" }).tap();
   await page.getByRole("link", { name: "Credentials" }).tap();
   await page.getByRole("heading", { name: "Credentials" }).waitFor();
-  await page.getByRole("link", { name: "Settings" }).tap();
+  await page.getByRole("link", { name: "Back" }).tap();
   await page.getByRole("heading", { name: "Settings" }).waitFor();
-  step("deleted the session, and looked at the settings");
+  await page.getByRole("link", { name: "Environments" }).tap();
+  await page.getByRole("heading", { name: "Environments" }).waitFor();
+  await page.getByRole("link", { name: /^default/ }).first().tap();
+  await page.getByText("Setup script").first().waitFor();
+  await shot("57-phone-environment");
+  await page.getByRole("link", { name: "Back" }).tap();
+  await page.getByRole("heading", { name: "Environments" }).waitFor();
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  if (wide > 0) throw new Error(`the page scrolls sideways by ${wide}px`);
+  step("deleted the session, and looked at the settings and an environment");
+
+  await page.goto(new URL("/automations", page.url()).href);
+  await page.getByRole("link", { name: "New automation" }).first().tap();
+  await page.getByRole("heading", { name: "New automation" }).waitFor();
+  await page.getByRole("link", { name: "Back" }).tap();
+  await page.getByRole("heading", { name: "Automations" }).waitFor();
+  step("the form of a new automation opens, and its way back leads to the list");
 }

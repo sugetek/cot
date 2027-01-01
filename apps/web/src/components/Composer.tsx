@@ -52,7 +52,7 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
   useCommands([{ id: "compose", label: "Write a message", group: "Message", keys: "compose", run: write }]);
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-3 pt-2 pb-3 sm:px-5 sm:pb-4">
+    <div className="mx-auto w-full max-w-3xl px-5 pt-2 pb-4">
       <div className="relative">
         {(send.error || img.error) && <div className="mb-2"><ErrorText error={send.error ?? img.error} /></div>}
         {queue.length > 0 && !starting && <Queue id={id} queue={queue} running={running} onEdit={edit} />}

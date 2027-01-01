@@ -111,13 +111,27 @@ export function Card({ className, children }: { className?: string; children: Re
 
 // The row at the top of the main pane: a session's header, a shell's. It moves
 // the Mac app's window, and leaves room for the corner's buttons.
-export const barCls = "flex min-h-13 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 py-2 pr-3 pl-4 md:railless:pl-[84px] md:edge:pl-[158px]";
+export const barCls = "flex min-h-13 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 py-2 pr-3 pl-4 railless:pl-[84px] edge:pl-[158px]";
+
+// Where the phone layout's bar takes a page's title and its button.
+export const PageSlots = createContext<{ title: HTMLElement | null; actions: HTMLElement | null } | null>(null);
 
 // A page other than a session: it scrolls on the canvas.
 export function Page({ title, subtitle, actions, children }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+  const bar = useContext(PageSlots);
+  if (bar) {
+    return (
+      <div className="h-full overflow-y-auto px-4 pt-3 pb-8">
+        {bar.title && createPortal(title, bar.title)}
+        {bar.actions && createPortal(actions, bar.actions)}
+        {subtitle && <div className="mb-4 text-ink-soft">{subtitle}</div>}
+        {children}
+      </div>
+    );
+  }
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-4xl px-5 py-7 sm:px-7 md:railless:pt-14">
+      <div className="mx-auto max-w-4xl px-7 py-7 railless:pt-14">
         <div data-tauri-drag-region="deep" className="mb-6 flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl min-w-0 flex-1 basis-72">
             <h1 className="text-heading">{title}</h1>
@@ -155,6 +169,10 @@ export const quietSelectCls = cx(pillBase, "bg-transparent");
 export const quietPillCls = "flex h-7 phone:h-11 max-w-full items-center gap-1.5 rounded-control px-2.5 text-caption text-ink transition-colors duration-150 enabled:hover:bg-fill disabled:opacity-60";
 
 export const floatCls = "glass glass-float text-ink";
+
+// On a phone a floating panel rises from the bottom instead, over a scrim.
+export const sheetCls = "phone:fixed! phone:inset-x-0! phone:top-auto! phone:bottom-(--keyboard)! phone:m-0! phone:max-h-[70dvh]! phone:w-full! phone:max-w-none! phone:animate-rise phone:overflow-y-auto! phone:rounded-b-none! phone:p-3! phone:pb-5!";
+export const PhoneScrim = ({ onClose }: { onClose: () => void }) => <div aria-hidden className="fixed inset-0 z-30 hidden bg-scrim phone:block" onClick={onClose} />;
 
 // A button that opens a floating panel. It closes on Escape, on a click
 // elsewhere and when its content calls close(). The arrow keys move between
@@ -195,7 +213,7 @@ export function Popover({ button, label, buttonClass, panelClass, tip, disabled,
   // Its button may sit anywhere in a row that wraps: keep the panel in the window.
   useLayoutEffect(() => {
     const p = panel.current;
-    if (!open || !p) return;
+    if (!open || !p || getComputedStyle(p).position === "fixed") return;
     const r = p.getBoundingClientRect();
     const by = r.right > innerWidth - 8 ? Math.max(8 - r.left, innerWidth - 8 - r.right) : Math.max(0, 8 - r.left);
     if (by) p.style.translate = `${by}px`;
@@ -225,7 +243,8 @@ export function Popover({ button, label, buttonClass, panelClass, tip, disabled,
         aria-keyshortcuts={shortcut && ariaKeys(shortcut)} {...((tip || shortcut) && !open && tipProps(tip ?? "", shortcut))}
         // e.detail is 0 for Enter and Space.
         onClick={(e) => { byKey.current = e.detail === 0; setOpen(!open); }}>{button}</button>
-      {open && <div ref={panel} className={cx(floatCls, "absolute z-30", panelClass)}>{children(close)}</div>}
+      {open && <PhoneScrim onClose={close} />}
+      {open && <div ref={panel} className={cx(floatCls, "absolute z-30", panelClass, sheetCls)}>{children(close)}</div>}
     </div>
   );
 }

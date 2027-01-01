@@ -7,7 +7,7 @@ import { usageRowCls } from "./rows";
 import { BrandMark } from "./BrandIcon";
 import { blockers, meters, resets, useResets } from "./PlanLimits";
 
-const boxedPickerCls = "flex items-center gap-1.5 rounded-control bg-raised px-3 py-1.5 text-body text-ink shadow-edge transition-colors duration-150 enabled:hover:bg-fill";
+const boxedPickerCls = "flex items-center gap-1.5 rounded-control bg-raised px-3 py-1.5 phone:h-11 text-body text-ink shadow-edge transition-colors duration-150 enabled:hover:bg-fill";
 
 // Model, effort, mode: whatever the agent offers.
 
@@ -222,7 +222,7 @@ export function ContextMeter({ usage, onCompact, busy, inline }: { inline?: bool
       buttonClass="flex items-center gap-1.5 rounded-control px-2 py-1 text-caption text-ink-soft tabular-nums transition-colors duration-150 hover:bg-fill hover:text-ink"
       button={<>
         {ring("size-3.5")}
-        {pct}%<span className="hidden sm:inline"> context</span>
+        {pct}% context
       </>}>
       {(close) => (
         <>
