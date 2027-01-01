@@ -96,6 +96,18 @@ func (s *Server) Handler() http.Handler {
 		}
 		writeJSON(w, http.StatusCreated, sess.Info())
 	}))
+	mux.HandleFunc("POST /v1/ask", auth(func(w http.ResponseWriter, r *http.Request) {
+		var req proto.AskReq
+		if !decode(w, r, &req) {
+			return
+		}
+		text, err := s.Manager.Ask(r.Context(), req)
+		if err != nil {
+			writeErr(w, http.StatusBadGateway, err)
+			return
+		}
+		writeJSON(w, 200, proto.AskRes{Text: text})
+	}))
 	mux.HandleFunc("GET /v1/sessions/{id}", withSession(func(w http.ResponseWriter, r *http.Request, sess *Session) {
 		writeJSON(w, 200, sess.Info())
 	}))
@@ -115,6 +127,13 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		opErr(w, sess.ResolvePermission(req))
+	}))
+	mux.HandleFunc("POST /v1/sessions/{id}/memory", withSession(func(w http.ResponseWriter, r *http.Request, sess *Session) {
+		var req proto.MemoryAnswer
+		if !decode(w, r, &req) {
+			return
+		}
+		opErr(w, sess.AnswerMemory(req))
 	}))
 	mux.HandleFunc("POST /v1/sessions/{id}/mode", withSession(func(w http.ResponseWriter, r *http.Request, sess *Session) {
 		var req proto.ModeReq

@@ -34,6 +34,7 @@ export type Item =
   | { t: "tool"; key: string; tool: Tool }
   | { t: "permission"; key: string; requestId: string; tool: Tool; options: PermOption[]; env?: EnvChange; resolved?: { option_id?: string; outcome: string } }
   | { t: "notice"; key: string; text: string; level?: string }
+  | { t: "memory"; key: string; old: string; new: string; learned?: boolean }
   | { t: "turn"; key: string; stop?: string; error?: string }
   | { t: "switched"; key: string; from: string; to: string; reason?: string; limit?: string; resent?: boolean };
 
@@ -179,6 +180,9 @@ function reduce(s: State, e: SessionEvent): State {
       next.usage = undefined; // the new agent has its own context
       push({ t: "switched", key, from: p.from, to: p.to, reason: p.reason, limit: p.limit, resent: p.resent });
       return next;
+    case "memory.changed":
+      push({ t: "memory", key, old: p.old ?? "", new: p.new ?? "", learned: p.learned });
+      return next;
     case "system.notice":
     case "session.files_freed":
       push({ t: "notice", key, text: p.text, level: p.level });
@@ -279,6 +283,7 @@ export function useConversation(id: string) {
         dispatch(events);
         const kinds = new Set(events.map((e) => e.kind));
         if (kinds.has("agent.quota")) qc.invalidateQueries({ queryKey: isCloud(id) ? ["cloud", "auth"] : ["auth"] });
+        if (kinds.has("memory.changed")) qc.invalidateQueries({ queryKey: isCloud(id) ? ["cloud", "memory"] : ["memory"] });
         if (kinds.has("session.changes")) for (const k of ["changes", "tree", "file"]) qc.invalidateQueries({ queryKey: [k, id] });
         if (["session.status", "session.started", "session.mode_changed", "session.config", "session.changes", "session.queue", "session.renamed"].some((k) => kinds.has(k))) {
           qc.invalidateQueries({ queryKey: ["session", id] });

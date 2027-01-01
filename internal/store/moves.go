@@ -65,6 +65,10 @@ func (s *Store) ImportIntoSession(ctx context.Context, id string, im Import) (in
 			}
 			e.ID = last
 		}
+		// Cot learned from it, or not, where it took place.
+		if _, err := tx.ExecContext(ctx, `UPDATE sessions SET learned_after=? WHERE id=?`, last, id); err != nil {
+			return err
+		}
 		if im.Bundle == nil {
 			return nil
 		}
