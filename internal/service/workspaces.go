@@ -557,7 +557,7 @@ func (s *Service) PauseIdle(ctx context.Context) {
 	}
 	since := time.Now().Add(-s.Defaults.IdleTimeout)
 	for _, x := range xs {
-		if ok, last := s.pausable(ctx, x); !ok || last.After(since) {
+		if ok, last := s.pausable(ctx, x); !ok || last.After(since) || s.isLearning(x.ID) {
 			continue
 		}
 		paused, err := s.tryPause(ctx, x.ID, since, "Paused after inactivity. Send a message to continue.")

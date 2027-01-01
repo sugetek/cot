@@ -96,6 +96,18 @@ func (s *Server) Handler() http.Handler {
 		}
 		writeJSON(w, http.StatusCreated, sess.Info())
 	}))
+	mux.HandleFunc("POST /v1/ask", auth(func(w http.ResponseWriter, r *http.Request) {
+		var req proto.AskReq
+		if !decode(w, r, &req) {
+			return
+		}
+		text, err := s.Manager.Ask(r.Context(), req)
+		if err != nil {
+			writeErr(w, http.StatusBadGateway, err)
+			return
+		}
+		writeJSON(w, 200, proto.AskRes{Text: text})
+	}))
 	mux.HandleFunc("GET /v1/sessions/{id}", withSession(func(w http.ResponseWriter, r *http.Request, sess *Session) {
 		writeJSON(w, 200, sess.Info())
 	}))

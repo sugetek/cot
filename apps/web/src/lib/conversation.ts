@@ -32,7 +32,7 @@ export type Item =
   | { t: "tool"; key: string; tool: Tool }
   | { t: "permission"; key: string; requestId: string; tool: Tool; options: PermOption[]; env?: EnvChange; resolved?: { option_id?: string; outcome: string } }
   | { t: "notice"; key: string; text: string; level?: string }
-  | { t: "memory"; key: string; action: "saved" | "changed" | "forgotten"; id: string; text: string; before?: string; project?: string }
+  | { t: "memory"; key: string; action: "saved" | "changed" | "forgotten"; id: string; text: string; before?: string; project?: string; learned?: boolean }
   | { t: "turn"; key: string; stop?: string; error?: string }
   | { t: "switched"; key: string; from: string; to: string; reason?: string; limit?: string; resent?: boolean };
 
@@ -179,7 +179,7 @@ function reduce(s: State, e: SessionEvent): State {
       push({ t: "switched", key, from: p.from, to: p.to, reason: p.reason, limit: p.limit, resent: p.resent });
       return next;
     case "memory.changed":
-      push({ t: "memory", key, action: p.action, id: p.id, text: p.text, before: p.before, project: p.project });
+      push({ t: "memory", key, action: p.action, id: p.id, text: p.text, before: p.before, project: p.project, learned: p.learned });
       return next;
     case "system.notice":
     case "session.files_freed":

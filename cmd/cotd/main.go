@@ -55,6 +55,7 @@ func main() {
 		socket      = flag.String("socket", client.DefaultSocket, "API Unix socket")
 		dataDir     = flag.String("data-dir", "/var/lib/cot", "state directory (database, vault)")
 		databaseURL = flag.String("database-url-file", "", "file with the URL of a Postgres database, such as postgres://cot:password@db.example.com/cot?sslmode=verify-full, to keep state there instead of in SQLite in --data-dir; only root may read the file")
+		learn       = flag.Duration("learn-after", 10*time.Minute, "let Cot note what it learned from a session this long after its last activity, with the session's own agent (0: never)")
 		pool        = flag.String("pool", "default", "Incus storage pool (btrfs or zfs)")
 		envNet      = flag.String("environment-network", "incusbr0", "bridge for Environments")
 		sbxBridge   = flag.String("sandbox-bridge", "twbxbr0", "dedicated bridge for Sandboxes (created)")
@@ -112,7 +113,7 @@ func main() {
 			RegistryMirror: *mirror, ImageServer: *imageServer, MinFreeFraction: *headroom,
 			ExtraDenyCIDRs: splitList(*denyExtra),
 		},
-		defaults: service.Defaults{Limits: runner.Limits{CPU: *cpu, Memory: *mem, DiskSize: *disk}, MaxRunning: *maxRunning, IdleTimeout: *idle},
+		defaults: service.Defaults{Limits: runner.Limits{CPU: *cpu, Memory: *mem, DiskSize: *disk}, MaxRunning: *maxRunning, IdleTimeout: *idle, LearnAfter: *learn},
 	}
 	if *local {
 		given := map[string]bool{}
@@ -388,6 +389,7 @@ func run(log *slog.Logger, cfg config) error {
 			case <-ctx.Done():
 				return
 			case <-t.C:
+				svc.LearnQuiet(ctx) // first: a paused sandbox has no agent to ask
 				svc.PauseIdle(ctx)
 			}
 		}

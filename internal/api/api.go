@@ -432,12 +432,21 @@ func (s *Server) Handler() http.Handler {
 	}))
 	m.HandleFunc("PUT "+v+"/memory", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		var req struct {
-			On bool `json:"on"`
+			On       *bool `json:"on"`
+			Learning *bool `json:"learning"`
 		}
 		if err := decode(r, &req); err != nil {
 			return nil, err
 		}
-		return nil, svc.SetMemoryOn(r.Context(), u, req.On)
+		if req.On != nil {
+			if err := svc.SetMemoryOn(r.Context(), u, *req.On); err != nil {
+				return nil, err
+			}
+		}
+		if req.Learning != nil {
+			return nil, svc.SetLearning(r.Context(), u, *req.Learning)
+		}
+		return nil, nil
 	}))
 	m.HandleFunc("POST "+v+"/memory/notes", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		var req service.MemoryReq

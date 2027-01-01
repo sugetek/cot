@@ -25,7 +25,7 @@ var cloudRequests = []string{
 	"GET /github/repos", "GET /github/branches",
 }
 
-var cloudActions = []string{"prompt", "title", "seen", "cancel", "permission", "mode", "config", "agent", "fork", "stop", "resume"}
+var cloudActions = []string{"prompt", "title", "seen", "cancel", "permission", "mode", "config", "agent", "fork", "stop", "resume", "learning"}
 
 // cloudRoutes passes these on under /local/cloud/api.
 func (s *Server) cloudRoutes(m *http.ServeMux, v string) {

@@ -82,14 +82,16 @@ export function MemoryPage() {
   const [editing, setEditing] = useState<{ note?: Memory } | null>(null);
   const [removing, setRemoving] = useState<Memory | null>(null);
   const turn = useMutation({
-    mutationFn: async (on: boolean) => {
-      await put("/memory", { on });
+    mutationFn: async (to: { on?: boolean; learning?: boolean }) => {
+      await put("/memory", to);
       await qc.invalidateQueries({ queryKey: ["memory"] });
     },
     onError: (e) => toast((e as Error).message, "error"),
   });
   const notes = q.data?.notes ?? [];
-  const on = turn.isPending ? turn.variables : !!q.data?.on;
+  const to = turn.isPending ? turn.variables : {};
+  const on = to.on ?? !!q.data?.on;
+  const learning = to.learning ?? q.data?.learning === "on";
   const projects = [...new Set(notes.flatMap((n) => n.project || []))].sort((a, b) => a.localeCompare(b));
   const known = [...new Set([...projects, ...(sessions ?? []).flatMap((s) => s.repos ?? [])])];
   const you = notes.filter((n) => !n.project);
@@ -111,8 +113,20 @@ export function MemoryPage() {
                       : "Off. Your notes stay here, but new sessions do not get them."}
                   </span>
                 </span>
-                <input type="checkbox" role="switch" checked={on} disabled={turn.isPending} onChange={(e) => turn.mutate(e.target.checked)} />
+                <input type="checkbox" role="switch" checked={on} disabled={turn.isPending} onChange={(e) => turn.mutate({ on: e.target.checked })} />
               </label>
+              {on && q.data.learning && (
+                <label className="mt-3 flex items-center justify-between gap-6 border-t border-line pt-3 phone:min-h-11">
+                  <span>
+                    <span className="block text-label">Learn from your sessions</span>
+                    <span className="mt-0.5 block text-caption text-ink-soft">
+                      {learning ? "When a session has been quiet for a while, its agent reads what you two said and notes what will matter later. This uses a little of your plan with that agent. You see each note in the session and can undo it."
+                        : "Off. Cot only notes what you tell an agent to remember, or write here."}
+                    </span>
+                  </span>
+                  <input type="checkbox" role="switch" checked={learning} disabled={turn.isPending} onChange={(e) => turn.mutate({ learning: e.target.checked })} />
+                </label>
+              )}
             </Card>
             {notes.length === 0 && (
               <Empty title="No notes yet.">Tell an agent to remember something, or add a note yourself.</Empty>
@@ -127,6 +141,7 @@ export function MemoryPage() {
         <ConfirmModal title="Delete this note?" action="Delete" onClose={() => setRemoving(null)}
           run={() => del(`/memory/notes/${removing.id}`).then(() => qc.invalidateQueries({ queryKey: ["memory"] }))}>
           “{removing.text}” Sessions that already got it still know it.
+          {removing.session_id && " So that Cot does not learn it again, it keeps the text for 90 days and shows it to your agent when it learns. You do not see it here."}
         </ConfirmModal>
       )}
     </Page>

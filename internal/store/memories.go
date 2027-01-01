@@ -2,6 +2,9 @@ package store
 
 import (
 	"context"
+	"time"
+
+	"github.com/sugetek/cot/internal/proto"
 )
 
 // Memory tiers.
@@ -63,6 +66,9 @@ func (s *Store) DeleteUserMemory(ctx context.Context, userID, id string) error {
 
 // DeleteMemoriesOf removes all notes of a user, whatever their tier.
 func (s *Store) DeleteMemoriesOf(ctx context.Context, userID string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM forgotten_memories WHERE owner_id=?`, userID); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, `DELETE FROM memories WHERE tier != 'global' AND owner_id=?`, userID)
 	return err
 }
@@ -95,8 +101,10 @@ func (s *Store) MemoryOff(ctx context.Context, userID string) (bool, error) {
 
 // SetMemoryOff turns a user's memory off or on.
 func (s *Store) SetMemoryOff(ctx context.Context, userID string, off bool) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE users SET memory_off=? WHERE id=?`, off, userID)
-	return err
+	if _, err := s.db.ExecContext(ctx, `UPDATE users SET memory_off=? WHERE id=?`, off, userID); err != nil {
+		return err
+	}
+	return s.skipLearning(ctx, userID)
 }
 
 // MemoryDue reports whether a session's agent still has to get the notes.
@@ -123,4 +131,116 @@ func (s *Store) MemoryReadOnly(ctx context.Context, sessionID string) (bool, err
 func (s *Store) SetMemoryReadOnly(ctx context.Context, sessionID string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET memory_read_only=? WHERE id=?`, true, sessionID)
 	return err
+}
+
+// forgottenFor is how long the text of a deleted note is kept.
+const forgottenFor = 90 * 24 * time.Hour
+
+func forgottenSince() string {
+	return time.Now().UTC().Add(-forgottenFor).Format(time.RFC3339Nano)
+}
+
+// ForgetMemory keeps the text of a deleted note for a while, so that Cot does
+// not learn it again.
+func (s *Store) ForgetMemory(ctx context.Context, m *Memory) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM forgotten_memories WHERE deleted_at < ?`, forgottenSince()); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO forgotten_memories (owner_id, project, text, deleted_at) VALUES (?,?,?,?)`, m.OwnerID, m.Project, m.Text, now())
+	return err
+}
+
+// ListForgotten lists the notes of a user that Cot should not learn again,
+// the latest first, with only their project and text.
+func (s *Store) ListForgotten(ctx context.Context, userID string, limit int) ([]*Memory, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT project, text FROM forgotten_memories WHERE owner_id=? AND deleted_at >= ? ORDER BY deleted_at DESC LIMIT ?`, userID, forgottenSince(), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*Memory
+	for rows.Next() {
+		m := Memory{OwnerID: userID, Tier: MemoryUser}
+		if err := rows.Scan(&m.Project, &m.Text); err != nil {
+			return nil, err
+		}
+		out = append(out, &m)
+	}
+	return out, rows.Err()
+}
+
+// LearningOff reports whether Cot may not learn from any of a user's sessions.
+func (s *Store) LearningOff(ctx context.Context, userID string) (bool, error) {
+	var off bool
+	err := s.db.QueryRowContext(ctx, `SELECT learning_off FROM users WHERE id=?`, userID).Scan(&off)
+	return off, mapErr(err)
+}
+
+// SetLearningOff turns learning off or on for a user.
+func (s *Store) SetLearningOff(ctx context.Context, userID string, off bool) error {
+	if _, err := s.db.ExecContext(ctx, `UPDATE users SET learning_off=? WHERE id=?`, off, userID); err != nil {
+		return err
+	}
+	return s.skipLearning(ctx, userID)
+}
+
+// skipLearning counts all that was said in a user's sessions as read, so that
+// what they said while it was off stays out when they turn it on again.
+func (s *Store) skipLearning(ctx context.Context, userID string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET learned_after=coalesce((SELECT max(v.id) FROM session_events v WHERE v.session_id = sessions.id), 0) WHERE owner_user_id=?`, userID)
+	return err
+}
+
+// SetNoLearning excludes a session from learning or takes it back in. What
+// was said until then is never learned from.
+func (s *Store) SetNoLearning(ctx context.Context, sessionID string, no bool) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET no_learning=?,
+		learned_after=coalesce((SELECT max(v.id) FROM session_events v WHERE v.session_id = sessions.id), 0) WHERE id=?`, no, sessionID)
+	return err
+}
+
+// ListLearnable lists sessions with messages that Cot has not learned from
+// and no activity since quiet. Their sandboxes run, and no automation started
+// them.
+func (s *Store) ListLearnable(ctx context.Context, quiet time.Time) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT e.id FROM sessions e JOIN sandboxes x ON x.id = e.sandbox_id JOIN users u ON u.id = e.owner_user_id
+		WHERE e.status IN (?, ?) AND e.active_at < ? AND e.moved_json = '' AND NOT e.no_learning AND NOT e.memory_read_only
+		AND NOT u.memory_off AND NOT u.learning_off AND x.status = ? AND x.folder = ''
+		AND EXISTS (SELECT 1 FROM session_events v WHERE v.session_id = e.id AND v.id > e.learned_after AND v.kind = ?)
+		ORDER BY e.active_at`, SessionIdle, SessionEnded, quiet.UTC().Format(time.RFC3339Nano), SandboxRunning, proto.KindUserMessage)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// ClaimLearning returns the events of a session that Cot has not learned from,
+// and counts them as read. Each is returned once, whatever becomes of it: a
+// failing agent is not asked again and again.
+func (s *Store) ClaimLearning(ctx context.Context, sessionID string) ([]*SessionEvent, error) {
+	var after int64
+	if err := s.db.QueryRowContext(ctx, `SELECT learned_after FROM sessions WHERE id=?`, sessionID).Scan(&after); err != nil {
+		return nil, mapErr(err)
+	}
+	evs, err := s.ListSessionEvents(ctx, sessionID, after, 0)
+	if err != nil || len(evs) == 0 {
+		return nil, err
+	}
+	r, err := s.db.ExecContext(ctx, `UPDATE sessions SET learned_after=? WHERE id=? AND learned_after=?`, evs[len(evs)-1].ID, sessionID, after)
+	if err != nil {
+		return nil, err
+	}
+	if n, _ := r.RowsAffected(); n == 0 {
+		return nil, nil
+	}
+	return evs, nil
 }

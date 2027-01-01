@@ -3,7 +3,7 @@
 # alice (the UI knows her by the uid owning the loopback connection). Uses the
 # built-in echo agent, so no AI account is needed, and a fake GitHub.
 # Covers starting, approving, queueing, the terminal, repositories and forks, pull
-# requests, files, previews, pause and resume, memory, skills, MCP servers, automations, secrets, the environment's page and startup script, the web
+# requests, files, previews, pause and resume, memory, learning, skills, MCP servers, automations, secrets, the environment's page and startup script, the web
 # guards, and that bob and the admin cannot see alice's sessions.
 #
 # Usage: sudo e2e/sessions.sh   (see e2e/README.md)
@@ -30,11 +30,11 @@ export COT_GITHUB_API="http://127.0.0.1:$GHPORT"
 
 IDLE=30m
 start_web() {
-  start_cotd --web-listen "$WEB" --idle-timeout "$IDLE"
+  start_cotd --web-listen "$WEB" --idle-timeout "$IDLE" --learn-after "${LEARN:-10m}"
   for _ in $(seq 1 50); do curl -s -o /dev/null "http://$WEB/" && break; sleep 0.2; done
 }
 # browse FLOW: runs a browser flow as alice (e2e/browser/flows/FLOW.mjs).
-browse() { runuser -u alice -- env HOME=/home/alice node e2e/browser/run.mjs "$1" "http://$WEB" "$ARTIFACTS"; }
+browse() { runuser -u alice -- env HOME=/home/alice LEARN_SID="${LEARN_SID:-}" node e2e/browser/run.mjs "$1" "http://$WEB" "$ARTIFACTS"; }
 
 section "starting cotd (web UI on http://$WEB)"
 fresh_environment
@@ -295,11 +295,17 @@ cot environment egress "$ENV_NAME" open >/dev/null
 
 section "an inactive session is paused, and a message resumes it (up to 2 minutes)"
 http_is "bob cannot delete alice's session" 404 bob -X DELETE -H 'X-Cot-Request: 1' "http://$WEB/api/v1/sessions/$SID"
+# A session that says something worth a note, for the learning below.
+LEARN_SID=$(api alice -X POST "http://$WEB/api/v1/sessions" -d '{"environment":"default","harness":"echo","mode_id":"yolo","title":"To learn from","prompt":"I prefer one commit per change. Say hi."}' | sed -n 's/.*"id": *"\(s[0-9a-f]*\)".*/\1/p' | head -1)
+learn_has() { api alice "http://$WEB/api/v1/$1" | grep -q "$2"; }
+for _ in $(seq 1 60); do learn_has "sessions/$LEARN_SID" '"status": *"idle"' && break; sleep 1; done
 stop_cotd
-IDLE=20s
+IDLE=20s LEARN=10s
 start_web
+for _ in $(seq 1 90); do learn_has memory "Prefers one commit per change" && break; sleep 1; done
+check "Cot learned from a quiet session before it was paused" learn_has memory "Prefers one commit per change"
 state() { incus query "/1.0/instances/$REF" | sed -n 's/.*"status": *"\([^"]*\)".*/\1/p'; }
-for _ in $(seq 1 60); do [ "$(state)" = Stopped ] && break; sleep 2; done
+for _ in $(seq 1 90); do [ "$(state)" = Stopped ] && break; sleep 2; done
 check "the idle session's sandbox is stopped" test "$(state)" = Stopped
 slack_state() { api alice "http://$WEB/api/v1/sessions/$SLACK_SID" | grep -q "\"workspace_status\": *\"$1\""; }
 for _ in $(seq 1 60); do slack_state stopped && break; sleep 2; done
@@ -308,6 +314,7 @@ mention UALICE E4 "third slack request" >/dev/null
 check "a mention resumes it" slack_has "third slack request"
 http_is "alice deletes the Slack automation" 200 alice -X DELETE -H 'X-Cot-Request: 1' "http://$WEB/api/v1/automations/$SLACK_AID"
 http_is "alice deletes its session" 200 alice -X DELETE -H 'X-Cot-Request: 1' "http://$WEB/api/v1/sessions/$SLACK_SID?force=true"
+if browse learning; then ok "what Cot learned shows in the session and in the settings"; else bad "what Cot learned shows in the session and in the settings"; fi
 if browse paused; then ok "paused session resumes, then is deleted"; else bad "paused session resumes, then is deleted"; fi
 check "deleting the session removed its sandbox" bash -c "! incus info $REF"
 

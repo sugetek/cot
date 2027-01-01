@@ -84,7 +84,7 @@ export type Memory = {
   updated_at: string;
 };
 
-export type MemoryState = { on: boolean; notes: Memory[] };
+export type MemoryState = { on: boolean; learning?: "on" | "off"; notes: Memory[] }; // no learning: this server never does
 
 export type MCPServer = {
   scope: "global" | "personal";
@@ -286,6 +286,7 @@ export type Session = {
   created_at: string;
   active_at: string; // when something last happened in the conversation
   forked_from?: string; // the session this one was forked from; it may be deleted
+  learning?: "on" | "off"; // whether Cot may learn from it by itself; absent if it never does
   moved?: { name: string; url?: string; session?: string }; // it went on elsewhere; this copy is only for reading
 };
 

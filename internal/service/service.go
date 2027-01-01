@@ -47,6 +47,9 @@ type Defaults struct {
 	// IdleTimeout pauses a session's sandbox after this long without
 	// activity; 0 disables it.
 	IdleTimeout time.Duration
+	// LearnAfter makes Cot learn from a session this long after its last
+	// activity; 0 disables it.
+	LearnAfter time.Duration
 }
 
 // Service is the control plane core.

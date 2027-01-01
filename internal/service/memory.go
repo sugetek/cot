@@ -44,8 +44,11 @@ type MemoryReq struct {
 
 // MemoryState is a user's memory.
 type MemoryState struct {
-	On    bool            `json:"on"`
-	Notes []*store.Memory `json:"notes"`
+	On bool `json:"on"`
+	// Learning is whether Cot learns from the user's sessions by itself: on,
+	// off, or "" if this server never does.
+	Learning string          `json:"learning,omitempty"`
+	Notes    []*store.Memory `json:"notes"`
 }
 
 func canMemory(actor *store.User) error {
@@ -65,7 +68,16 @@ func (s *Service) GetMemory(ctx context.Context, actor *store.User) (*MemoryStat
 	if err != nil {
 		return nil, err
 	}
-	return &MemoryState{On: !off, Notes: notes}, nil
+	st := &MemoryState{On: !off, Notes: notes}
+	if s.Defaults.LearnAfter > 0 {
+		if off, err = s.Store.LearningOff(ctx, actor.ID); err != nil {
+			return nil, err
+		}
+		if st.Learning = "on"; off {
+			st.Learning = "off"
+		}
+	}
+	return st, nil
 }
 
 // SetMemoryOn turns the actor's memory on or off. The notes stay.
@@ -77,6 +89,18 @@ func (s *Service) SetMemoryOn(ctx context.Context, actor *store.User, on bool) e
 		return err
 	}
 	s.Audit.Record(ctx, actor.ID, "memory.switch", "user", actor.ID, map[string]any{"on": on})
+	return nil
+}
+
+// SetLearning says whether Cot may learn from the actor's sessions by itself.
+func (s *Service) SetLearning(ctx context.Context, actor *store.User, on bool) error {
+	if err := canMemory(actor); err != nil {
+		return err
+	}
+	if err := s.Store.SetLearningOff(ctx, actor.ID, !on); err != nil {
+		return err
+	}
+	s.Audit.Record(ctx, actor.ID, "memory.learning", "user", actor.ID, map[string]any{"on": on})
 	return nil
 }
 
@@ -160,6 +184,13 @@ func (s *Service) deleteMemory(ctx context.Context, owner *store.User, id, sessi
 	}
 	if err := s.Store.DeleteUserMemory(ctx, owner.ID, id); err != nil {
 		return nil, err
+	}
+	// The user's own words are only gone; what an agent noted must not come
+	// back by itself.
+	if m.SessionID != "" {
+		if err := s.Store.ForgetMemory(ctx, m); err != nil {
+			s.Log.Warn("remember a deleted note", "user", owner.ID, "err", err)
+		}
 	}
 	s.auditMemory(ctx, owner, "memory.delete", id, session)
 	return m, nil

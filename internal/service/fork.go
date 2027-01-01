@@ -182,6 +182,11 @@ func (s *Service) fillFork(ctx context.Context, e, f *store.Session) error {
 			return err
 		}
 	}
+	if e.Learning == "off" {
+		if err := s.Store.SetNoLearning(ctx, f.ID, true); err != nil {
+			return err
+		}
+	}
 	for _, r := range repos {
 		if err := s.Store.PutSessionRepo(ctx, f.ID, r); err != nil {
 			return err

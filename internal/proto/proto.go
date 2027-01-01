@@ -113,7 +113,21 @@ type MemoryPayload struct {
 	ID      string `json:"id"`
 	Text    string `json:"text"`
 	Project string `json:"project,omitempty"`
-	Before  string `json:"before,omitempty"` // the text that a change replaced
+	Before  string `json:"before,omitempty"`  // the text that a change replaced
+	Learned bool   `json:"learned,omitempty"` // by Cot itself, from the conversation
+}
+
+// AskReq asks a harness one question in a conversation of its own, which
+// nobody sees and which has no MCP servers. What it would need permission for
+// is refused.
+type AskReq struct {
+	StartSessionReq
+	Text string `json:"text"`
+}
+
+// AskRes is its answer.
+type AskRes struct {
+	Text string `json:"text"`
 }
 
 // EnvironmentInfo is what an agent may know of its session's environment.

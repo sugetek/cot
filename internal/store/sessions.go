@@ -79,9 +79,12 @@ type Session struct {
 	Moved *Moved `json:"moved,omitempty"`
 	// ForkedFrom is the session this one was forked from. It may be deleted.
 	ForkedFrom string `json:"forked_from,omitempty"`
+	// Learning says whether Cot may learn from it by itself: "on" or "off" as
+	// the user chose, "" if it never does.
+	Learning string `json:"learning,omitempty"`
 }
 
-const sessCols = `e.id, e.sandbox_id, x.name, coalesce(t.name, ''), x.folder, x.status, e.owner_user_id, e.harness_id, e.title, e.title_source, e.cwd, e.status, e.agent_ref, e.agent_acked_seq, e.provider_session_id, e.modes_json, e.mode_id, e.config_json, e.picks_json, e.usage_json, e.changes_json, e.unread, e.branch, e.created_at, e.updated_at, e.active_at, e.step, e.brief_after, e.moved_json, e.forked_from, `
+const sessCols = `e.id, e.sandbox_id, x.name, coalesce(t.name, ''), x.folder, x.status, e.owner_user_id, e.harness_id, e.title, e.title_source, e.cwd, e.status, e.agent_ref, e.agent_acked_seq, e.provider_session_id, e.modes_json, e.mode_id, e.config_json, e.picks_json, e.usage_json, e.changes_json, e.unread, e.branch, e.created_at, e.updated_at, e.active_at, e.step, e.brief_after, e.moved_json, e.forked_from, e.no_learning, e.memory_read_only, `
 const sessFrom = ` FROM sessions e JOIN sandboxes x ON x.id = e.sandbox_id
 	LEFT JOIN environments t ON t.id = x.environment_id`
 
@@ -101,8 +104,9 @@ func scanSessions(rows *sql.Rows) ([]*Session, error) {
 	for rows.Next() {
 		var e Session
 		var modes, config, picks, usage, changes, repos, moved string
+		var noLearning, readOnly bool
 		if err := rows.Scan(&e.ID, &e.SandboxID, &e.Sandbox, &e.Environment, &e.Folder, &e.WorkspaceStatus, &e.OwnerUserID, &e.HarnessID, &e.Title, &e.TitleSource, &e.Cwd, &e.Status, &e.AgentRef, &e.AgentAckedSeq,
-			&e.ProviderSessionID, &modes, &e.ModeID, &config, &picks, &usage, &changes, &e.Unread, &e.Branch, &e.CreatedAt, &e.UpdatedAt, &e.ActiveAt, &e.Step, &e.BriefAfter, &moved, &e.ForkedFrom, &repos); err != nil {
+			&e.ProviderSessionID, &modes, &e.ModeID, &config, &picks, &usage, &changes, &e.Unread, &e.Branch, &e.CreatedAt, &e.UpdatedAt, &e.ActiveAt, &e.Step, &e.BriefAfter, &moved, &e.ForkedFrom, &noLearning, &readOnly, &repos); err != nil {
 			return nil, err
 		}
 		if modes != "" {
@@ -112,6 +116,11 @@ func scanSessions(rows *sql.Rows) ([]*Session, error) {
 			e.Moved = &Moved{}
 			if err := json.Unmarshal([]byte(moved), e.Moved); err != nil {
 				return nil, err
+			}
+		}
+		if !readOnly && e.Folder == "" && e.Moved == nil {
+			if e.Learning = "on"; noLearning {
+				e.Learning = "off"
 			}
 		}
 		raw := func(s string) json.RawMessage {

@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -183,6 +184,11 @@ func (a *agent) handle(ctx context.Context, method string, params json.RawMessag
 				a.update(p.SessionID, map[string]any{"sessionUpdate": "session_info_update", "title": text[0]})
 				a.update(p.SessionID, map[string]any{"sessionUpdate": "session_info_update", "title": name})
 			}
+		}
+		// For tests of cot's learning: note what the user said they prefer.
+		if all := strings.Join(text, " "); strings.Contains(all, LearnTask) {
+			a.stream(ctx, p.SessionID, "agent_message_chunk", learn(all))
+			return map[string]any{"stopReason": "end_turn"}, nil
 		}
 		// For tests of cot's memory tools: use them as an AI agent would.
 		// What the user wrote comes last, after what Cot puts before it.
@@ -381,6 +387,25 @@ func merge(a, b map[string]any) map[string]any {
 		a[k] = v
 	}
 	return a
+}
+
+// LearnTask opens the question that cotd's learning asks (service.LearnTask).
+const LearnTask = "Cot, the app in which a user works with coding agents, keeps short notes"
+
+var prefers = regexp.MustCompile(`I prefer ([^.\n]+)`)
+
+func learn(question string) string {
+	type note struct {
+		Text  string `json:"text"`
+		About string `json:"about"`
+		Quote string `json:"quote"`
+	}
+	notes := []note{}
+	for _, m := range prefers.FindAllStringSubmatch(question, -1) {
+		notes = append(notes, note{Text: "Prefers " + m[1], About: "user", Quote: m[0]})
+	}
+	b, _ := json.Marshal(map[string]any{"notes": notes})
+	return "Here is what I would note:\n" + string(b)
 }
 
 // toolServer is how to start cot's own MCP server.
