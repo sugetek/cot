@@ -394,6 +394,9 @@ func (s *Session) handshake(req proto.StartSessionReq) {
 		"clientCapabilities": map[string]any{
 			"fs":       map[string]bool{"readTextFile": false, "writeTextFile": false},
 			"terminal": false,
+			// Ask harnesses that gate model parameters behind this ACP _meta
+			// flag (such as Cursor) for separate model and effort/config options.
+			"_meta": map[string]any{"parameterizedModelPicker": true},
 		},
 		"clientInfo": map[string]string{"name": "cot", "version": "1"},
 	}, &init)
@@ -516,19 +519,14 @@ type configOption struct {
 // returns the resulting options. The model goes first: it decides which other
 // options exist. A choice the harness no longer offers is only reported.
 func (s *Session) applyConfig(ctx context.Context, sid string, cur json.RawMessage, want map[string]string) json.RawMessage {
+	if len(want) == 0 {
+		return cur
+	}
 	parse := func() (opts []configOption) {
 		_ = json.Unmarshal(cur, &opts)
 		return opts
 	}
-	var ids []string
-	for _, o := range parse() {
-		if _, ok := want[o.ID]; ok && o.Category == "model" {
-			ids = append([]string{o.ID}, ids...)
-		} else if ok {
-			ids = append(ids, o.ID)
-		}
-	}
-	for _, id := range ids {
+	apply := func(id string) {
 		for _, o := range parse() {
 			var v string
 			if o.ID != id || json.Unmarshal(o.Current, &v) != nil || v == want[id] {
@@ -541,6 +539,19 @@ func (s *Session) applyConfig(ctx context.Context, sid string, cur json.RawMessa
 				cur = next
 			}
 			break
+		}
+	}
+	done := map[string]bool{}
+	for _, o := range parse() {
+		if _, ok := want[o.ID]; ok && o.Category == "model" {
+			apply(o.ID)
+			done[o.ID] = true
+		}
+	}
+	for _, o := range parse() {
+		if _, ok := want[o.ID]; ok && !done[o.ID] {
+			apply(o.ID)
+			done[o.ID] = true
 		}
 	}
 	return cur
