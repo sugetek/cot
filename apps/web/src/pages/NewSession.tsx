@@ -43,9 +43,9 @@ export function FolderPlace({ n: { folders, folder, setFolder, worktree, setWork
       <datalist id="cot-folders">{folders.map((f) => <option key={f} value={f} />)}</datalist>
       <label className="flex items-center gap-2 text-caption">
         <input type="checkbox" checked={worktree} onChange={(e) => setWorktree(e.target.checked)} />
-        <span>Work in a separate copy <span className="text-ink-soft">(a Git worktree from the last commit, on a new branch)</span></span>
+        <span>Work in a separate copy <span className="text-ink-soft">(a Git worktree from the last commit)</span></span>
       </label>
-      <p className="text-caption text-ink-soft">The agent works on this computer without isolation: it can read your files and use your network.</p>
+      <p className="text-caption text-ink-soft">The agent can read your files and use your network.</p>
     </div>
   );
 }
@@ -85,7 +85,7 @@ export function NewSessionPage() {
               {local ? (
                 <FolderPlace n={n} />
               ) : unlinked ? (
-                <p className="px-1 text-ink-soft">Sessions in the cloud run on your Cot server, also while this computer is off. <Link className="link" to={settingsLink("cloud")}>Connect your server</Link> first.</p>
+                <p className="px-1 text-ink-soft">Cloud sessions run on your Cot server. <Link className="link" to={settingsLink("cloud")}>Connect your server</Link> first.</p>
               ) : away ? (
                 <p className="px-1 text-warning-text">{trouble} <Link className={textLinkCls} to={settingsLink("cloud")}>Open the cloud settings</Link></p>
               ) : <div className="relative flex flex-wrap items-center gap-x-3 gap-y-2 px-1">
@@ -105,7 +105,7 @@ export function NewSessionPage() {
                 <textarea
                   aria-label="First message"
                   className="min-h-24 w-full resize-none [field-sizing:content] max-h-[50vh] px-2 py-1.5 text-prose outline-none"
-                  placeholder="Describe a task, or leave this empty to start with a blank session"
+                  placeholder="Describe a task, or leave empty for a blank session"
                   value={prompt}
                   autoFocus
                   disabled={start.isPending}

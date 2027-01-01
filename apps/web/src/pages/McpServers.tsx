@@ -89,13 +89,13 @@ function ServerModal({ scope, server, onClose }: { scope: Scope; server?: MCPSer
   });
   const badName = name.trim() !== "" && !validName(name.trim());
   const ready = validName(name.trim()) && (type === "stdio" ? words.length > 0 : url.trim() !== "");
-  const secretsHint = <>Write <code className="font-mono">{"${NAME}"}</code> for one of your secrets or credentials, such as <code className="font-mono">{"${GH_TOKEN}"}</code>. Each user's own is filled in.</>;
+  const secretsHint = <>write <code className="font-mono">{"${GH_TOKEN}"}</code> for a secret or credential.</>;
   return (
     <Modal title={server ? `Edit ${server.name}` : scope === "global" ? "Add server for everyone" : "Add server"} onClose={onClose}>
       {json !== null ? (
         <div className="space-y-4">
-          <Field label="JSON from the server's README" hint="Such as {&quot;mcpServers&quot;: {&quot;linear&quot;: {&quot;url&quot;: &quot;https://mcp.linear.app/mcp&quot;}}}. Tokens in it: save them in Settings → Secrets, then write ${NAME}.">
-            <textarea data-autofocus className={cx(textareaCls, "min-h-48 font-mono text-code")} spellCheck={false} value={json} onChange={(e) => setJson(e.target.value)} />
+          <Field label="JSON from the server's README" hint="Save tokens in Settings → Secrets, and write ${NAME} in their place.">
+            <textarea data-autofocus placeholder={'{"mcpServers": {"linear": {"url": "https://mcp.linear.app/mcp"}}}'} className={cx(textareaCls, "min-h-48 font-mono text-code")} spellCheck={false} value={json} onChange={(e) => setJson(e.target.value)} />
           </Field>
           <ErrorText error={jsonError} />
           <div className="flex justify-end gap-2">
@@ -119,11 +119,11 @@ function ServerModal({ scope, server, onClose }: { scope: Scope; server?: MCPSer
           </Field>
           {type === "stdio" ? (
             <>
-              <Field label="Command" hint="It runs inside each session, so what it needs must be installed in the environment.">
+              <Field label="Command" hint="Runs in each session, so install what it needs in the environment.">
                 <input className={cx(inputCls, "font-mono text-code")} autoComplete="off" spellCheck={false} placeholder="npx -y @modelcontextprotocol/server-memory"
                   value={cmd} onChange={(e) => setCmd(e.target.value)} />
               </Field>
-              <Field label="Environment variables" hint={<>One NAME=value a line. {secretsHint}</>}>
+              <Field label="Environment variables" hint={<>One NAME=value a line; {secretsHint}</>}>
                 <textarea className={cx(textareaCls, "min-h-20 font-mono text-code")} spellCheck={false} placeholder={"GITHUB_PERSONAL_ACCESS_TOKEN=${GH_TOKEN}"}
                   value={env} onChange={(e) => setEnv(e.target.value)} />
               </Field>
@@ -134,7 +134,7 @@ function ServerModal({ scope, server, onClose }: { scope: Scope; server?: MCPSer
                 <input className={cx(inputCls, "font-mono text-code")} autoComplete="off" spellCheck={false} placeholder="https://mcp.linear.app/mcp" inputMode="url"
                   value={url} onChange={(e) => setUrl(e.target.value)} />
               </Field>
-              <Field label="Headers" hint={<>One Name: value a line. {secretsHint}</>}>
+              <Field label="Headers" hint={<>One Name: value a line; {secretsHint}</>}>
                 <textarea className={cx(textareaCls, "min-h-20 font-mono text-code")} spellCheck={false} placeholder={"Authorization: Bearer ${LINEAR_API_KEY}"}
                   value={headers} onChange={(e) => setHeaders(e.target.value)} />
               </Field>
@@ -214,7 +214,7 @@ export function McpServersPage() {
         <LoadError what="The MCP servers" error={q.error} retry={q.refetch} />
         {q.data && (
           <>
-            <Group title="Yours" hint="Only in your sessions. One with the same name as a shared server replaces it." scope="personal"
+            <Group title="Yours" hint="Only in your sessions, ahead of shared ones with the same name." scope="personal"
               servers={of("personal")} editable empty="None yet." />
             {(admin || of("global").length > 0) && (
               <Group title="Everyone" hint="In every session of every user, with each user's own secrets." scope="global" servers={of("global")} editable={admin}

@@ -279,13 +279,52 @@ A bit of shine on what comes forward; everything else stays flat. The values are
 - Three weights, each with one job: 400 for text, 500 for things you act on or pick out (buttons, labels, `title`, the open session), 600 for `heading` and bold in messages. Never go above 600. `display` stays at 400: at its size, weight would shout. Colour stays quiet, so headings carry the structure of a screen.
 - A heading is set in a heading role, not by adding weight to body text. Setting labels and form labels are `label`, not `title`.
 - `display` is for the new-session page and sign-in. `heading` opens every other page. `title` names a session, a card, a dialog or a section inside a page.
-- `lead` is the large 400 sentence of a two-tone statement, never a heading. **Two-tone lead-in:** where a short statement is followed by its explanation, set the first sentence in `ink` and the rest in `ink-soft`. Use it for page intros, empty states and setup help. Do not apply it to agent messages, which are plain `ink`.
+- `lead` is the large 400 sentence of a two-tone statement, never a heading. **Two-tone lead-in:** where a short statement is followed by its explanation, set the first sentence in `ink` and the rest in `ink-soft`. Use it for empty states and setup help. Do not apply it to agent messages, which are plain `ink`.
 - `prose` is for the conversation: what the user and the agent write. The rest of the app uses `body` and smaller. Paragraphs and lists in agent messages stop at 72 characters; code blocks, diffs and tables use the full width.
 - Inter loads with its optical-size axis, so `display` and `heading` get Inter's display cut, which is tighter and sharper. Keep `font-optical-sizing: auto`.
 - Headings balance their lines (`text-wrap: balance`); agent messages avoid single-word last lines (`text-wrap: pretty`).
 - Write headings and labels in sentence case, with no uppercase tracking.
 - Use mono for anything a machine reads or prints: commands, paths, branches, diffs, tokens. Ligatures are off there, so "===" stays three characters. Use tabular numerals for times and counts.
 - Bundle Inter (with its weight and optical-size axes) and JetBrains Mono with the UI. The content security policy blocks font CDNs, and Cot must work offline.
+
+## Words
+
+Rules for all text in the app, wherever it is written: components, toasts, alerts, and errors from the server. Show less. Text that explains how Cot works belongs in `docs/features.md`.
+
+**Before adding a hint,** try in this order: a clearer label, a better default, a placeholder with an example, no text at all. A hint earns its place only if the user would choose wrongly without it.
+
+| Text | Limit | Write |
+| --- | --- | --- |
+| Button, menu item | 1–3 words | A verb and what it acts on: "Add skill". The dialog it opens uses the same words. |
+| Label, title | 1–4 words | The name of the thing, not a sentence: "Startup script" |
+| Hint, page subtitle, text under an option | One sentence, 12 words | What it does for the user, or the one limit they must know |
+| Toast | 2–5 words | What happened: "Limit saved", "Could not copy the link" |
+| Empty state | Two short sentences | What is missing, then the next step: "No app is running. Ask the agent to start the dev server." |
+| Error | Two short sentences | What failed, then the fix. Raw output goes behind "Details". |
+| Step in setup instructions | One action, 20 words | What to do, in the words of the other service: "Under OAuth & Permissions, install the app." |
+| Confirmation | Two short sentences | What is lost, and what stays if they might fear for it |
+
+Names and values put into a text do not count. Only a warning about lost data, security or cost may run longer, and then by one sentence.
+
+- **Leave out** how it works inside, when it runs, what stays the same, edge cases, and reasons. An edge case is explained when it happens, by the message about it.
+- **Don't repeat** the label, the title or what the screen already shows. A switch named "Word wrap" needs no "Turns on word wrap".
+- **Same hint in both states.** A switch says what it does when on. Don't write a second text for off.
+- **Say "you", or start with the verb.** Use the present tense and the active voice. Cot is "Cot", never "we"; the agent goes by its name or "the agent".
+- **Use the user's words** and one word per thing: session, environment, repository, agent, automation. Not sandbox, container, instance, payload or runner, except on admin pages.
+- **Be plain.** No "please", "sorry", "simply", "successfully" or exclamation marks. No praise, no jokes.
+- **Be exact.** "Could not reach GitHub", not "Something went wrong". Use numerals: "3 files".
+- **Punctuation:** sentence case. A full stop after sentences, none after labels, buttons and toasts. "…" on a menu item or button that asks for more first, and on work in progress: "Cloning…".
+
+| Too long | Right |
+| --- | --- |
+| When a session has been quiet for a while, its agent reads what you two said and adds what will matter later. This uses a little of your plan with that agent. You see each change in the session and can undo it. | Agents save useful facts from your sessions. Uses some of your plan. |
+| What sessions start with: a Debian setup script, a startup script and network access. Each machine builds an environment when a session first needs it, and keeps it until the setup script changes. | The setup, scripts and network access that sessions start with. |
+| Continue with another agent when one's plan limit is used up. Sessions and automations both follow this. | Switch agents when a plan limit is used up. |
+| As you open it in a browser. Cot on this computer calls the server; the server cannot reach this computer. | The address you open in a browser. |
+
+The first one keeps a second sentence because it is about cost.
+
+**Check before you finish:** list every text you added or changed, count the words, and cut what breaks a limit. Then read each screen with its hints covered; a hint you did not miss goes.
 
 ## Layout
 
@@ -379,6 +418,7 @@ Phones have a layout of their own, in `apps/web/src/phone`. It shares colours, g
 - Do keep one accent of attention per screen: what waits on the user.
 - Do reuse the named roles above. If a value is missing, add it here first.
 - Don't use pure black or white for body text; pure black is for the dark canvas only.
+- Don't explain in a hint what a clearer label would say.
 - Don't use heavy shadows. Don't use gradients outside glass, its light and primary buttons.
 - Don't use saturated fills outside status.
 - Don't draw fake window chrome, such as traffic-light buttons, in the web UI.

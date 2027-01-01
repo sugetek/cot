@@ -202,7 +202,7 @@ func (s *Service) installSkills(ctx context.Context, owner *store.User, x *store
 	}
 	s.Log.Warn("install skills", "sandbox", x.Name, "exit", res.Exit, "stderr", strings.TrimSpace(res.Stderr), "err", err)
 	s.record(ctx, e.ID, proto.KindSystemNotice, proto.TextPayload{Level: "warn",
-		Text: "Your skills could not be copied into this session, so the agent does not have them. Send a message to try again; if it keeps failing, the log of cotd says why."})
+		Text: "Your skills could not be copied into this session. Send a message to try again."})
 }
 
 // skillsTar is the skills, with their files, as the archive that

@@ -170,7 +170,7 @@ export function FollowSwitch({ s, r, className }: { s: Session; r: RepoChanges; 
   if (!pr || !r.github || s.moved || (pr.state !== "open" && pr.state !== "draft")) return null;
   const on = follow.isPending ? follow.variables : !!s.follows?.some((f) => f.repo === r.github && f.number === pr.number);
   return (
-    <label className={cx("inline-flex w-fit items-center gap-1.5 text-caption text-ink-soft phone:min-h-11", className)} title="When checks fail on a new commit, Cot asks the agent to fix them, also while the session is paused. It stops after 5 failed attempts.">
+    <label className={cx("inline-flex w-fit items-center gap-1.5 text-caption text-ink-soft phone:min-h-11", className)} title="Asks the agent to fix failed checks, up to 5 times">
       <input type="checkbox" role="switch" checked={on} disabled={follow.isPending} onChange={(e) => follow.mutate(e.target.checked)} />
       Follow this pull request
     </label>
@@ -205,7 +205,7 @@ export function Repo({ s, r, files, folded, review, File }: { s: Session; r: Rep
             </div>
           )}
           {files.map((f) => <File key={`${f.path}:${f.adds}:${f.dels}`} f={f} repo={r.path} session={s.id} review={review} folded={folded} />)}
-          {r.truncated && <Caution>The diff is too large to show in full. {r.files} files changed; use the terminal to see the rest.</Caution>}
+          {r.truncated && <Caution>The diff is too large to show in full. See the rest in the terminal.</Caution>}
         </>
       )}
     </section>

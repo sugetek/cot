@@ -33,7 +33,7 @@ export function DeleteSessionModal({ s, onClose }: { s: Session; onClose: () => 
         <p>
           {s.folder ? <>This permanently deletes the conversation. The folder <span className="font-mono text-code-small break-all">{s.folder}</span> and its files stay.</>
             : work.data?.shared
-            ? "This permanently deletes the conversation. Its files are kept, because another session uses them too."
+            ? "This permanently deletes the conversation. Its files stay, because another session uses them."
             : "This permanently deletes the conversation and every file in this session."}
           {original && <> Its folder on this computer, <span className="font-mono text-code-small break-all">{original.folder}</span>, stays, without the work done in the cloud.</>}
         </p>

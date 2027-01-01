@@ -130,7 +130,7 @@ func (s *Service) EgressDenied(ref, host string) {
 	if t, err := s.Store.GetEnvironment(ctx, x.EnvironmentID); err == nil {
 		env = t.Name
 	}
-	text := fmt.Sprintf("Blocked a connection to %s: it is not in the egress allowlist of %s. A maintainer can add it with Network on the Environments page.", host, env)
+	text := fmt.Sprintf("Blocked a connection to %s. A maintainer of %s can allow it under Network.", host, env)
 	for _, e := range es {
 		s.record(ctx, e.ID, proto.KindSystemNotice, proto.TextPayload{Text: text, Level: "warn"})
 	}

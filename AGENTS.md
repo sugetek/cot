@@ -9,7 +9,7 @@ Cot runs coding agents on your own Linux machine. Each session gets its own isol
 - **Two layouts.** Phones have a layout of their own (`apps/web/src/phone`), which shares parts, data and addresses with the desktop one. A feature with a screen needs a design for each.
 - **Backward compatibility is not a priority yet.** Prefer simple code to upgrade paths. Databases still upgrade through migrations.
 
-Read before larger changes: [features](docs/features.md), [architecture](docs/architecture.md), and [DESIGN.md](DESIGN.md) for anything visual.
+Read before larger changes: [features](docs/features.md), [architecture](docs/architecture.md), and [DESIGN.md](DESIGN.md) for anything visual or any text in the app.
 
 - **Local folders are the exception.** `cotd --local` works in folders of the user's own computer, without sandboxes. The desktop app starts it as "This Mac", and its sessions can continue on a server and come back.
 
@@ -62,6 +62,7 @@ sudo make e2e             # both
 
 - Go: `gofmt`, `make vet`, `make test`. Add a test for changed behaviour.
 - UI: typecheck, then look at the page in a browser, including the empty, busy and error states, in every theme the UI supports.
+- UI text: check every text you added or changed against the limits in [Words](DESIGN.md#words).
 - Run the matching end-to-end suite after changes to sessions, sandboxes, the agent, isolation or the pages it clicks through. The browser flows in `e2e/browser/flows` find controls by their visible text, so update them when labels change.
 - Update the README and docs if commands or behaviour changed.
 - Say plainly what you did not test.
@@ -86,6 +87,7 @@ sudo make e2e             # both
 ## Conventions
 
 - Errors shown to users say what went wrong and how to fix it.
+- Keep text in the app short: a hint is one sentence of at most 12 words, or is left out. Before you write or change any, read [Words](DESIGN.md#words) for the limits. Explanations go in the docs.
 - Comments explain why, not what. Keep them short.
 - Schema changes are a new file in `internal/store/migrations`. Never edit or rename one that has been merged: they are tracked by file name. Each needs a file of the same name in `internal/store/migrations_postgres`; a test compares the two schemas.
 - Queries in `internal/store` run on SQLite and Postgres. A transaction that reads before it writes calls `tx.lock` first, because Postgres runs transactions side by side.
