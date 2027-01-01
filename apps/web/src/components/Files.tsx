@@ -1,6 +1,6 @@
-import { PanelBar } from "./SidePanel";
+import { PanelBar, PanelSlot } from "./SidePanel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
+import { lazy, Suspense, useContext, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
 import { ApiError, get, post, put, type Session, type TextFile } from "../lib/api";
 import { tip } from "../lib/keys";
@@ -12,7 +12,7 @@ const CodeEditor = lazy(() => import("./CodeEditor"));
 const LISTED = 5000; // per repository, by the server
 const FOUND = 100;
 const base = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-const rowCls = "flex w-full items-center gap-1.5 rounded-code py-1 pr-2 text-left transition-colors duration-150";
+const rowCls = "flex phone:min-h-11 w-full items-center gap-1.5 rounded-code py-1 pr-2 text-left transition-colors duration-150";
 
 function FileRow({ e, name, depth, session, current, onOpen }: { e: FileEntry; name: string; depth: number; session: string; current: string; onOpen: (path: string) => void }) {
   const unsaved = useEdits().has(editKey(session, e.path));
@@ -42,7 +42,7 @@ function Tree({ f, depth, open, toggle, ...row }: { f: Folder; depth: number; op
   );
 }
 
-function NewFileModal({ s, onClose, onMade }: { s: Session; onClose: () => void; onMade: (path: string) => void }) {
+export function NewFileModal({ s, onClose, onMade }: { s: Session; onClose: () => void; onMade: (path: string) => void }) {
   const [path, setPath] = useState("");
   const make = useMutation({
     // No version: the server refuses to replace a file.
@@ -65,7 +65,7 @@ function NewFileModal({ s, onClose, onMade }: { s: Session; onClose: () => void;
   );
 }
 
-function FileList({ s, current, onOpen }: { s: Session; current: string; onOpen: (path: string) => void }) {
+export function FileList({ s, current, onOpen }: { s: Session; current: string; onOpen: (path: string) => void }) {
   const q = useQuery({
     queryKey: ["tree", s.id],
     // A paused session has no files to list: resume it.
@@ -88,7 +88,7 @@ function FileList({ s, current, onOpen }: { s: Session; current: string; onOpen:
   const row = { session: s.id, current, onOpen };
   return (
     <div className="flex h-full flex-col">
-      <div className="px-2 pb-1.5">
+      <div className="px-2 pb-1.5 phone:pt-2">
         <input type="search" aria-label="Find a file" placeholder="Find a file" className={cx(inputCls, "py-1!")} value={find} onChange={(e) => setFind(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && found[0]) onOpen(found[0].path);
@@ -112,7 +112,7 @@ function FileList({ s, current, onOpen }: { s: Session; current: string; onOpen:
   );
 }
 
-function OpenFile({ s, path, onBack }: { s: Session; path: string; onBack: () => void }) {
+export function OpenFile({ s, path, onBack }: { s: Session; path: string; onBack: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
   const key = editKey(s.id, path);
@@ -140,16 +140,22 @@ function OpenFile({ s, path, onBack }: { s: Session; path: string; onBack: () =>
   const doSave = () => { const e = getEdit(key); if (e && !save.isPending) save.mutate(e); };
   const newer = !!edit && !!q.data && !gone && q.data.version !== edit.version && !save.isPending;
   const text = edit?.text ?? q.data?.content;
+  const phone = useContext(PanelSlot) !== undefined;
+  const saving = (
+    <>
+      {edit && <span className="text-caption text-ink-soft">Unsaved</span>}
+      <Button size="sm" variant={edit ? "primary" : "secondary"} disabled={!edit || newer || (gone && !!edit)} busy={save.isPending} onClick={doSave} {...tip("Save the file", "save")}>Save</Button>
+    </>
+  );
   return (
     <div className="flex h-full flex-col">
-      <div className="flex min-h-11 items-center gap-1.5 px-2 py-1.5">
+      {phone ? <PanelBar title={base(path)}>{saving}</PanelBar> : <div className="flex min-h-11 items-center gap-1.5 px-2 py-1.5">
         <IconButton label="Back to all files" className="@2xl:hidden" onClick={onBack}><Chevron open={false} className="rotate-180" /></IconButton>
         <span className="min-w-0 flex-1 truncate font-mono text-code-small text-ink-medium @2xl:pl-1.5" title={path}><bdi>{path.startsWith(`${s.cwd}/`) ? path.slice(s.cwd.length + 1) : path}</bdi></span>
-        {edit && <span className="text-caption text-ink-soft">Unsaved</span>}
-        <Button size="sm" variant={edit ? "primary" : "secondary"} disabled={!edit || newer || (gone && !!edit)} busy={save.isPending} onClick={doSave} {...tip("Save the file", "save")}>Save</Button>
-      </div>
+        {saving}
+      </div>}
       {(newer || (gone && edit)) && (
-        <div className="px-2 pb-1.5">
+        <div className="px-2 pb-1.5 phone:pt-2">
           <Caution data-testid="file-conflict">
             <p>{gone ? "This file was deleted while you edited it." : "This file changed while you edited it, probably by the agent."}</p>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -165,9 +171,9 @@ function OpenFile({ s, path, onBack }: { s: Session; path: string; onBack: () =>
             : <p className="flex items-center gap-2 text-ink-soft"><Spinner /> Opening…</p>}
         </div>
       ) : (
-        <div className="on-machine mx-1.5 mb-1.5 min-h-0 flex-1 overflow-hidden rounded-tile bg-machine shadow-machine">
+        <div className="on-machine mx-1.5 mb-1.5 min-h-0 flex-1 overflow-hidden rounded-tile bg-machine shadow-machine phone:m-0 phone:rounded-none phone:shadow-none">
           <Suspense fallback={<p className="flex items-center gap-2 p-3.5 text-machine-ink-soft"><Spinner /> Opening…</p>}>
-            <CodeEditor path={path} text={text} onSave={doSave}
+            <CodeEditor path={path} text={text} onSave={doSave} phone={phone}
               onChange={(t) => {
                 const e = getEdit(key);
                 // Back at what is saved: nothing to save.

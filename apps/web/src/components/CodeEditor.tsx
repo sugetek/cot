@@ -57,7 +57,9 @@ const fromOutside = Annotation.define<boolean>();
 // file uses, so that mixed ones come out as they went in.
 export const lineEnd = (text: string) => (text.includes("\n") && !/(^|[^\r])\n/.test(text) ? "\r\n" : "\n");
 
-export default function CodeEditor({ path, text, onChange, onSave }: { path: string; text: string; onChange: (text: string) => void; onSave: () => void }) {
+// phone: long lines wrap, the text is large enough that Safari does not zoom in,
+// and the keyboard waits for a tap.
+export default function CodeEditor({ path, text, phone, onChange, onSave }: { path: string; text: string; phone?: boolean; onChange: (text: string) => void; onSave: () => void }) {
   const el = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   const on = useRef({ onChange, onSave });
@@ -75,7 +77,7 @@ export default function CodeEditor({ path, text, onChange, onSave }: { path: str
         extensions: [
           Prec.highest(keymap.of([{ key: "Mod-s", preventDefault: true, run: () => { on.current.onSave(); return true; } }])),
           EditorState.lineSeparator.of(end),
-          basicSetup, keymap.of([indentWithTab]), language.of([]), theme, syntaxHighlighting(colors),
+          basicSetup, keymap.of([indentWithTab]), language.of([]), phone ? EditorView.lineWrapping : [], theme, syntaxHighlighting(colors),
           EditorView.contentAttributes.of({ "aria-label": `Contents of ${path}` }),
           EditorView.updateListener.of((u) => {
             if (u.docChanged && !u.transactions.some((tr) => tr.annotation(fromOutside))) on.current.onChange(u.state.sliceDoc());
@@ -84,14 +86,14 @@ export default function CodeEditor({ path, text, onChange, onSave }: { path: str
       }),
     });
     view.current = v;
-    v.focus();
+    if (!phone) v.focus();
     let gone = false;
     LanguageDescription.matchFilename(languages, path.slice(path.lastIndexOf("/") + 1))?.load().then(
       (l) => gone || v.dispatch({ effects: language.reconfigure(l) }),
       () => {}, // plain text then
     );
     return () => { gone = true; v.destroy(); view.current = null; };
-  }, [path, end]);
+  }, [path, end, phone]);
 
   // The file changed elsewhere, or the edits were discarded.
   useEffect(() => {
@@ -104,5 +106,5 @@ export default function CodeEditor({ path, text, onChange, onSave }: { path: str
     });
   }, [text]);
 
-  return <div ref={el} className="h-full" data-testid="editor" />;
+  return <div ref={el} className={phone ? "h-full [--text-code--line-height:1.5rem] [--text-code:1rem]" : "h-full"} data-testid="editor" />;
 }

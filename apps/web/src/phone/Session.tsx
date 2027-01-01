@@ -2,17 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { Approval } from "../components/Approval";
-import { ChangesPanel, PRBadge, Totals } from "../components/Changes";
+import { PRBadge, Totals } from "../components/Changes";
 import { useCopyBranch } from "../components/Details";
-import { FilesPanel } from "../components/Files";
 import { ForkModal } from "../components/Fork";
 import { BringBackModal, ContinueModal, MovedBar } from "../components/Handoff";
 import { Messages } from "../components/Messages";
 import { ContextMeter, optionList, useAgents } from "../components/Options";
 import { PlanMeter } from "../components/PlanLimits";
-import { PreviewPanel } from "../components/Preview";
 import { DeleteSessionModal, RenameModal } from "../components/SessionDialogs";
-import { PanelSlot } from "../components/SidePanel";
 import { PlanPanel } from "../components/Thread";
 import { cx, Empty, ErrorText, Spinner } from "../components/ui";
 import { ApiError, cloudID, get, isCloud, serverID, type Session } from "../lib/api";
@@ -25,9 +22,12 @@ import { canFork, place, repoNames, useOriginal, useRelated, useSeen } from "../
 import { useGit } from "../lib/useGit";
 import { SessionFacts, SessionTerminal } from "../pages/Session";
 import { settingsLink } from "../pages/Settings";
-import { Back, Bar, DownIcon, iconCls, MoreIcon } from "./Bar";
+import { Back, Bar, DownIcon, iconCls, MoreIcon, Panel } from "./Bar";
+import { ChangesScreen } from "./Changes";
 import { Composer } from "./Composer";
+import { FilesScreen } from "./Files";
 import { ModeRow, OptionRows } from "./Options";
+import { PreviewScreen } from "./Preview";
 import { Divider, LinkRow, Row, SelectRow, Sheet } from "./Sheet";
 
 export function SessionScreen() {
@@ -61,26 +61,25 @@ function Loaded({ id }: { id: string }) {
   return <View s={s} />;
 }
 
-const panels = { changes: "Changes", files: "Files", terminal: "Terminal", preview: "Preview", plan: "Plan" };
+type PanelName = "changes" | "files" | "terminal" | "preview" | "plan";
 
 function View({ s }: { s: Session }) {
   const id = s.id;
   const home = `/sessions/${id}`;
   const nav = useNavigate();
-  const panel = useLocation().pathname.slice(home.length + 1) as keyof typeof panels | "";
+  const panel = useLocation().pathname.slice(home.length + 1) as PanelName | "";
   const c = useConversation(id);
   const { status, running, pendingPerm } = c;
   const { scroller, away, onScroll, toEnd } = useFollow();
   const [sheet, setSheet] = useState<"menu" | "agent" | "usage" | "details" | "git" | null>(null);
   const [dialog, setDialog] = useState<"rename" | "delete" | "fork" | "continue" | "bring" | null>(null);
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const original = useOriginal(id);
   const related = useRelated(s);
   const close = () => setSheet(null);
   const closeDialog = () => setDialog(null);
 
   // A narrow window can have a keyboard, too.
-  const flip = (p: keyof typeof panels) => (panel === p ? nav(home, { replace: true }) : nav(`${home}/${p}`, { state: { up: home }, replace: !!panel }));
+  const flip = (p: PanelName) => (panel === p ? nav(home, { replace: true }) : nav(`${home}/${p}`, { state: { up: home }, replace: !!panel }));
   const hasRepos = !!s.changes?.repo_count || !!s.changes?.files;
   useShortcut("changes", () => flip("changes"), hasRepos);
   useShortcut("files", () => flip("files"));
@@ -97,16 +96,8 @@ function View({ s }: { s: Session }) {
 
   return (
     <>
-      {panel ? (
-        <Bar>
-          <Back to={home} />
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-title">{panels[panel]}</h1>
-            <p className="truncate text-caption text-ink-soft">{title}</p>
-          </div>
-          <div ref={setSlot} className="flex shrink-0 items-center gap-1 pl-2 whitespace-nowrap" />
-        </Bar>
-      ) : (
+      {/* The conversation stays where it was under the other screens. */}
+      <div inert={!!panel} className="group/chat flex min-h-0 flex-1 flex-col" data-testid="chat">
         <Bar>
           <Back to="/" />
           <div className="min-w-0 flex-1">
@@ -118,10 +109,6 @@ function View({ s }: { s: Session }) {
           </div>
           <button type="button" aria-label="Session menu" aria-haspopup="dialog" className={iconCls} onClick={() => setSheet("menu")}><MoreIcon /></button>
         </Bar>
-      )}
-      {/* The conversation stays where it was under the other screens. */}
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <div inert={!!panel} className="group/chat flex min-h-0 flex-1 flex-col" data-testid="chat">
           {s.workspace_status === "error" && <div className="p-3"><ErrorText error="This session's copy of the environment is broken. You can still read the conversation." /></div>}
           <div className="relative min-h-0 flex-1">
             <div ref={scroller} onScroll={onScroll} className={cx("h-full overflow-y-auto overscroll-contain", !away && "[overflow-anchor:none]")}>
@@ -148,16 +135,14 @@ function View({ s }: { s: Session }) {
               <ModeRow {...c.options} />
             </Composer>
           )}
-        </div>
-        {panel && (
-          <div className="absolute inset-0 bg-canvas">
-            <PanelSlot.Provider value={slot}>
-              {panel === "changes" ? <ChangesPanel s={s} /> : panel === "files" ? <FilesPanel s={s} /> : panel === "preview" ? <PreviewPanel s={s} />
-                : panel === "plan" ? <PlanPanel plan={c.plan} /> : <SessionTerminal id={id} />}
-            </PanelSlot.Provider>
-          </div>
-        )}
       </div>
+      {panel && (
+        <div className="absolute inset-0 flex flex-col bg-canvas">
+          {panel === "changes" ? <ChangesScreen s={s} /> : panel === "files" ? <FilesScreen s={s} /> : panel === "preview" ? <PreviewScreen s={s} />
+            : panel === "plan" ? <Panel up={home} title="Plan" sub={title}><PlanPanel plan={c.plan} /></Panel>
+            : <Panel up={home} title="Terminal" sub={title}><SessionTerminal id={id} keys /></Panel>}
+        </div>
+      )}
 
       {sheet === "menu" && (
         <Menu s={s} c={c} home={home} onClose={close} onSheet={setSheet}

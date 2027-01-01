@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
+import { PanelSlot } from "../components/SidePanel";
 import { cx } from "../components/ui";
 
 const icon = { className: "size-5.5", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
@@ -32,5 +33,23 @@ export function Back({ to, label }: { to: string; label?: string }) {
       onClick={(e) => { if (state?.up === to) { e.preventDefault(); nav(-1); } }}>
       <BackIcon />{label}
     </Link>
+  );
+}
+
+// A screen over a session. The panel in it puts its controls into the bar.
+export function Panel({ up, title, sub, children }: { up: string; title: string; sub: string; children: ReactNode }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  return (
+    <>
+      <Bar>
+        <Back to={up} />
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-title">{title}</h1>
+          <p className="truncate text-caption text-ink-soft">{sub}</p>
+        </div>
+        <div ref={setSlot} className="flex shrink-0 items-center gap-1 pl-2 whitespace-nowrap" />
+      </Bar>
+      <div className="min-h-0 flex-1"><PanelSlot.Provider value={slot}>{children}</PanelSlot.Provider></div>
+    </>
   );
 }

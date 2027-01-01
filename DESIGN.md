@@ -310,7 +310,11 @@ Phones have a layout of their own, in `apps/web/src/phone`. It shares colours, g
 - **Size:** controls are at least 44px in both directions, 36px for the small ones inside the conversation. Text in fields is 16px, or Safari zooms in. Nothing depends on hovering, and there are no tooltips.
 - **Type:** `title` and `prose` are 16px, `body` and `label` 15px, `caption` and `code-small` 13px; weights and the other sizes stay.
 - Toasts come from the top, away from the message box.
-- Until they have screens of their own, Changes, Files, Terminal, Preview, Automations and the settings show their desktop content under the phone's bar.
+- **Changes:** long lines wrap, and one narrow column has the numbers: the new ones, and the old ones of removed lines. The file's name stays in view while its lines scroll by. A tap on a line comments on it in a sheet.
+- **Files:** the list, then the file over the whole screen, with Save in the bar. Lines wrap, and the keyboard waits for a tap.
+- **Terminal:** a row of the keys that a phone's keyboard lacks: Esc, Tab, Ctrl (for the next key), the arrows, | and ~. Tapping them keeps the keyboard.
+- **Preview:** the app gets the screen; the bar holds its address, and "⋯" the rest.
+- Until they have screens of their own, Automations and the settings show their desktop content under the phone's bar.
 
 ## Elevation & Depth
 

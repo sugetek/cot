@@ -20,6 +20,14 @@ export default async function ({ page, url, shot, step }) {
     if (!all.length || bad.length) throw new Error(`${where}: too small for a finger, or off the screen: ${JSON.stringify(bad)}`);
     if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error(`${where}: the page scrolls sideways`);
   };
+  // A screen with code: only its bar, as lines and the editor have their own sizes.
+  const roomyBar = async (where) => {
+    await page.waitForTimeout(350);
+    const bad = await page.evaluate(() => [...[...document.querySelectorAll("header")].pop().querySelectorAll("button, a, input")]
+      .map((e) => [e.getAttribute("aria-label") ?? e.innerText, e.getBoundingClientRect()]).filter(([, r]) => r.width < 43.5 || r.height < 43.5 || r.right > innerWidth + 1).map(([n]) => n));
+    if (bad.length) throw new Error(`${where}: too small for a finger: ${bad}`);
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error(`${where}: the page scrolls sideways`);
+  };
   const closeSheet = async () => {
     const before = await page.locator("dialog[open]").count();
     await page.touchscreen.tap(195, 20); // beside it
@@ -36,6 +44,12 @@ export default async function ({ page, url, shot, step }) {
   await sheet.getByRole("button", { name: "Agent and options" }).tap();
   await page.getByLabel("Agent", { exact: true }).selectOption("echo");
   await roomy("the agent");
+  await closeSheet();
+  await sheet.getByRole("button", { name: "Repositories" }).tap();
+  const repos = page.getByRole("dialog", { name: "Repositories" });
+  await repos.getByLabel("Search repositories").fill("acme/app");
+  await repos.getByRole("checkbox", { name: "acme/app" }).first().tap();
+  await page.getByTestId("picked-repo").waitFor();
   await closeSheet();
   await sheet.getByLabel("First message").fill("Hello from a phone");
   await roomy("a new session");
@@ -77,16 +91,50 @@ export default async function ({ page, url, shot, step }) {
   if (await box.evaluate((e) => e === document.activeElement)) throw new Error("the keyboard stays over the answer");
   step("the conversation has most of the screen; a mode picked behind + applied");
 
+  // Review: a tap on a line comments on it.
+  await page.getByTestId("git-actions").getByRole("link", { name: /Review/ }).tap({ timeout: 30000 });
+  const changes = page.getByTestId("changes");
+  await changes.getByText("echo-1.txt").waitFor({ timeout: 30000 });
+  await roomyBar("changes");
+  await changes.locator("[data-line]").first().tap();
+  await page.getByLabel("Comment", { exact: true }).fill("Say good morning instead");
+  await page.getByRole("button", { name: "Add comment" }).tap();
+  await changes.getByTestId("comment").getByText("Say good morning instead").waitFor();
+  await shot("57-phone-changes");
+  await page.getByRole("button", { name: "Send to the agent" }).tap();
+  await changes.waitFor({ state: "detached" });
+  await page.getByTestId("user-message").getByText("Say good morning instead").waitFor({ timeout: 30000 });
+  await page.waitForFunction(() => document.querySelectorAll("[data-testid=agent-message]").length >= 3, null, { timeout: 30000 });
+  step("a comment on a changed line went to the agent");
+
   const menu = page.getByRole("button", { name: "Session menu" });
   await menu.tap();
   await roomy("the session menu");
   await shot("55-phone-menu");
   await page.getByRole("link", { name: "Files" }).tap();
-  await page.getByTestId("files").getByText("echo-1.txt").waitFor({ timeout: 30000 });
-  await page.getByRole("link", { name: "Back" }).first().tap();
+  await page.getByTestId("files").getByText("echo-1.txt").tap({ timeout: 30000 });
+  await page.getByTestId("editor").getByText("Hello from a phone").waitFor({ timeout: 30000 });
+  await roomyBar("a file");
+  await shot("58-phone-file");
+  await page.getByRole("link", { name: "Back" }).last().tap();
+  await page.getByTestId("editor").waitFor({ state: "detached" });
+  await page.getByTestId("files").getByRole("link", { name: "Back" }).tap();
+  await page.getByTestId("files").waitFor({ state: "detached" });
   await menu.tap();
   await page.getByRole("link", { name: "Terminal" }).tap();
   await page.locator("[data-testid=terminal][data-state=open]").waitFor({ timeout: 30000 });
+  const keys = page.getByRole("toolbar", { name: "Keys" });
+  await page.getByTestId("terminal").tap();
+  await page.keyboard.type("printf 'a\\nbb\\n' ");
+  await keys.getByRole("button", { name: "Pipe" }).tap();
+  await page.keyboard.type(" wc -l; echo T-$((6*7))\n");
+  await page.waitForFunction(() => document.querySelector("[data-testid=terminal]")?.innerText.includes("T-42"), null, { timeout: 20000 });
+  await page.keyboard.type("sleep 500\n");
+  await page.waitForTimeout(300);
+  await keys.getByRole("button", { name: "Ctrl" }).tap();
+  await page.keyboard.type("c");
+  await keys.getByRole("button", { name: "Up" }).tap(); // the last command again
+  await page.waitForFunction(() => document.querySelector("[data-testid=terminal]")?.innerText.match(/sleep 500/g)?.length >= 2, null, { timeout: 20000 });
   await shot("56-phone-terminal");
   await page.goBack(); // the phone's own
   await box.waitFor();

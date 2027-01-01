@@ -25,7 +25,7 @@ import { environmentLink } from "./Environments";
 import { settingsLink } from "./Settings";
 
 // The environment may be paused: resume it before connecting.
-export function SessionTerminal({ id }: { id: string }) {
+export function SessionTerminal({ id, keys }: { id: string; keys?: boolean }) {
   const qc = useQueryClient();
   const resume = useMutation({
     mutationFn: () => post<Session>(`/sessions/${id}/resume`),
@@ -33,7 +33,7 @@ export function SessionTerminal({ id }: { id: string }) {
   });
   const { mutate } = resume;
   useEffect(() => mutate(), [mutate, id]);
-  if (resume.isSuccess) return <Terminal kind="sessions" name={id} title="Terminal" />;
+  if (resume.isSuccess) return <Terminal kind="sessions" name={id} title="Terminal" keys={keys} />;
   return (
     <div className="flex h-full flex-col">
     <PanelBar title="Terminal" />
