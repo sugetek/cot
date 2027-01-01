@@ -156,7 +156,8 @@ export default async function ({ page, url, shot, step }) {
   await github("/test/checks", { conclusion: "failure" });
   const follow = app.getByRole("switch", { name: "Follow this pull request" });
   await follow.click();
-  const told = page.getByTestId("user-message").filter({ hasText: "Checks failed on pull request #41 of acme/app" });
+  const told = page.getByTestId("from-cot").filter({ hasText: "Checks failed on pull request #41 of acme/app" });
+  await told.getByRole("button").click({ timeout: 30000 }); // a line that opens
   await told.filter({ hasText: "unit tests" }).waitFor({ timeout: 30000 });
   if (!(await follow.isChecked())) throw new Error("the pull request is not followed");
   await app.getByTestId("file-diff").nth(3).waitFor({ timeout: 30000 }); // the test agent's answer

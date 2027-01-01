@@ -448,11 +448,12 @@ export function SessionList() {
   const found = listed(q.data ?? []);
   return (
     <>
-      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-1" data-testid="session-list">
+      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-1">
         {!q.data && <LoadError what="The sessions" error={q.error} />}
         <CloudNote />
         <StorageNote />
         <ProjectList />
+        <div data-testid="session-list">
         {q.data && found.length === 0 && <p className="px-2 py-2 text-ink-soft">No sessions yet.</p>}
         {groups.map((g) => {
           const list = found.filter(g.has);
@@ -463,6 +464,7 @@ export function SessionList() {
             </section>
           );
         })}
+        </div>
       </div>
     </>
   );
