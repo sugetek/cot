@@ -3,6 +3,7 @@ import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { del, get, post, type Command, type ImageData, type QueuedMessage } from "./api";
 import { useDraft } from "./draft";
 import { loadImages, useImages } from "./images";
+import { setQuotes, useQuotes, withQuotes, type Quote } from "./quotes";
 
 // Writing a message to a session: the draft, its images, the suggestions for
 // what is being typed, and sending it. Layouts only draw it.
@@ -22,16 +23,17 @@ export function useComposer({ id, status, running, commands }: { id: string; sta
   const qc = useQueryClient();
   const [text, setText] = useDraft(id, "");
   const img = useImages();
+  const quotes = useQuotes(id);
   const [at, setAt] = useState(0);
   const [pick, setPick] = useState(0);
   const [closed, setClosed] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
 
   const send = useMutation({
-    mutationFn: (m: { text: string; images: ImageData[] }) => post(`/sessions/${id}/prompt`, m),
+    mutationFn: (m: { text: string; images: ImageData[]; quotes: Quote[] }) => post(`/sessions/${id}/prompt`, { text: withQuotes(m.text, m.quotes), images: m.images }),
     // Cleared at once, so that the next message can be typed meanwhile.
-    onMutate: () => { setText(""); img.setImages([]); },
-    onError: (_, m) => { setText((t) => t || m.text); img.setImages((l) => (l.length ? l : m.images)); },
+    onMutate: () => { setText(""); img.setImages([]); setQuotes(id, []); },
+    onError: (_, m) => { setText((t) => t || m.text); if (m.quotes.length) setQuotes(id, m.quotes); img.setImages((l) => (l.length ? l : m.images)); },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["sessions"] });
       qc.invalidateQueries({ queryKey: ["session", id] });
@@ -40,7 +42,7 @@ export function useComposer({ id, status, running, commands }: { id: string; sta
   const starting = status === "starting" && !send.isPending;
   const submit = () => {
     const t = text.trim();
-    if ((t || img.images.length) && !starting && !send.isPending) send.mutate({ text: t, images: img.images });
+    if (!empty && !starting && !send.isPending) send.mutate({ text: t, images: img.images, quotes });
   };
   const edit = async (m: QueuedMessage) => {
     const images = await loadImages(id, m.images);
@@ -49,7 +51,8 @@ export function useComposer({ id, status, running, commands }: { id: string; sta
     img.setImages((l) => [...images, ...l]);
     box.current?.focus();
   };
-  const empty = !text.trim() && !img.images.length;
+  const empty = !text.trim() && !img.images.length && !quotes.length;
+  const unquote = (at: number) => setQuotes(id, quotes.filter((_, i) => i !== at));
   // One button: Stop, until there is something to send.
   const canStop = starting || (running && empty && !send.isPending);
   const tr = closed ? null : trigger(text, at);
@@ -82,5 +85,5 @@ export function useComposer({ id, status, running, commands }: { id: string; sta
     return true;
   };
 
-  return { box, text, img, send, starting, submit, edit, empty, canStop, options, sel, accept, change, setAt, suggestKey };
+  return { box, text, img, quotes, unquote, send, starting, submit, edit, empty, canStop, options, sel, accept, change, setAt, suggestKey };
 }

@@ -31,6 +31,7 @@ export const shortcuts = {
   changes: { keys: "mod+shift+g", label: "Open or close Changes", group: "Session", in: ["fields", "terminal"] },
   files: { keys: "mod+shift+e", label: "Open or close Files", group: "Session", in: ["fields", "terminal"] },
   terminal: { keys: "ctrl+`", label: "Open or close Terminal", group: "Session", in: ["fields", "terminal"] },
+  full: { keys: "mod+shift+f", label: "Side panel in full view, or beside the chat", group: "Session", in: ["fields", "terminal"] },
   compose: { keys: "c", label: "Write a message", group: "Message" },
   model: { keys: "mod+/", label: "Choose the model", group: "Message", in: ["fields"] },
   allow: { keys: "mod+enter", label: "Allow", group: "Approval", in: ["fields"] },

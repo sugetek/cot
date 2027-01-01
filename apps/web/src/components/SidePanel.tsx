@@ -1,12 +1,12 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { cx } from "./ui";
+import { cx, IconButton } from "./ui";
 
 // The panel beside the chat. It is flat and takes the full height of the
 // window, beside the session's header too; a line, which is also the handle,
 // divides it from the chat. Its width is a share of the space, so that it
-// suits every window, and is remembered. Where there is no room for both, it
-// covers the chat.
+// suits every window, and is remembered. In full view, and where there is no
+// room for both, it takes the chat's space too, and the chat floats over it.
 
 const KEY = "cot.side-panel";
 const HALF = 50;
@@ -21,22 +21,26 @@ export function useSidePanelWidth() {
     change: (to: (pct: number) => number) => setWidth((w) => limit(to(w))),
     // A grid column: the share, wide enough for a panel's top row beside the
     // page's panel buttons over it, and leaving 22rem to the chat.
-    column: `min(max(calc(var(--panel-buttons, 7rem) + 17rem), ${width.toFixed(1)}%), calc(100% - 22rem))`,
+    column: `min(max(calc(var(--panel-buttons, 7rem) + 19rem), ${width.toFixed(1)}%), calc(100% - 22rem))`,
   };
 }
 
-export function SidePanel({ width, change, className, children }: {
+// How the page shows its panel. toggle: none where the window leaves no choice.
+export const PanelView = createContext<{ full: boolean; toggle?: () => void }>({ full: false });
+
+export function SidePanel({ width, change, full, className, children }: {
   width: number;
   change: (to: (pct: number) => number) => void;
+  full: boolean;
   className?: string;
   children: ReactNode;
 }) {
   return (
-    <section data-side-panel className={cx("relative min-h-0 min-w-0 bg-canvas xl:border-l xl:border-line", className)}>
-      <div role="separator" aria-orientation="vertical" aria-label="Resize side panel" tabIndex={0}
+    <section data-side-panel className={cx("relative min-h-0 min-w-0 border-line bg-canvas", full ? "isolate border-t pb-16" : "border-l", className)}>
+      {!full && <div role="separator" aria-orientation="vertical" aria-label="Resize side panel" tabIndex={0}
         aria-valuenow={Math.round(width)} aria-valuemin={25} aria-valuemax={75} title="Drag to resize, double-click to reset"
         // Wider than the line, to be easy to grab.
-        className="group absolute inset-y-0 -left-1.5 z-10 hidden w-3 cursor-col-resize touch-none xl:block"
+        className="group absolute inset-y-0 -left-1.5 z-10 w-3 cursor-col-resize touch-none"
         onPointerDown={(e) => { if (e.button === 0) { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); } }}
         onPointerMove={(e) => {
           if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
@@ -49,25 +53,36 @@ export function SidePanel({ width, change, className, children }: {
           if (step) { e.preventDefault(); change((w) => w + step); }
         }}>
         <span className="absolute top-1/2 left-1/2 h-8 w-0.75 -translate-1/2 rounded-pill bg-ink-soft opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 group-active:opacity-100" />
-      </div>
+      </div>}
       {/* Lines its top row up with the header beside it. */}
-      <div className="h-full xl:pt-1">{children}</div>
+      <div className={cx("h-full", !full && "pt-1")}>{children}</div>
     </section>
   );
 }
 
-// The top row of a panel: its name, then its own controls. On wide screens it
-// leaves room on the right for the page's panel buttons, which sit over it.
+// The top row of a panel: its name, then its own controls, then the one for
+// the full view. Beside the chat it leaves room on the right for the page's
+// panel buttons, which sit over it.
 // On a phone the title is in the top bar already, and the controls go there.
 export const PanelSlot = createContext<HTMLElement | null | undefined>(undefined);
 
 export function PanelBar({ title, children }: { title: string; children?: ReactNode }) {
   const slot = useContext(PanelSlot);
+  const { full, toggle } = useContext(PanelView);
   if (slot !== undefined) return slot && createPortal(children, slot);
   return (
-    <div className="flex min-h-11 flex-nowrap items-center gap-2 py-1.5 pr-2 pl-4 whitespace-nowrap xl:pr-[calc(var(--panel-buttons,7rem)+1.25rem)]">
-      <h2 className="min-w-0 truncate text-title">{title}</h2>
-      {children}
+    <div className={cx("flex min-h-11 flex-nowrap items-center gap-1 py-1.5 pl-4 whitespace-nowrap", full ? "pr-3" : "pr-[calc(var(--panel-buttons,7rem)+1rem)]")}>
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <h2 className="min-w-0 truncate text-title">{title}</h2>
+        {children}
+      </div>
+      {toggle && (
+        <IconButton label={full ? "Show the chat beside it" : "Full view"} keys="full" aria-pressed={full} className="size-8!" onClick={toggle}>
+          <svg className="size-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d={full ? "M13 3 9.500 6.500M9.500 3.500v3h3M3 13l3.500-3.500M3.500 9.500h3v3" : "M9.500 6.500 13 3M10 3h3v3M6.500 9.500 3 13M3 10v3h3"} />
+          </svg>
+        </IconButton>
+      )}
     </div>
   );
 }

@@ -59,11 +59,24 @@ export const lineEnd = (text: string) => (text.includes("\n") && !/(^|[^\r])\n/.
 
 // phone: long lines wrap, the text is large enough that Safari does not zoom in,
 // and the keyboard waits for a tap.
-export default function CodeEditor({ path, text, phone, onChange, onSave }: { path: string; text: string; phone?: boolean; onChange: (text: string) => void; onSave: () => void }) {
+// onPick gets what is selected, if anything: whole lines, or part of one.
+export type Picked = { text: string; from: number; to: number };
+
+function picked(state: EditorState): Picked | null {
+  const { from, to, empty } = state.selection.main;
+  if (empty) return null;
+  const first = state.doc.lineAt(from);
+  let last = state.doc.lineAt(to);
+  if (last.from === to && last.number > first.number) last = state.doc.line(last.number - 1); // up to the start of the next one
+  const text = first.number === last.number && to <= last.to ? state.sliceDoc(from, to) : state.doc.sliceString(first.from, last.to);
+  return text.trim() ? { text, from: first.number, to: last.number } : null;
+}
+
+export default function CodeEditor({ path, text, phone, onChange, onSave, onPick }: { path: string; text: string; phone?: boolean; onChange: (text: string) => void; onSave: () => void; onPick?: (p: Picked | null) => void }) {
   const el = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
-  const on = useRef({ onChange, onSave });
-  on.current = { onChange, onSave };
+  const on = useRef({ onChange, onSave, onPick });
+  on.current = { onChange, onSave, onPick };
   const first = useRef(text);
   const end = lineEnd(text);
   first.current = text;
@@ -81,6 +94,7 @@ export default function CodeEditor({ path, text, phone, onChange, onSave }: { pa
           EditorView.contentAttributes.of({ "aria-label": `Contents of ${path}` }),
           EditorView.updateListener.of((u) => {
             if (u.docChanged && !u.transactions.some((tr) => tr.annotation(fromOutside))) on.current.onChange(u.state.sliceDoc());
+            if (u.docChanged || u.selectionSet) on.current.onPick?.(picked(u.state));
           }),
         ],
       }),

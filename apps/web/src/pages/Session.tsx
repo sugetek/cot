@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, Navigate, NavLink, useLocation, useNavigate, useParams } from "react-router";
 import { ApiError, cloudID, get, isCloud, post, serverID, type Session } from "../lib/api";
 import { Badge, barCls, Button, cx, DoneMark, Empty, ErrorText, menuItemCls, Popover, Spinner, timeAgo } from "../components/ui";
@@ -11,7 +11,7 @@ import { canFork, groups, inCloud, place, repoNames, useOriginal, useRelated, us
 import { DeleteSessionModal, RenameModal } from "../components/SessionDialogs";
 import { FilesPanel } from "../components/Files";
 import { PreviewPanel } from "../components/Preview";
-import { PanelBar, SidePanel, useSidePanelWidth } from "../components/SidePanel";
+import { PanelBar, PanelView, SidePanel, useSidePanelWidth } from "../components/SidePanel";
 import { tip, useCommands, useShortcut, type ShortcutId } from "../lib/keys";
 import { Terminal } from "../components/Terminal";
 import { Details, useCopyBranch } from "../components/Details";
@@ -128,6 +128,13 @@ export function SessionFacts({ s, related, onFollow, className }: { s: Session; 
 const DETAILS = "cot.details";
 const ROOMY = 1000; // px: the details and a comfortable chat
 
+// Room for the chat and a side panel next to each other.
+const wideWindow = matchMedia("(min-width: 80rem)");
+const useWide = () => useSyncExternalStore((f) => { wideWindow.addEventListener("change", f); return () => wideWindow.removeEventListener("change", f); }, () => wideWindow.matches);
+
+// A side panel in the chat's space too, until it is closed. A reload keeps it.
+const FULL = "cot.full-view";
+
 export function SessionPage() {
   const { id = "" } = useParams();
   return <SideContext.Provider value={isCloud(id) ? "cloud" : "here"}><SessionView id={id} /></SideContext.Provider>;
@@ -159,6 +166,15 @@ function SessionView({ id }: { id: string }) {
   const [wantDetails, setWantDetails] = useState(() => localStorage.getItem(DETAILS) !== "hidden");
   useEffect(() => localStorage.setItem(DETAILS, wantDetails ? "shown" : "hidden"), [wantDetails]);
   const panelOpen = changes || files || terminal || preview || planOpen;
+  const wide = useWide();
+  const [wantFull, setWantFull] = useState(() => sessionStorage.getItem(FULL) === "on");
+  useEffect(() => { if (!panelOpen) setWantFull(false); }, [panelOpen]);
+  useEffect(() => { if (wantFull) sessionStorage.setItem(FULL, "on"); else sessionStorage.removeItem(FULL); }, [wantFull]);
+  const full = panelOpen && (wantFull || !wide);
+  const view = useMemo(() => ({ full, toggle: wide ? () => setWantFull((w) => !w) : undefined }), [full, wide]);
+  useShortcut("full", () => view.toggle?.(), panelOpen && wide);
+  const [chat, setChat] = useState<"line" | "card">("line");
+  useEffect(() => { if (!full) setChat("line"); }, [full]);
   const canDetail = roomy && !panelOpen;
   const details = canDetail && wantDetails;
   const [usageSlot, setUsageSlot] = useState<HTMLDivElement | null>(null);
@@ -207,12 +223,13 @@ function SessionView({ id }: { id: string }) {
   useEffect(() => {
     if (!plan?.pending || offered.current.has(plan.requestId)) return;
     offered.current.add(plan.requestId);
-    if (!changes && !files && !terminal && !preview && !planOpen && matchMedia("(min-width: 80rem)").matches) nav(`/sessions/${id}/plan`);
+    if (!changes && !files && !terminal && !preview && !planOpen && wideWindow.matches) nav(`/sessions/${id}/plan`);
   }, [plan?.pending, plan?.requestId]); // eslint-disable-line react-hooks/exhaustive-deps
   useCommands(q.data ? [
     ...panels.filter((p) => p.there).map((p) => ({ id: p.key, label: `${p.open ? "Close" : "Open"} ${p.label}`, group: "Session", keys: p.key as ShortcutId, run: () => flip(p) })),
     ...(q.data.folder ? [] : [{ id: "preview", label: `${preview ? "Close" : "Open"} Preview`, group: "Session", run: () => (previewPage ? void window.open(previewPage, "_blank", "noopener") : flip(previewPanel)) }]),
     ...(planPanel.there ? [{ id: "plan", label: `${planOpen ? "Close" : "Open"} Plan`, group: "Session", run: () => flip(planPanel) }] : []),
+    ...(panelOpen && wide ? [{ id: "full", label: full ? "Show the chat beside the panel" : "Full view of the panel", group: "Session", keys: "full" as const, run: () => view.toggle?.() }] : []),
     ...(canDetail ? [{ id: "details", label: `${details ? "Hide" : "Show"} the details`, group: "Session", run: () => setWantDetails(!details) }] : []),
     ...(q.data.folder && !q.data.moved ? [{ id: "continue", label: "Continue in the cloud…", group: "Session", run: () => setDialog("continue") }] : []),
     ...(original && !q.data.moved ? [{ id: "bring", label: "Bring back to this computer…", group: "Session", run: () => setDialog("bring") }] : []),
@@ -247,9 +264,10 @@ function SessionView({ id }: { id: string }) {
     className: toggleCls(open),
   });
   // A grid, so that the side panel can take the full height beside the header
-  // and the thread, or cover the thread under the header where there is no room.
+  // and the thread, or the thread's place under the header, where the thread
+  // floats over it. Both stay mounted in between: the shell goes on.
   return (
-    <div ref={gridRef} className={cx("relative grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]", panelOpen && "xl:grid-cols-[minmax(0,1fr)_var(--side)]", details && "grid-cols-[minmax(0,1fr)_18.5rem]!")}
+    <div ref={gridRef} className={cx("relative grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]", panelOpen && !full && "grid-cols-[minmax(0,1fr)_var(--side)]!", details && "grid-cols-[minmax(0,1fr)_18.5rem]!")}
       style={{ "--side": side.column } as React.CSSProperties}>
       {/* Part of the page, not a panel: in the Mac app it is the title bar. */}
       <header data-tauri-drag-region="deep" className={cx(barCls.replace("flex-wrap", "flex-nowrap"), "col-start-1 row-start-1", details && "col-span-2")}>
@@ -281,7 +299,7 @@ function SessionView({ id }: { id: string }) {
         </div>
         {/* Beside a wide side panel the buttons stay in the top-right corner,
             where they are when it is closed. */}
-        <nav ref={navRef} aria-label="Side panel" className={cx("flex shrink-0 gap-0.5", panelOpen && "xl:absolute xl:top-2.5 xl:right-3 xl:z-10")}>
+        <nav ref={navRef} aria-label="Side panel" className={cx("flex shrink-0 gap-0.5", panelOpen && !full && "absolute top-2.5 right-3 z-10")}>
           {canDetail && (
             <button type="button" aria-label="Details" aria-expanded={details} {...tip(details ? "Hide the details" : "Show the details")}
               className={toggleCls(details)} onClick={() => setWantDetails(!details)}><DetailsIcon /></button>
@@ -298,17 +316,19 @@ function SessionView({ id }: { id: string }) {
           {planPanel.there && <Link {...toggle("/plan", planOpen, undefined, "Plan")}><PlanIcon /></Link>}
         </nav>
       </header>
-      <div className={cx("col-start-1 row-start-2 flex min-h-0 flex-col", panelOpen && "hidden xl:flex")}>
-        {s.workspace_status === "error" && (
+      <div className={cx("col-start-1 row-start-2 min-h-0", full ? "pointer-events-none @container/float z-20 flex items-end justify-center" : "flex flex-col")}>
+        {!full && s.workspace_status === "error" && (
           <div className="px-4"><ErrorText error="This session's copy of the environment is broken. You can still read the conversation." /></div>
         )}
-        <div className="min-h-0 flex-1"><Thread key={id} id={id} onPlan={setPlan} details={details} usageSlot={usageSlot} panelOpen={panelOpen} planShown={planOpen} onShowPlan={() => nav(`/sessions/${id}/plan`)} /></div>
+        <div className={full ? "contents" : "min-h-0 flex-1"}><Thread key={id} id={id} onPlan={setPlan} details={details} usageSlot={usageSlot} panelOpen={panelOpen} planShown={planOpen} float={full ? chat : undefined} onFloat={setChat} onShowPlan={() => nav(`/sessions/${id}/plan`)} /></div>
       </div>
       {details && <div className="col-start-2 row-start-2 min-h-0 overflow-y-auto pt-1 pr-3 pb-3"><Details s={s} related={related} usageRef={setUsageSlot} onContinue={s.folder && !s.moved ? () => setDialog("continue") : undefined} onBring={original && !s.moved ? () => setDialog("bring") : undefined} /></div>}
       {panelOpen && (
-        <SidePanel width={side.width} change={side.change} className="col-start-1 row-start-2 xl:col-start-2 xl:row-span-2 xl:row-start-1">
+        <PanelView.Provider value={view}>
+        <SidePanel width={side.width} change={side.change} full={full} className={full ? "col-start-1 row-start-2" : "col-start-2 row-span-2 row-start-1"}>
           {filesFreed(s) && !planOpen ? <FreedPanel title={changes ? "Changes" : files ? "Files" : preview ? "Preview" : "Terminal"} /> : changes ? <ChangesPanel key={id} s={s} /> : files ? <FilesPanel key={id} s={s} /> : preview ? <PreviewPanel key={id} s={s} /> : planOpen ? <PlanPanel plan={plan} /> : <SessionTerminal key={id} id={id} />}
         </SidePanel>
+        </PanelView.Provider>
       )}
       {dialog === "delete" && <DeleteSessionModal s={s} onClose={() => setDialog(null)} />}
       {dialog === "fork" && <ForkModal s={s} onClose={() => setDialog(null)} />}

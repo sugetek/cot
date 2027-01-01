@@ -9,7 +9,7 @@ import { useDraft } from "./draft";
 
 export type Review = { comments: Comment[]; add: (c: Omit<Comment, "id">) => void; remove: (id: string) => void };
 
-export function useChanges(s: Session, onSent: () => void) {
+export function useChanges(s: Session, onSent?: () => void) {
   const qc = useQueryClient();
   const [scope, setScope] = useState("all");
   const q = useQuery({
@@ -38,7 +38,7 @@ export function useChanges(s: Session, onSent: () => void) {
       setComments([]);
       toast(busy ? "Your comments are sent when the agent is done" : "Comments sent");
       qc.invalidateQueries({ queryKey: ["session", s.id] });
-      onSent();
+      onSent?.();
     },
     onError: (e) => toast((e as Error).message, "error"),
   });
