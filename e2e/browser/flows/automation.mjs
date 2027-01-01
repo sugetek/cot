@@ -16,14 +16,28 @@ export default async function ({ page, url, shot, step }) {
 
   await page.getByRole("link", { name: "Automations" }).click();
   await page.getByRole("link", { name }).click();
-  const runs = page.getByRole("region", { name: "Runs" });
+  const runs = page.getByRole("region", { name: "History" });
   await runs.getByText("by hand").waitFor();
   await shot("58-automation-runs");
-  await runs.getByRole("link", { name: "Open the session" }).click();
+  await runs.getByRole("link", { name: /by hand/ }).click();
   await page.waitForURL(`**/sessions/${RUN_SID}`);
   await page.getByText("automated hello").first().waitFor();
   if (await list.getByText(name).count()) throw new Error("the open run is in the session list");
   await page.goBack();
   await page.waitForURL(`**/automations/${AID}`);
   step("the run opens from the automation's history");
+
+  await page.getByRole("switch", { name: "Active" }).click();
+  await page.getByText("Paused", { exact: true }).waitFor();
+  await page.getByRole("switch", { name: "Active" }).click();
+  await page.getByText(/^Next run/).waitFor();
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.waitForURL(`**/automations/${AID}/edit`);
+  const task = page.getByRole("textbox", { name: "Task" });
+  await task.fill("automated hello again");
+  await shot("59-automation-edit");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.waitForURL(`**/automations/${AID}`);
+  await page.getByText("automated hello again").waitFor();
+  step("paused, resumed and edited it");
 }

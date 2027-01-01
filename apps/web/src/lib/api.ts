@@ -121,6 +121,8 @@ export type AutomationRun = {
   automation_id: string;
   session_id?: string;
   session_status?: Session["status"]; // missing once the session is deleted
+  session_title?: string;
+  unread?: boolean; // finished since the user last looked
   trigger: "schedule" | "manual" | "github" | "slack";
   detail?: string; // the event, such as "Pull request #12 opened by octocat"
   error?: string;

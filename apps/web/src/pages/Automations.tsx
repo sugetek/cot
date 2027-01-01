@@ -1,14 +1,16 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { defaultEnvironment, del, get, installable, post, put, type AuthStatus, type Automation, type AutomationRun, type AutomationSpec, type GitHubTrigger, type Harness, type HarnessOptions, type RepoPick, type SlackTrigger, type Environment, type Trigger } from "../lib/api";
-import { days, defaultPick, describe, fromCron, localZone, runTime, toCron, type Every, type Pick } from "../lib/schedule";
+import { days, defaultPick, describe, fromCron, localZone, runTime, startedAt, toCron, type Every, type Pick } from "../lib/schedule";
 import { choosable, OptionSelects } from "../components/Options";
 import { RepoPicker } from "../components/RepoPicker";
-import { Badge, Button, Card, Caution, ConfirmModal, CopyButton, cx, Empty, ErrorText, Field, inputCls, textareaCls, Page, Spinner, timeAgo, useToast } from "../components/ui";
+import { Badge, Button, Card, Caution, ConfirmModal, CopyButton, cx, DoneMark, Empty, ErrorText, Field, inputCls, textareaCls, Page, Spinner, switchCls, timeAgo, useToast } from "../components/ui";
 import { settingsLink } from "./Settings";
 import { modeChoices } from "../lib/newSession";
 import { below } from "../phone/Bar";
+import { BoxIcon, RepoIcon, SlidersIcon } from "../components/rows";
+import { BrandMark } from "../components/BrandIcon";
 
 type Req = {
   name: string; trigger: Trigger; schedule: string; timezone: string; enabled: boolean; spec: AutomationSpec;
@@ -72,52 +74,176 @@ function RunLine({ run }: { run: AutomationRun }) {
   );
 }
 
-// The first page is short, as the settings follow it.
-const pageSize = (before: number) => (before ? 50 : 10);
+const pageSize = 20;
 
 // Every run, as their sessions are listed nowhere else.
-function RunHistory({ id }: { id: string }) {
+function History({ a }: { a: Automation }) {
   const q = useInfiniteQuery({
-    queryKey: ["automations", id, "runs"],
-    queryFn: ({ pageParam }) => get<AutomationRun[]>(`/automations/${id}/runs?before=${pageParam}&limit=${pageSize(pageParam)}`),
+    queryKey: ["automations", a.id, "runs"],
+    queryFn: ({ pageParam }) => get<AutomationRun[]>(`/automations/${a.id}/runs?before=${pageParam}&limit=${pageSize}`),
     initialPageParam: 0,
-    getNextPageParam: (last, _, before) => (last.length === pageSize(before) ? last[last.length - 1].id : undefined),
+    getNextPageParam: (last) => (last.length === pageSize ? last[last.length - 1].id : undefined),
     refetchInterval: 15000,
   });
   const runs = q.data?.pages.flat();
   return (
-    <section aria-labelledby="runs" className="mb-6 max-w-2xl">
-      <h2 id="runs" className="mb-2 text-title">Runs</h2>
+    <section aria-labelledby="history" className="min-w-0">
+      <h2 id="history" className="mb-1 text-title">History</h2>
       <ErrorText error={q.error} />
       {q.isLoading && <Spinner />}
-      {runs?.length === 0 && <p className="text-ink-soft">No runs yet.</p>}
-      {!!runs?.length && <ul className="space-y-1 text-caption">{runs.map((r) => <RunLine key={r.id} run={r} />)}</ul>}
+      {runs?.length === 0 && <p className="py-2 text-ink-soft">No runs yet.</p>}
+      {!!runs?.length && <ul className="divide-y divide-line">{runs.map((r) => <li key={r.id}><HistoryRow run={r} name={a.name} /></li>)}</ul>}
       {q.hasNextPage && <Button size="sm" variant="ghost" className="mt-2" busy={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>Show older runs</Button>}
     </section>
   );
 }
 
-function AutomationCard({ a, agents }: { a: Automation; agents: Harness[] }) {
+function HistoryRow({ run, name }: { run: AutomationRun; name: string }) {
+  const status = run.session_status;
+  const text = (
+    <span className="min-w-0 flex-1">
+      <span className={cx("block truncate", run.unread && "font-medium")}>{run.detail || run.session_title || name}</span>
+      <span className="block text-caption text-ink-soft">{startedAt(run.started_at)}{run.trigger === "manual" && " · by hand"}{run.session_id && !status && " · session deleted"}</span>
+      {run.error && <span className="block text-caption text-danger-text">{run.error}</span>}
+    </span>
+  );
+  const cls = "flex min-h-14 items-center gap-3 py-2.5";
+  if (!status) return <div className={cx(cls, "text-ink-soft")}>{text}</div>;
+  return (
+    <Link to={`/sessions/${run.session_id}`} {...below(`/automations/${run.automation_id}`)} className={cx(cls, "-mx-2 rounded-control px-2 transition-colors duration-150 hover:bg-fill")}>
+      {text}
+      {status === "waiting_permission" ? <Badge status={status}>Waits for you</Badge> : status === "running" || status === "starting" ? <Badge status={status} /> : run.unread && <DoneMark />}
+    </Link>
+  );
+}
+
+// Pausing, resuming and running by hand.
+function useActions(a?: Automation) {
   const qc = useQueryClient();
   const nav = useNavigate();
   const toast = useToast();
   const refresh = () => qc.invalidateQueries({ queryKey: ["automations"] });
-  const toggle = useMutation({ mutationFn: () => put(`/automations/${a.id}`, reqOf(a, !a.enabled)), onSuccess: refresh });
+  const toggle = useMutation({ mutationFn: () => put(`/automations/${a!.id}`, reqOf(a!, !a!.enabled)), onSuccess: refresh });
   const run = useMutation({
-    mutationFn: () => post<AutomationRun>(`/automations/${a.id}/run`),
+    mutationFn: () => post<AutomationRun>(`/automations/${a!.id}/run`),
     onSuccess: (r) => {
       refresh();
       qc.invalidateQueries({ queryKey: ["sessions"] });
-      if (r.session_id) nav(`/sessions/${r.session_id}`, below(`/automations/${a.id}`));
+      if (r.session_id) nav(`/sessions/${r.session_id}`, below(`/automations/${a!.id}`));
       else toast(r.error ?? "The run did not start");
     },
   });
+  return { toggle, run };
+}
+
+function WaitingNote({ n, className }: { n?: number; className?: string }) {
+  if (!n) return null;
+  return <p className={cx("text-caption text-warning-text", className)}>{n === 1 ? "A run waits" : `${n} runs wait`} because the storage for sessions is full. <Link className="underline underline-offset-2" to={settingsLink("storage")}>See Storage</Link></p>;
+}
+
+const nextText = (a: Automation) => (!a.enabled ? "Paused" : a.next_run_at ? `Next run ${runTime(a.next_run_at, a.timezone)}${a.timezone !== localZone() ? ` (${a.timezone})` : ""}` : "");
+
+function Fact({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="border-t border-line py-4 first:border-0 first:pt-0">
+      <h2 className="mb-2 text-title">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+const FactRow = ({ icon, children }: { icon: ReactNode; children: ReactNode }) => (
+  <li className="flex min-h-7 items-center gap-2.5">{icon}<span className="min-w-0 break-words">{children}</span></li>
+);
+
+function Facts({ a }: { a: Automation }) {
+  const harnesses = useQuery({ queryKey: ["harnesses"], queryFn: () => get<Harness[]>("/harnesses") });
+  const known = useQuery({ queryKey: ["harness-options"], queryFn: () => get<HarnessOptions>("/harness-options") });
+  const [all, setAll] = useState(false);
+  const { spec } = a;
+  const options = known.data?.[spec.harness];
+  const names = choosable(options?.config).flatMap((o) => {
+    const v = spec.config?.[o.id];
+    return v === undefined ? [] : [o.options?.flatMap((c) => ("options" in c ? c.options : [c])).find((c) => c.value === v)?.name ?? v];
+  });
+  const mode = spec.mode_id && (options?.modes?.availableModes.find((m) => m.id === spec.mode_id)?.name ?? spec.mode_id);
+  const long = spec.prompt.length > 160 || spec.prompt.split("\n").length > 3;
+  return (
+    <div className="min-w-0">
+      <Fact title="Task">
+        <p className={cx("text-ink-soft break-words whitespace-pre-wrap", long && !all && "line-clamp-3")}>{spec.prompt}</p>
+        {long && <button type="button" aria-expanded={all} className="mt-1 text-caption underline underline-offset-2 phone:min-h-11" onClick={() => setAll(!all)}>{all ? "Show less" : "Show all"}</button>}
+      </Fact>
+      <Fact title={a.trigger === "schedule" ? "Repeats" : "Starts"}>
+        <p>{triggerText(a)}{a.trigger === "schedule" && <span className="text-ink-soft"> ({a.timezone})</span>}</p>
+      </Fact>
+      <Fact title="Runs with">
+        <ul className="space-y-1">
+          {spec.repos?.map((r) => <FactRow key={`${r.repo ?? r.path}`} icon={<RepoIcon />}>{r.repo ?? r.path}{r.branch && <span className="text-ink-soft"> · {r.branch}</span>}</FactRow>)}
+          <FactRow icon={<BoxIcon />}>{spec.environment}<span className="text-ink-soft"> · environment</span></FactRow>
+          <FactRow icon={<BrandMark id={spec.harness} className="size-4 shrink-0 text-ink-soft" fallback={<SlidersIcon />} />}>{harnesses.data?.find((h) => h.id === spec.harness)?.display_name ?? spec.harness}</FactRow>
+          <FactRow icon={<SlidersIcon />}>{[...(names.length ? names : ["Default model"]), mode].filter(Boolean).join(" · ")}</FactRow>
+        </ul>
+      </Fact>
+      <Fact title="Details">
+        <p className="text-ink-soft">Created {new Date(a.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</p>
+      </Fact>
+    </div>
+  );
+}
+
+const useAutomation = (id?: string) => {
+  const list = useQuery({ queryKey: ["automations"], queryFn: () => get<Automation[]>("/automations"), enabled: !!id, refetchInterval: 15000 });
+  return { list, a: list.data?.find((x) => x.id === id) };
+};
+
+const Missing = () => <p>This automation does not exist. <Link className="underline" to="/automations">See all automations</Link></p>;
+
+// What an automation does and what came of it. Its settings are changed on a
+// page of their own.
+export function AutomationPage() {
+  const { id } = useParams();
+  const { list, a } = useAutomation(id);
+  const { toggle, run } = useActions(a);
+  if (!a) return <Page title="Automation"><ErrorText error={list.error} />{list.data ? <Missing /> : !list.error && <Spinner />}</Page>;
+  const on = toggle.isPending ? !a.enabled : a.enabled;
+  const edit = <Link to={`/automations/${a.id}/edit`} {...below(`/automations/${a.id}`)} className="inline-flex h-8 items-center rounded-control bg-raised px-3 text-label font-medium shadow-edge transition-colors duration-150 hover:bg-fill phone:h-11 phone:px-4">Edit</Link>;
+  const controls = (
+    <>
+      <Button variant="primary" busy={run.isPending} onClick={() => run.mutate()}>Run now</Button>
+      <label className="flex items-center gap-2 text-ink-soft phone:min-h-11">Active
+        <input type="checkbox" role="switch" className={switchCls} checked={on} disabled={toggle.isPending} onChange={() => toggle.mutate()} />
+      </label>
+    </>
+  );
+  return (
+    <Page title={a.name} up={<Link className="hover:text-ink" to="/automations">Automations</Link>} subtitle={nextText(a)}
+      actions={<div className="flex items-center gap-3">{edit}<span className="contents phone:hidden">{controls}</span></div>}>
+      <div className="mb-5 hidden items-center justify-between phone:flex">{controls}</div>
+      <ErrorText error={toggle.error ?? run.error} />
+      <WaitingNote n={a.waiting} className="mb-4" />
+      {a.hook && (
+        <details className="group mb-6" open={a.runs.length === 0}>
+          <summary className="cursor-pointer text-label phone:min-h-11">How {a.trigger === "github" ? "GitHub" : "Slack"} connects</summary>
+          <div className="mt-2 max-w-2xl"><HookSetup a={a} /></div>
+        </details>
+      )}
+      <div className="grid gap-x-12 gap-y-8 border-t border-line pt-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <History a={a} />
+        <Facts a={a} />
+      </div>
+    </Page>
+  );
+}
+
+function AutomationCard({ a, agents }: { a: Automation; agents: Harness[] }) {
+  const { toggle, run } = useActions(a);
   const agent = agents.find((h) => h.id === a.spec.harness)?.display_name ?? a.spec.harness;
   return (
     <Card className="p-4">
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1 basis-64">
-          <Link to={`/automations/${a.id}`} className="text-title hover:underline hover:underline-offset-2 phone:-my-3 phone:inline-flex phone:min-h-11 phone:items-center">{a.name}</Link>
+          <Link to={`/automations/${a.id}`} {...below("/automations")} className="text-title hover:underline hover:underline-offset-2 phone:-my-3 phone:inline-flex phone:min-h-11 phone:items-center">{a.name}</Link>
           <p className="text-ink-soft">
             {triggerText(a)}
             {a.enabled ? a.next_run_at && <> · next {runTime(a.next_run_at, a.timezone)}{a.timezone !== localZone() && ` (${a.timezone})`}</> : " · paused"}
@@ -130,7 +256,7 @@ function AutomationCard({ a, agents }: { a: Automation; agents: Harness[] }) {
         </span>
       </div>
       <ErrorText error={toggle.error ?? run.error} />
-      {!!a.waiting && <p className="mt-3 border-t border-line pt-3 text-caption text-warning-text">{a.waiting === 1 ? "A run waits" : `${a.waiting} runs wait`} because the storage for sessions is full. <Link className="underline underline-offset-2" to={settingsLink("storage")}>See Storage</Link></p>}
+      <WaitingNote n={a.waiting} className="mt-3 border-t border-line pt-3" />
       {a.runs.length > 0 && (
         <ul className="mt-3 space-y-1 border-t border-line pt-3 text-caption">
           {a.runs.map((r) => <RunLine key={r.id} run={r} />)}
@@ -145,7 +271,7 @@ export function AutomationsPage() {
   const harnesses = useQuery({ queryKey: ["harnesses"], queryFn: () => get<Harness[]>("/harnesses") });
   return (
     <Page title="Automations" subtitle="Sessions that start on a schedule or on a GitHub or Slack event. Open a run to follow it or take over."
-      actions={<Link to="/automations/new" className="inline-flex h-8 phone:h-11 items-center gloss rounded-control bg-action px-3 text-label text-on-action transition-opacity duration-150 hover:opacity-90">New automation</Link>}>
+      actions={<Link to="/automations/new" {...below("/automations")} className="inline-flex h-8 phone:h-11 items-center gloss rounded-control bg-action px-3 text-label text-on-action transition-opacity duration-150 hover:opacity-90">New automation</Link>}>
       {q.isLoading && <Spinner />}
       <ErrorText error={q.error} />
       {q.data?.length === 0 && <Empty title="No automations yet.">For example, update dependencies every night, or fix the build when a workflow fails on GitHub.</Empty>}
@@ -339,12 +465,18 @@ function HookSetup({ a }: { a: Automation }) {
 
 export function AutomationEditor() {
   const { id } = useParams();
-  const isNew = !id || id === "new";
+  const isNew = !id;
+  const from = (useLocation().state as { up?: string } | null)?.up;
+  // Back to where the form was opened, without leaving the form in the history.
+  const close = () => {
+    const to = isNew ? "/automations" : `/automations/${id}`;
+    if (from === to) nav(-1);
+    else nav(to, { replace: true });
+  };
   const qc = useQueryClient();
   const nav = useNavigate();
   const toast = useToast();
-  const list = useQuery({ queryKey: ["automations"], queryFn: () => get<Automation[]>("/automations"), enabled: !isNew });
-  const a = list.data?.find((x) => x.id === id);
+  const { list, a } = useAutomation(isNew ? undefined : id);
   const environments = useQuery({ queryKey: ["environments"], queryFn: () => get<Environment[]>("/environments") });
   const harnesses = useQuery({ queryKey: ["harnesses"], queryFn: () => get<Harness[]>("/harnesses") });
   const auth = useQuery({ queryKey: ["auth"], queryFn: () => get<AuthStatus[]>("/auth") });
@@ -407,21 +539,18 @@ export function AutomationEditor() {
       qc.invalidateQueries({ queryKey: ["automations"] });
       toast(`${x.name} saved`);
       setSigning(""); setBotToken("");
-      // An event trigger needs setting up in GitHub or Slack, which its page shows.
-      if (x.trigger !== "schedule" && isNew) nav(`/automations/${x.id}`, { replace: true });
-      else if (x.trigger === "schedule") nav("/automations");
+      if (isNew) nav(`/automations/${x.id}`, { replace: true, ...below("/automations") });
+      else close();
     },
   });
 
-  // After creating, the page moves to the new automation while the list
-  // reloads.
   if (!loaded || (!isNew && !a) || environments.isLoading || harnesses.isLoading) {
-    return <Page title="Automation"><ErrorText error={list.error ?? environments.error} />{list.data && !a ? <p>This automation does not exist. <Link className="underline" to="/automations">See all automations</Link></p> : <Spinner />}</Page>;
+    return <Page title="Automation"><ErrorText error={list.error ?? environments.error} />{list.data && !a ? <Missing /> : <Spinner />}</Page>;
   }
   return (
-    <Page title={isNew ? "New automation" : a!.name} subtitle={<Link className="underline underline-offset-2 phone:hidden" to="/automations">All automations</Link>}
+    <Page title={isNew ? "New automation" : "Edit automation"}
+      up={<><Link className="hover:text-ink" to="/automations">Automations</Link>{a && <> / <Link className="hover:text-ink" to={`/automations/${a.id}`}>{a.name}</Link></>}</>}
       actions={!isNew && <Button variant="ghost" onClick={() => setRemoving(true)}>Delete</Button>}>
-      {!isNew && <RunHistory id={a!.id} />}
       <form className="max-w-2xl space-y-4" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         <Field label="Name">
           <input data-autofocus className={inputCls} autoComplete="off" placeholder="Nightly dependency update" value={name} onChange={(e) => setName(e.target.value.replace(/[\r\n]/g, " "))} />
@@ -476,8 +605,7 @@ export function AutomationEditor() {
           <SlackFields channels={channels} users={users} onChannels={setChannels} onUsers={setUsers}
             signing={signing} onSigning={setSigning} token={botToken} onToken={setBotToken} hook={a?.trigger === "slack" ? a.hook : undefined} />
         )}
-        {trigger !== "schedule" && (!a || a.trigger !== trigger) && <p className="text-ink-soft">Once it is saved, this page shows how to connect {trigger === "github" ? "GitHub" : "Slack"}.</p>}
-        {a?.hook && a.trigger === trigger && <HookSetup a={a} />}
+        {trigger !== "schedule" && (!a || a.trigger !== trigger) && <p className="text-ink-soft">Once it is saved, the automation's page shows how to connect {trigger === "github" ? "GitHub" : "Slack"}.</p>}
         <Field label="Status">
           <select className={boxCls} value={enabled ? "on" : "paused"} onChange={(e) => setEnabled(e.target.value === "on")}>
             <option value="on">{trigger === "schedule" ? "On: runs on this schedule" : "On: runs on these events"}</option>
@@ -489,12 +617,12 @@ export function AutomationEditor() {
           <Button type="submit" variant="primary" busy={save.isPending} disabled={!name.trim() || !prompt.trim() || !env || !agent || (trigger === "schedule" ? !toCron(pick) : trigger === "github" ? gh.events.length === 0 : !signing && !(a?.trigger === "slack" && a.hook?.has_secret))}>
             {isNew ? "Create automation" : "Save"}
           </Button>
-          <Button type="button" variant="ghost" onClick={() => nav("/automations")}>Cancel</Button>
+          <Button type="button" variant="ghost" onClick={close}>Cancel</Button>
         </div>
       </form>
       {removing && a && (
         <ConfirmModal title={`Delete ${a.name}?`} action="Delete" onClose={() => setRemoving(false)}
-          run={() => del(`/automations/${a.id}`).then(() => { qc.invalidateQueries({ queryKey: ["automations"] }); nav("/automations"); })}>
+          run={() => del(`/automations/${a.id}`).then(() => { qc.invalidateQueries({ queryKey: ["automations"] }); nav("/automations", { replace: true }); })}>
           It stops running. The sessions of its past runs stay, and move to your session list.
         </ConfirmModal>
       )}

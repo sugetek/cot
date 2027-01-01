@@ -130,7 +130,7 @@ func TestAutomations(t *testing.T) {
 
 	// The history has all runs, in pages, and is alice's alone.
 	all, err := e.svc.AutomationRuns(ctx, e.alice, a.ID, 0, 0)
-	if err != nil || len(all) != 5 || all[4].SessionID != run.SessionID || all[4].SessionStatus == "" || all[0].SessionStatus != "" {
+	if err != nil || len(all) != 5 || all[4].SessionID != run.SessionID || all[4].SessionStatus == "" || all[4].SessionTitle != "Nightly" || all[0].SessionStatus != "" {
 		t.Fatalf("%d runs %v", len(all), err)
 	}
 	if page, err := e.svc.AutomationRuns(ctx, e.alice, a.ID, all[1].ID, 2); err != nil || len(page) != 2 || page[0].ID != all[2].ID {
