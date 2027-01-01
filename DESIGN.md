@@ -301,8 +301,9 @@ Rules for all text in the app, wherever it is written: components, toasts, alert
 | Label, title | 1–4 words | The name of the thing, not a sentence: "Startup script" |
 | Hint, page subtitle, text under an option | One sentence, 12 words | What it does for the user, or the one limit they must know |
 | Toast | 2–5 words | What happened: "Limit saved", "Could not copy the link" |
-| Empty state | Two short sentences | What is missing, then the next step: "No skills yet. Add one to teach agents a task." |
+| Empty state | Two short sentences | What is missing, then the next step: "No app is running. Ask the agent to start the dev server." |
 | Error | Two short sentences | What failed, then the fix. Raw output goes behind "Details". |
+| Step in setup instructions | One action, 20 words | What to do, in the words of the other service: "Under OAuth & Permissions, install the app." |
 | Confirmation | Two short sentences | What is lost, and what stays if they might fear for it |
 
 Names and values put into a text do not count. Only a warning about lost data, security or cost may run longer, and then by one sentence.
@@ -325,7 +326,7 @@ Names and values put into a text do not count. Only a warning about lost data, s
 
 The first one keeps a second sentence because it is about cost.
 
-**Check before you finish:** list every text you added or changed, count the words, and cut what breaks a limit. Then read each screen with its hints covered; a hint you did not miss goes. Older text may still break these rules. Fix it where you touch it, and don't copy it.
+**Check before you finish:** list every text you added or changed, count the words, and cut what breaks a limit. Then read each screen with its hints covered; a hint you did not miss goes.
 
 ## Layout
 

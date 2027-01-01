@@ -127,10 +127,10 @@ export function App() {
           <h1 className="mt-6 text-display">You are not signed in to this Cot</h1>
           <p className="mt-4">{me.error.message}</p>
           {location.hostname !== "localhost" && location.hostname !== "127.0.0.1" ? (
-            <p className="mt-3 text-ink-soft">Over Tailscale, Cot recognizes you by the account your device is signed in with.</p>
+            <p className="mt-3 text-ink-soft">Over Tailscale, Cot recognizes the account of your device.</p>
           ) : <>
           <p className="mt-3 text-ink-soft">
-            Cot recognizes you by your account on this machine. Open the UI from a browser running as your user, or tunnel it:
+            Open Cot as your user on this machine, or tunnel to it:
           </p>
           <pre className="mt-3 overflow-x-auto rounded-tile bg-machine px-3 py-2.5 text-code text-machine-ink shadow-machine">ssh -L 7780:127.0.0.1:7780 you@host</pre>
           </>}

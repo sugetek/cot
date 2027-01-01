@@ -87,7 +87,7 @@ export function Approval({ id, item, onAnswer, busy, planShown, onShowPlan, larg
         <>
           {item.env.reason && <p className="mt-2 px-1 [overflow-wrap:anywhere]">{item.env.reason}</p>}
           <Clip className="max-h-96 phone:max-h-[calc(var(--app-height)*0.35)]"><EnvChangeBody change={item.env} /></Clip>
-          <p className="mt-2 text-caption text-ink-soft">Applies to every session of this environment. A new setup script is built when the next session starts.</p>
+          <p className="mt-2 text-caption text-ink-soft">Applies to every session of this environment.</p>
         </>
       ) : plan && planShown ? planTitle && <p className="mt-2 px-1 text-lead">{planTitle}</p>
         : plan ? <div className="markdown mt-2.5 max-h-80 phone:max-h-[calc(var(--app-height)*0.35)] overflow-y-auto px-1"><Markdown remarkPlugins={[remarkGfm]} components={markdownParts}>{plan}</Markdown></div>

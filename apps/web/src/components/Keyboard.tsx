@@ -90,7 +90,7 @@ function Help({ onClose }: { onClose: () => void }) {
   const list: Shortcut[] = Object.values(shortcuts);
   return (
     <Modal title="Keyboard shortcuts" onClose={onClose} wide>
-      <p className="mb-4 text-ink-soft">Single keys work while you are not typing. Press Esc in the message box to stop typing.</p>
+      <p className="mb-4 text-ink-soft">Press Esc to leave the message box, then use single keys.</p>
       {/* Groups flow into columns as the window allows, never split. */}
       <div className="gap-x-10 sm:columns-2 lg:columns-3">
         {groups.map((g) => (

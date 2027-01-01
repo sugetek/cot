@@ -400,7 +400,7 @@ func (s *Service) FreeSession(ctx context.Context, actor *store.User, id string)
 
 // errFreed is for what needs the files of a session but sends no message.
 func errFreed() error {
-	return invalid("Cot removed this session's files to free storage. Send a message to go on: Cot then clones its repositories again.")
+	return invalid("Cot removed this session's files to free storage. Send a message to clone its repositories again.")
 }
 
 // reopen gives a session whose files were removed a new sandbox, in the
@@ -408,7 +408,7 @@ func errFreed() error {
 // workspace lock.
 func (s *Service) reopen(ctx context.Context, owner *store.User, x *store.Sandbox, e *store.Session) error {
 	if x.EnvironmentID == "" {
-		return invalid("this session cannot open again, because its environment was deleted. You can still read it; start a new session to go on")
+		return invalid("this session cannot open again, because its environment was deleted. Start a new one to go on")
 	}
 	t, err := s.Store.GetEnvironment(ctx, x.EnvironmentID)
 	if err != nil {
@@ -515,7 +515,7 @@ func (s *Service) restoreBranches(ctx context.Context, owner *store.User, x *sto
 				r.BaseSHA = sha
 			} else if r.Picked {
 				s.record(ctx, e.ID, proto.KindSystemNotice, proto.TextPayload{Level: "note",
-					Text: fmt.Sprintf("The branch %s of %s is not on the remote any more, for example because it was merged. The session goes on from the newest %s.", was[r.Path], repoLabel(r), r.BaseBranch)})
+					Text: fmt.Sprintf("The branch %s of %s is not on the remote any more. The session goes on from the newest %s.", was[r.Path], repoLabel(r), r.BaseBranch)})
 			}
 		}
 		r.Ready = true
@@ -562,7 +562,7 @@ func (s *Service) waitForRoom(ctx context.Context, a *store.Automation, owner *s
 	if s.hasRoom(ctx, owner) {
 		return ""
 	}
-	const full = "Skipped: the storage for sessions is full. Delete sessions you no longer need, or ask an admin for more storage."
+	const full = "Skipped: storage is full. Free up sessions in Settings → Storage."
 	if !mayWait {
 		return full
 	}
@@ -570,7 +570,7 @@ func (s *Service) waitForRoom(ctx context.Context, a *store.Automation, owner *s
 	st.mu.Lock()
 	if st.waiting[a.ID] >= limit {
 		st.mu.Unlock()
-		return "Skipped: an earlier run still waits, because the storage for sessions is full."
+		return "Skipped: an earlier run still waits, because storage is full."
 	}
 	if st.waiting == nil {
 		st.waiting = map[string]int{}

@@ -369,9 +369,9 @@ func (s *Service) runAutomation(ctx context.Context, a *store.Automation, trigge
 			}
 		}
 		if going == limit {
-			run.Error = "Skipped: the last run is still going. Open it to see whether it waits for you."
+			run.Error = "Skipped: the last run is still going, or waits for you."
 			if limit > 1 {
-				run.Error = fmt.Sprintf("Skipped: the last %d runs are still going. Open them to see whether they wait for you.", limit)
+				run.Error = fmt.Sprintf("Skipped: the last %d runs are still going, or wait for you.", limit)
 			}
 			return run
 		}

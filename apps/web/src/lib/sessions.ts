@@ -80,7 +80,7 @@ export const useRunWaits = () => !!useSessions().data?.some((s) => s.automation_
 export function plainSetup(raw: string) {
   const m = /^set up (\S+): ([\s\S]*)$/.exec(raw);
   if (!m) return raw;
-  if (/not found|does not appear to be a git repository|could not read (from remote repository|username)|access denied|\b40[34]\b/i.test(m[2])) return `${m[1]} could not be cloned. Check its name, and that your GitHub login can read it.`;
+  if (/not found|does not appear to be a git repository|could not read (from remote repository|username)|access denied|\b40[34]\b/i.test(m[2])) return `${m[1]} could not be cloned. Check its name and your GitHub access.`;
   return `${m[1]} could not be set up: ${m[2].split("\n", 1)[0].replace(/^fatal: /, "")}`;
 }
 

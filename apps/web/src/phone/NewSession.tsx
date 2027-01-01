@@ -40,7 +40,7 @@ export function NewSessionSheet({ n, onClose }: { n: NewSession; onClose: () => 
           {both && <div className="px-2 pb-2"><SidePicker side={side} onPick={setSide} /></div>}
           {!unlinked && !away && <ErrorText error={n.error} />}
           {local ? <div className="px-2 pb-2"><FolderPlace n={n} /></div>
-            : unlinked ? <p className="px-3 pb-2 text-ink-soft">Sessions in the cloud run on your Cot server, also while this computer is off. <Link className="link" to={settingsLink("cloud")}>Connect your server</Link> first.</p>
+            : unlinked ? <p className="px-3 pb-2 text-ink-soft">Cloud sessions run on your Cot server. <Link className="link" to={settingsLink("cloud")}>Connect your server</Link> first.</p>
             : away ? <p className="px-3 pb-2 text-warning-text">{trouble} <Link className={textLinkCls} to={settingsLink("cloud")}>Open the cloud settings</Link></p>
             : (
               <>

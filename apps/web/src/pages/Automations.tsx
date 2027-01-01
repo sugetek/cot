@@ -153,7 +153,7 @@ function useActions(a?: Automation) {
 
 function WaitingNote({ n, className }: { n?: number; className?: string }) {
   if (!n) return null;
-  return <p className={cx("text-caption text-warning-text", className)}>{n === 1 ? "A run waits" : `${n} runs wait`} because the storage for sessions is full. <Link className={textLinkCls} to={settingsLink("storage")}>See Storage</Link></p>;
+  return <p className={cx("text-caption text-warning-text", className)}>{n === 1 ? "A run waits" : `${n} runs wait`} because storage is full. <Link className={textLinkCls} to={settingsLink("storage")}>See Storage</Link></p>;
 }
 
 const nextText = (a: Automation) => (!a.enabled ? "Paused" : a.next_run_at ? `Next run ${runTime(a.next_run_at, a.timezone)}${a.timezone !== localZone() ? ` (${a.timezone})` : ""}` : "");
@@ -285,11 +285,11 @@ export function AutomationsPage() {
   const q = useQuery({ queryKey: ["automations"], queryFn: () => get<Automation[]>("/automations"), refetchInterval: 15000 });
   const harnesses = useQuery({ queryKey: ["harnesses"], queryFn: () => get<Harness[]>("/harnesses") });
   return (
-    <Page title="Automations" subtitle="Sessions that start on a schedule or on a GitHub or Slack event. Open a run to follow it or take over."
+    <Page title="Automations" subtitle="Sessions that start on a schedule, or from GitHub or Slack."
       actions={<Link to="/automations/new" {...below("/automations")} className="inline-flex h-8 phone:h-11 items-center gloss rounded-control bg-action px-3 text-label text-on-action transition-opacity duration-150 hover:opacity-90">New automation</Link>}>
       {q.isLoading && <Spinner />}
       <LoadError what="The automations" error={q.error} retry={q.refetch} />
-      {q.data?.length === 0 && <Empty title="No automations yet.">For example, update dependencies every night, or fix the build when a workflow fails on GitHub.</Empty>}
+      {q.data?.length === 0 && <Empty title="No automations yet.">Add one to update dependencies every night, for example.</Empty>}
       <div className="space-y-2.5">
         {q.data?.map((a) => <AutomationCard key={a.id} a={a} agents={harnesses.data ?? []} />)}
       </div>
@@ -338,7 +338,7 @@ function ScheduleFields({ pick, onChange, zone }: { pick: Pick; onChange: (p: Pi
             value={pick.cron} onChange={(e) => set({ cron: e.target.value })} />
         )}
       </div>
-      {pick.every === "custom" && <p className="mt-1 text-caption text-ink-soft">Minute, hour, day of the month, month and day of the week, such as <code className="font-mono">30 8 * * mon-fri</code>.</p>}
+      {pick.every === "custom" && <p className="mt-1 text-caption text-ink-soft">Minute, hour, day, month and weekday, such as <code className="font-mono">30 8 * * mon-fri</code>.</p>}
       {preview.error ? <p className="mt-1 text-caption text-danger-text">{errorMessage(preview.error)}</p>
         : preview.data && <p className="mt-1 text-caption text-ink-soft" data-testid="next-runs">Next: {preview.data.next.map((n) => runTime(n, zone)).join(" · ")}</p>}
     </Field>
@@ -365,7 +365,7 @@ function GitHubFields({ value, onChange }: { value: GitHubTrigger; onChange: (g:
             </label>
           ))}
         </div>
-        <p className="mt-1.5 text-caption text-ink-soft">Only people with a place in the repository (owners, members, collaborators) start runs; bots never do.</p>
+        <p className="mt-1.5 text-caption text-ink-soft">Only the repository's owners, members and collaborators can start runs.</p>
       </fieldset>
       <div className="flex flex-wrap gap-4">
         <Field label="Repository" hint="Empty: any repository that sends events to this hook.">
@@ -403,20 +403,20 @@ function SlackFields({ channels, users, onChannels, onUsers, signing, onSigning,
           <input type="password" autoComplete="off" aria-invalid={!!missing} className={cx(boxCls, "w-64")} placeholder={hook?.has_secret ? "Saved; paste to replace" : ""}
             value={signing} onChange={(e) => onSigning(e.target.value)} />
         </Field>
-        <Field label="Bot token" hint="OAuth & Permissions. Cot replies in the thread with it.">
+        <Field label="Bot token" hint="OAuth & Permissions in your Slack app.">
           <input type="password" autoComplete="off" className={cx(boxCls, "w-64")} placeholder={hook?.has_bot_token ? "Saved; paste to replace" : "xoxb-…"}
             value={token} onChange={(e) => onToken(e.target.value)} />
         </Field>
       </div>
       <div className="flex flex-wrap gap-4">
-        <Field label="People" hint="Slack member IDs, such as U0123ABCD. Empty: anyone in the workspace.">
+        <Field label="People" hint="Slack member IDs, such as U0123ABCD, or empty for anyone.">
           <input className={cx(boxCls, "w-64 font-mono text-code")} spellCheck={false} value={users} onChange={(e) => onUsers(e.target.value)} />
         </Field>
-        <Field label="Channels" hint="Channel IDs, such as C0123ABCD. Empty: any.">
+        <Field label="Channels" hint="Channel IDs, such as C0123ABCD, or empty for any.">
           <input className={cx(boxCls, "w-64 font-mono text-code")} spellCheck={false} value={channels} onChange={(e) => onChannels(e.target.value)} />
         </Field>
       </div>
-      {!users.trim() && <Caution>Anyone in the Slack workspace can start runs and send them messages, and runs use your agent and GitHub logins. List the people who may.</Caution>}
+      {!users.trim() && <Caution>Anyone in the Slack workspace can start runs with your agent and GitHub logins. List the people who may.</Caution>}
     </>
   );
 }
@@ -442,7 +442,7 @@ function HookSetup({ a }: { a: Automation }) {
       <h2 className="text-title">Set up {service}</h2>
       {!hook.url ? (
         <Caution>
-          {service} cannot reach Cot yet. Start cotd with <code className={codeCls}>--tailscale-funnel</code> to take events through Tailscale Funnel, or with <code className={codeCls}>--hooks-url</code> if a proxy forwards /hooks/ to Cot. The deployment guide has the steps.
+          {service} cannot reach Cot yet. Start cotd with <code className={codeCls}>--tailscale-funnel</code> or, behind a proxy, <code className={codeCls}>--hooks-url</code>.
         </Caution>
       ) : a.trigger === "github" ? (
         <ol className="list-decimal space-y-2.5 pl-5">
@@ -459,12 +459,12 @@ function HookSetup({ a }: { a: Automation }) {
         </ol>
       ) : (
         <ol className="list-decimal space-y-2.5 pl-5">
-          <li className="space-y-1">In your Slack app, turn on Event Subscriptions with this Request URL, and subscribe to the bot event <code className={codeCls}>app_mention</code>:
+          <li className="space-y-1">In your Slack app, turn on Event Subscriptions for the bot event <code className={codeCls}>app_mention</code>, with this Request URL:
             <Copyable text={hook.url} label="Request URL" />
           </li>
           <li>Under OAuth & Permissions, add the bot scopes <code className={codeCls}>app_mentions:read</code> and <code className={codeCls}>chat:write</code>, install the app, and invite it to the channels.</li>
-          <li>For a slash command as well, add one under Slash Commands with the same URL, and the scope <code className={codeCls}>commands</code>.</li>
-          <li>Mention the app in a channel to start a session. Mention it again in the same thread to send that session another message.</li>
+          <li>For a slash command, add one with the same URL and the scope <code className={codeCls}>commands</code>.</li>
+          <li>Mention the app in a channel to start a session. Mention it again in the thread to continue.</li>
         </ol>
       )}
       {a.trigger === "github" && hook.url && (
@@ -610,7 +610,7 @@ export function AutomationEditor() {
         <div data-missing={missing.name || undefined}><Field label="Name" error={tried && missing.name}>
           <input data-autofocus aria-invalid={tried && !!missing.name} className={inputCls} autoComplete="off" placeholder="Nightly dependency update" value={name} onChange={(e) => setName(e.target.value.replace(/[\r\n]/g, " "))} />
         </Field></div>
-        <div data-missing={missing.prompt || undefined}><Field label="Task" error={tried && missing.prompt} hint="The first message of each run. Say what done looks like, such as opening a pull request.">
+        <div data-missing={missing.prompt || undefined}><Field label="Task" error={tried && missing.prompt} hint="Say what done looks like, such as opening a pull request.">
           <textarea aria-label="Task" aria-invalid={tried && !!missing.prompt} className={cx(textareaCls, "min-h-32")} placeholder="Update the dependencies, run the tests, and open a pull request if they pass."
             value={prompt} onChange={(e) => setPrompt(e.target.value)} />
         </Field></div>
@@ -646,7 +646,7 @@ export function AutomationEditor() {
         {agent && !connected(agent) && (
           <p className="text-warning-text">{agent.display_name} is not connected. <Link className={textLinkCls} to={settingsLink("credentials")}>Connect it</Link> first, or the automation is saved paused.</p>
         )}
-        {mayAsk && <Caution>In this mode the agent may ask for permission, and the run waits until you answer. Choose a mode that does not ask to let runs finish on their own.</Caution>}
+        {mayAsk && <Caution>Runs may wait for your approval in this mode. Choose one that does not ask.</Caution>}
         <Field label="Starts">
           <select className={boxCls} value={trigger} onChange={(e) => setTrigger(e.target.value as Trigger)}>
             <option value="schedule">On a schedule</option>
@@ -672,7 +672,7 @@ export function AutomationEditor() {
       {removing && a && (
         <ConfirmModal title={`Delete ${a.name}?`} action="Delete" onClose={() => setRemoving(false)}
           run={() => del(`/automations/${a.id}`).then(() => { qc.invalidateQueries({ queryKey: ["automations"] }); nav("/automations", { replace: true }); })}>
-          It stops running. The sessions of its past runs stay, and move to your session list.
+          It stops running. The sessions of past runs move to your session list.
         </ConfirmModal>
       )}
     </Page>

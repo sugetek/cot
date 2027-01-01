@@ -72,7 +72,7 @@ func (s *Service) SessionPorts(ctx context.Context, actor *store.User, id string
 	return slices.DeleteFunc(out.Ports, func(p int) bool { return p == 53 || p == 5355 }), err
 }
 
-var errOldAgent = invalid("this session still runs an older version of Cot, without previews; it updates when it is next paused and resumed")
+var errOldAgent = invalid("this session runs an older Cot without previews. Pause and resume it to update")
 
 func (s *Service) previewSandbox(ctx context.Context, actor *store.User, id string) (*store.Sandbox, error) {
 	_, x, err := s.ownSession(ctx, actor, id)

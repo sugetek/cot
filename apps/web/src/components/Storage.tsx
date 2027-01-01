@@ -31,7 +31,7 @@ export function FreedPanel({ title }: { title: string }) {
     <div className="flex h-full flex-col" data-testid="freed">
       <PanelBar title={title} />
       <div className="flex min-h-0 flex-1 items-center justify-center p-6">
-        <p className="max-w-sm">Cot removed this session's files to free storage. <span className="text-ink-soft">All its Git work is pushed. Send a message to go on: Cot then clones the repositories again. What Git ignores, such as .env files and local databases, is lost.</span></p>
+        <p className="max-w-sm">Cot removed this session's files to free storage. <span className="text-ink-soft">Send a message to clone the repositories again. What Git ignores, such as .env files, is lost.</span></p>
       </div>
     </div>
   );

@@ -32,10 +32,10 @@ function SecretModal({ at, replace, onClose }: { at: Where; replace?: Secret; on
           <label className="flex items-start gap-2"><input type="radio" className="mt-1" checked={!network} onChange={() => setNetwork(false)} />
             <span>The value<span className="block text-caption text-ink-soft">For anything, such as a database password.</span></span></label>
           <label className="flex items-start gap-2"><input type="radio" className="mt-1" checked={network} onChange={() => setNetwork(true)} />
-            <span>A stand-in, for an API key<span className="block text-caption text-ink-soft">Cot puts the value into HTTPS requests to the hosts below, in place of the stand-in in a header or the URL. Nothing else gets it.</span></span></label>
+            <span>A stand-in, for an API key<span className="block text-caption text-ink-soft">Cot puts in the value only for requests to these hosts.</span></span></label>
         </fieldset>
         {network && (
-          <Field label="Hosts" hint="One per line, such as api.stripe.com or *.example.com. In an environment with a network allowlist, list them there too.">
+          <Field label="Hosts" hint="One per line, such as api.stripe.com or *.example.com.">
             <textarea className={cx(textareaCls, "min-h-16 font-mono text-code")} autoCapitalize="off" spellCheck={false} placeholder="api.stripe.com" value={hosts} onChange={(e) => setHosts(e.target.value)} />
           </Field>
         )}
@@ -77,7 +77,7 @@ function Group({ title, hint, at, secrets, editable, id, bare }: { title: string
       {removing && (
         <ConfirmModal title={`Delete ${removing}?`} action="Delete" onClose={() => setRemoving(null)}
           run={() => del(`/secrets?${query({ ...at, name: removing })}`).then(() => qc.invalidateQueries({ queryKey: ["secrets"] }))}>
-          Sessions no longer get it when they next start. Cot cannot bring the value back.
+          Sessions lose it when they next start. Cot cannot bring it back.
         </ConfirmModal>
       )}
     </section>
@@ -103,11 +103,11 @@ export function SecretsPage() {
         <LoadError what="The secrets" error={q.error ?? envs.error} retry={() => Promise.all([q.refetch(), envs.refetch()])} />
         {q.data && (
           <>
-            <Group title="Yours" hint="Only in your sessions. They win over shared ones with the same name." at={{ scope: "personal" }} secrets={of("personal")} editable />
+            <Group title="Yours" hint="Only in your sessions, ahead of shared ones with the same name." at={{ scope: "personal" }} secrets={of("personal")} editable />
             {(admin || of("team").length > 0) && <Group title="Everyone" hint="In every session of every user." at={{ scope: "team" }} secrets={of("team")} editable={admin} />}
             {!!envs.data?.some((t) => maintains(t) || of("environment", t.name).length > 0) && (
               <section>
-                <SectionTitle hint="In every session that starts from the environment. Its maintainers manage them.">Environments</SectionTitle>
+                <SectionTitle hint="In every session that starts from the environment.">Environments</SectionTitle>
                 <Card className="divide-y divide-line">
                   {envs.data.filter((t) => maintains(t) || of("environment", t.name).length > 0).map((t) => (
                     <Group key={t.id} bare id={`environment-${t.name}`} title={t.name} at={{ scope: "environment", environment: t.name }} secrets={of("environment", t.name)} editable={maintains(t)} />
