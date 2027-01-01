@@ -11,6 +11,9 @@ Users work with **sessions**, not containers. Cot manages the sandbox behind eac
 - **Auto-pause and resume:** Idle sessions pause automatically (default 30 minutes via `--idle-timeout`), freeing CPU and RAM while keeping disk state. Sending a message, opening the terminal, or opening a file resumes the sandbox and reloads the conversation where the agent supports ACP `session/load`.
 - **Per-user running caps:** Each user has a limit on concurrently running sandboxes (default 10). When at the cap, Cot pauses the longest-inactive session automatically to make room.
 - **Unsaved work protection:** Deleting a session checks for uncommitted files, unpushed commits, and stashes across its repositories (also recorded at pause) and asks for confirmation before discarding work.
+- **Storage that cleans up after itself:** **Settings → Storage** shows how full each machine is and what takes the space: environment builds, your sessions, and the total of everyone else's. From 80% full, Cot removes what nobody has used for a week, oldest first, until the machine is below 75%: first environment builds, which the next session builds again, then the files of finished sessions. Such a session keeps its conversation, and your next message clones its repositories into a new sandbox, on the branches they were on. What Git ignores, such as `.env` files and local databases, is lost. **Free up** does the same for one of your sessions at once.
+  - Cot only removes files by itself if the session is paused, has a repository, and all its Git work is pushed. It keeps sessions that follow a pull request, have messages waiting, or could not be checked.
+  - Admins get a notification at 75% full, and another when no new sessions can start (85%, see `--min-free`). Cot then also holds back scheduled and GitHub runs of automations, for up to an hour.
 
 ## Local Folders
 

@@ -178,6 +178,7 @@ function reduce(s: State, e: SessionEvent): State {
       push({ t: "switched", key, from: p.from, to: p.to, reason: p.reason, limit: p.limit, resent: p.resent });
       return next;
     case "system.notice":
+    case "session.files_freed":
       push({ t: "notice", key, text: p.text, level: p.level });
       return next;
     case "turn.completed":
