@@ -1,11 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useMemo, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 import { tip, useShortcut } from "../lib/keys";
 import { Link, useNavigate } from "react-router";
-import { commentsMessage, isOn, lineOf, type Comment } from "../lib/comments";
-import { useDraft } from "../lib/draft";
+import { useChanges, type Review } from "../lib/changes";
+import { isOn, lineOf, type Comment } from "../lib/comments";
 import { PanelBar } from "./SidePanel";
-import { get, post, type Changes, type PullRequest, type RepoChanges, type Session } from "../lib/api";
+import { post, type PullRequest, type RepoChanges, type Session } from "../lib/api";
 import { parsePatch, type DiffFile, type DiffLine } from "../lib/patch";
 import { Badge, Button, Caution, Chevron, CloseIcon, cx, ErrorText, IconButton, textareaCls, pillSelectCls, Spinner, useToast } from "./ui";
 
@@ -18,7 +18,7 @@ export function Totals({ c, machine }: { c: { additions: number; deletions: numb
   );
 }
 
-const LARGE = 400; // lines; larger files start collapsed
+export const LARGE = 400; // lines; larger files start collapsed
 
 function CommentForm({ line, onAdd, onClose }: { line: number; onAdd: (text: string) => void; onClose: () => void }) {
   const [text, setText] = useState("");
@@ -39,7 +39,7 @@ function CommentForm({ line, onAdd, onClose }: { line: number; onAdd: (text: str
   );
 }
 
-function CommentText({ c, onRemove, where }: { c: Comment; onRemove: () => void; where?: boolean }) {
+export function CommentText({ c, onRemove, where }: { c: Comment; onRemove: () => void; where?: boolean }) {
   return (
     <div className="flex items-start gap-2" data-testid="comment">
       <p className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]">
@@ -50,8 +50,6 @@ function CommentText({ c, onRemove, where }: { c: Comment; onRemove: () => void;
     </div>
   );
 }
-
-type Review = { comments: Comment[]; add: (c: Omit<Comment, "id">) => void; remove: (id: string) => void };
 
 function FileDiff({ f, repo, session, review }: { f: DiffFile; repo: string; session: string; review: Review }) {
   const comments = review.comments.filter((c) => c.repo === repo && c.file === f.path);
@@ -158,14 +156,17 @@ export function FollowSwitch({ s, r, className }: { s: Session; r: RepoChanges; 
   if (!pr || !r.github || s.moved || (pr.state !== "open" && pr.state !== "draft")) return null;
   const on = follow.isPending ? follow.variables : !!s.follows?.some((f) => f.repo === r.github && f.number === pr.number);
   return (
-    <label className={cx("inline-flex w-fit items-center gap-1.5 text-caption text-ink-soft", className)} title="When checks fail on a new commit, Cot asks the agent to fix them, also while the session is paused. It stops after 5 failed attempts.">
+    <label className={cx("inline-flex w-fit items-center gap-1.5 text-caption text-ink-soft phone:min-h-11", className)} title="When checks fail on a new commit, Cot asks the agent to fix them, also while the session is paused. It stops after 5 failed attempts.">
       <input type="checkbox" role="switch" checked={on} disabled={follow.isPending} onChange={(e) => follow.mutate(e.target.checked)} />
       Follow this pull request
     </label>
   );
 }
 
-function Repo({ s, r, review }: { s: Session; r: RepoChanges; review: Review }) {
+export type FileView = (p: { f: DiffFile; repo: string; session: string; review: Review }) => ReactNode;
+
+// A repository's changes. Each layout has its own view of a file.
+export function Repo({ s, r, review, File }: { s: Session; r: RepoChanges; review: Review; File: FileView }) {
   const files = useMemo(() => parsePatch(r.patch), [r.patch]);
   // The agent may have changed the line since.
   const lost = review.comments.filter((c) => c.repo === r.path && !files.some((f) => f.path === c.file && f.lines.some((l) => isOn(c, l))));
@@ -174,7 +175,7 @@ function Repo({ s, r, review }: { s: Session; r: RepoChanges; review: Review }) 
   const show = open ?? !idle;
   return (
     <section className="space-y-2" data-testid="repo-changes">
-      <button className="flex w-full items-center gap-2 text-left" onClick={() => setOpen(!show)} aria-expanded={show}>
+      <button className="flex w-full items-center gap-2 text-left phone:min-h-11" onClick={() => setOpen(!show)} aria-expanded={show}>
         <Chevron open={show} className="text-ink-soft" />
         <span className="truncate text-title">{r.name}</span>
         <span className="min-w-0 flex-1 truncate font-mono text-code-small text-ink-soft" title={r.path}>{r.branch || "detached"}{r.base && !r.on_base && ` → ${r.base}`}</span>
@@ -190,7 +191,7 @@ function Repo({ s, r, review }: { s: Session; r: RepoChanges; review: Review }) 
               {lost.map((c) => <CommentText key={c.id} c={c} where onRemove={() => review.remove(c.id)} />)}
             </div>
           )}
-          {files.map((f) => <FileDiff key={`${f.path}:${f.adds}:${f.dels}`} f={f} repo={r.path} session={s.id} review={review} />)}
+          {files.map((f) => <File key={`${f.path}:${f.adds}:${f.dels}`} f={f} repo={r.path} session={s.id} review={review} />)}
           {r.truncated && <Caution>The diff is too large to show in full. {r.files} files changed; use the terminal to see the rest.</Caution>}
         </>
       )}
@@ -199,24 +200,9 @@ function Repo({ s, r, review }: { s: Session; r: RepoChanges; review: Review }) 
 }
 
 export function ChangesPanel({ s }: { s: Session }) {
-  const qc = useQueryClient();
-  const [scope, setScope] = useState("all");
-  const q = useQuery({
-    queryKey: ["changes", s.id, scope],
-    queryFn: async () => {
-      const c = await get<Changes>(`/sessions/${s.id}/changes?scope=${scope}`);
-      qc.invalidateQueries({ queryKey: ["session", s.id] }); // totals, and it may have been resumed
-      return c;
-    },
-    // Loading resumes a paused session, so only do it when asked to.
-    staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false, retry: false,
-  });
-  const reload = () => qc.invalidateQueries({ queryKey: ["changes", s.id] });
-  const busy = s.status === "running" || s.status === "waiting_permission" || s.status === "starting";
-  const repos = q.data?.repos ?? [];
-  const toast = useToast();
   const nav = useNavigate();
-  const [comments, setComments] = useDraft<Comment[]>(`review.${s.id}`, []);
+  const { q, repos, scope, setScope, reload, review, send, discard } = useChanges(s, () => { if (innerWidth < 1280) nav(`/sessions/${s.id}`); }); // the chat is hidden
+  const { comments } = review;
   // ] and [ move between the files, from the one with the focus.
   const list = useRef<HTMLDivElement>(null);
   const jump = (by: number) => {
@@ -229,21 +215,6 @@ export function ChangesPanel({ s }: { s: Session }) {
   };
   useShortcut("nextFile", () => jump(1));
   useShortcut("prevFile", () => jump(-1));
-  const review: Review = {
-    comments,
-    add: (c) => setComments((l) => [...l, { ...c, id: `${Date.now()}-${l.length}` }]),
-    remove: (id) => setComments((l) => l.filter((c) => c.id !== id)),
-  };
-  const send = useMutation({
-    mutationFn: () => post(`/sessions/${s.id}/prompt`, { text: commentsMessage(comments) }),
-    onSuccess: () => {
-      setComments([]);
-      toast(busy ? "Your comments are sent when the agent is done" : "Comments sent");
-      qc.invalidateQueries({ queryKey: ["session", s.id] });
-      if (innerWidth < 1280) nav(`/sessions/${s.id}`); // the chat is hidden
-    },
-    onError: (e) => toast((e as Error).message, "error"),
-  });
   return (
     <div className="flex h-full flex-col" data-testid="changes">
       <PanelBar title="Changes">
@@ -263,12 +234,12 @@ export function ChangesPanel({ s }: { s: Session }) {
         {q.isLoading && <p className="flex items-center gap-2 text-ink-soft"><Spinner /> {s.workspace_status === "running" ? "Looking for changes…" : "Opening the environment…"}</p>}
         <ErrorText error={q.error} />
         {q.data && repos.length === 0 && <p className="py-2 text-ink-soft">This session has no Git repositories.</p>}
-        {repos.map((r) => <Repo key={r.path} s={s} r={r} review={review} />)}
+        {repos.map((r) => <Repo key={r.path} s={s} r={r} review={review} File={FileDiff} />)}
       </div>
       {comments.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2.5" data-testid="review">
           <span className="flex-1 text-ink-soft">{comments.length} comment{comments.length > 1 ? "s" : ""}</span>
-          <Button size="sm" variant="ghost" disabled={send.isPending} onClick={() => setComments([])}>Discard</Button>
+          <Button size="sm" variant="ghost" disabled={send.isPending} onClick={discard}>Discard</Button>
           <Button size="sm" variant="primary" busy={send.isPending} disabled={s.status === "starting"} onClick={() => send.mutate()}>Send to the agent</Button>
         </div>
       )}
