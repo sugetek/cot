@@ -1,22 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef, useState, type ReactNode } from "react";
-import { del, get, post, type Command, type ImageData, type QueuedMessage } from "../lib/api";
-import { useDraft } from "../lib/draft";
-import { loadImages, useImages } from "../lib/images";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { del, post, type Command, type QueuedMessage } from "../lib/api";
+import { useComposer } from "../lib/composer";
 import { AttachButton, Attachments } from "./Attachments";
 import { Button, cx, ErrorText, floatCls, sendCls, SendIcon, Spinner, StopIcon, useToast } from "./ui";
 import { ariaKeys, tip, useCommands, useShortcut } from "../lib/keys";
-
-type Suggestion = { insert: string; label: string; note?: string };
-
-// What is being typed at the cursor: "/command" at the start or "@file".
-function trigger(text: string, at: number): { kind: "/" | "@"; query: string; from: number } | null {
-  const before = text.slice(0, at);
-  const cmd = /^\/(\S*)$/.exec(before);
-  if (cmd) return { kind: "/", query: cmd[1], from: 0 };
-  const file = /(?:^|\s)@(\S*)$/.exec(before);
-  return file ? { kind: "@", query: file[1], from: at - file[1].length - 1 } : null;
-}
 
 // Messages that wait for the agent, or that a stopped turn left behind.
 function Queue({ id, queue, running, onEdit }: { id: string; queue: QueuedMessage[]; running: boolean; onEdit: (m: QueuedMessage) => Promise<void> }) {
@@ -58,60 +46,10 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
   left?: ReactNode; // beside the attach button
   children?: ReactNode; // options, left of the send button
 }) {
-  const qc = useQueryClient();
-  const [text, setText] = useDraft(id, "");
-  const img = useImages();
-  const [at, setAt] = useState(0);
-  const [pick, setPick] = useState(0);
-  const [closed, setClosed] = useState(false);
-  const box = useRef<HTMLTextAreaElement>(null);
-
-  const send = useMutation({
-    mutationFn: (m: { text: string; images: ImageData[] }) => post(`/sessions/${id}/prompt`, m),
-    // Cleared at once, so that the next message can be typed meanwhile.
-    onMutate: () => { setText(""); img.setImages([]); },
-    onError: (_, m) => { setText((t) => t || m.text); img.setImages((l) => (l.length ? l : m.images)); },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["sessions"] });
-      qc.invalidateQueries({ queryKey: ["session", id] });
-    },
-  });
-  const starting = status === "starting" && !send.isPending;
-  const submit = () => {
-    const t = text.trim();
-    if ((t || img.images.length) && !starting && !send.isPending) send.mutate({ text: t, images: img.images });
-  };
-  const edit = async (m: QueuedMessage) => {
-    const images = await loadImages(id, m.images);
-    await del(`/sessions/${id}/queue/${m.id}`); // fails if it was sent meanwhile
-    setText((t) => [m.text, t].filter(Boolean).join("\n\n"));
-    img.setImages((l) => [...images, ...l]);
-    box.current?.focus();
-  };
-  const empty = !text.trim() && !img.images.length;
-  // One button: Stop, until there is something to send.
-  const canStop = starting || (running && empty && !send.isPending);
+  const { box, text, img, send, starting, submit, edit, empty, canStop, options, sel, accept, change, setAt, suggestKey } = useComposer({ id, status, running, commands });
   const write = () => box.current?.focus();
   useShortcut("compose", write);
   useCommands([{ id: "compose", label: "Write a message", group: "Message", keys: "compose", run: write }]);
-
-  const tr = closed ? null : trigger(text, at);
-  const files = useQuery({ queryKey: ["files", id], queryFn: () => get<string[]>(`/sessions/${id}/files`), enabled: tr?.kind === "@", staleTime: 15_000 });
-  const query = tr?.query.toLowerCase();
-  const options = useMemo<Suggestion[]>(() => {
-    if (!tr) return [];
-    if (tr.kind === "/") return commands.filter((c) => c.name.toLowerCase().includes(query!)).slice(0, 8).map((c) => ({ insert: `/${c.name} `, label: `/${c.name}`, note: c.description }));
-    // Matches in the file name first.
-    const rank = (f: string) => (f.slice(f.lastIndexOf("/") + 1).toLowerCase().includes(query!) ? 0 : 1);
-    return (files.data ?? []).filter((f) => f.toLowerCase().includes(query!)).sort((a, b) => rank(a) - rank(b) || a.length - b.length).slice(0, 8).map((f) => ({ insert: `@${f} `, label: f }));
-  }, [tr?.kind, query, commands, files.data]); // eslint-disable-line
-  const sel = Math.min(pick, options.length - 1);
-  const accept = (s: Suggestion) => {
-    const next = text.slice(0, tr!.from) + s.insert;
-    setText(next + text.slice(at));
-    setAt(next.length);
-    requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(next.length, next.length); });
-  };
 
   return (
     <div className="mx-auto w-full max-w-3xl px-3 pt-2 pb-3 sm:px-5 sm:pb-4">
@@ -139,24 +77,11 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
             rows={Math.min(8, Math.max(1, text.split("\n").length))}
             placeholder={starting ? "Setting up…" : status === "ended" ? "Send a message to continue…" : running ? "Add a message for when the agent is done" : "Message the agent (@ file, / command)"}
             value={text}
-            onChange={(e) => { setText(e.target.value); setAt(e.target.selectionStart); setPick(0); setClosed(false); }}
+            onChange={(e) => change(e.target.value, e.target.selectionStart)}
             onSelect={(e) => setAt(e.currentTarget.selectionStart)}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
-              if (options.length > 0) {
-                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                  e.preventDefault();
-                  setPick((sel + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length);
-                  return;
-                }
-                if (e.key === "Escape") { e.preventDefault(); setClosed(true); return; }
-                // Enter sends a command that is already complete.
-                if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && options[sel].insert.trim() !== text.trim())) {
-                  e.preventDefault();
-                  accept(options[sel]);
-                  return;
-                }
-              }
+              if (suggestKey(e)) return;
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 submit();

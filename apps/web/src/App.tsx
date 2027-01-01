@@ -1,14 +1,15 @@
 import { AutomationEditor, AutomationsPage } from "./pages/Automations";
 import { useEffect, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useMatch } from "react-router";
-import { useAlerts, useCredentialAlerts } from "./lib/alerts";
+import { useAlerts, useCredentialAlerts, useNotificationTaps } from "./lib/alerts";
 import { runCommand, tip, useCommands, useShortcut } from "./lib/keys";
 import { useLocal } from "./lib/cloud";
 import { useMe } from "./lib/hooks";
 import { Button, cx, Panel, Spinner, Tooltips } from "./components/ui";
 import { Keyboard } from "./components/Keyboard";
 import { NewSessionPage } from "./pages/NewSession";
-import { SessionList, SessionPage, useSessions } from "./pages/Session";
+import { useSessions } from "./lib/sessions";
+import { SessionList, SessionPage } from "./pages/Session";
 import { SignInPage } from "./pages/SignIn";
 import { DevSwitcher, rememberPage, SettingsNav, SettingsPage, settingsLink } from "./pages/Settings";
 
@@ -78,6 +79,7 @@ function Alerts() {
   const open = useMatch("/sessions/:id/*")?.params.id;
   useAlerts(useSessions().data, open);
   useCredentialAlerts();
+  useNotificationTaps();
   return null;
 }
 

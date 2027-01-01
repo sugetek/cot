@@ -1,0 +1,76 @@
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo } from "react";
+import { useVisible } from "./alerts";
+import { cloudID, get, isCloud, post, serverID, type Session } from "./api";
+import { useCloudSessions } from "./cloud";
+
+const useOwnSessions = () => useQuery({ queryKey: ["sessions"], queryFn: () => get<Session[]>("/sessions"), refetchInterval: 5000, refetchIntervalInBackground: true });
+
+// All sessions: in a local Cot, also those on the server. One that moved is
+// there twice, and only the copy that goes on is listed.
+export function useSessions() {
+  const here = useOwnSessions();
+  const there = useCloudSessions().data;
+  const data = useMemo(() => {
+    if (!here.data || !there) return here.data;
+    const live = there.filter((s) => !s.moved);
+    const ids = new Set(live.map((s) => s.id));
+    return [...here.data.filter((s) => !(s.moved?.session && ids.has(cloudID(s.moved.session)))), ...live]
+      .sort((a, b) => Date.parse(b.active_at) - Date.parse(a.active_at));
+  }, [here.data, there]);
+  return { data, error: here.error };
+}
+
+// The copy here of a session that this computer sent to the server.
+export const useOriginal = (id: string) => useOwnSessions().data?.find((s) => isCloud(id) && s.moved?.session === serverID(id));
+
+// The session this one was forked from, and its own forks.
+export function useRelated(s?: Session) {
+  const all = useSessions().data;
+  return useMemo(() => ({
+    origin: s?.forked_from ? all?.find((x) => x.id === s.forked_from) : undefined,
+    forks: s ? (all ?? []).filter((x) => x.forked_from === s.id) : [],
+  }), [all, s?.id, s?.forked_from]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+export function patchSessions(qc: QueryClient, f: (l: Session[]) => Session[]) {
+  for (const k of [["sessions"], ["sessions", "cloud"]]) qc.setQueryData<Session[]>(k, (l) => l && f(l));
+}
+
+// Looking at a finished session makes it read.
+export function useSeen(s?: Session) {
+  const qc = useQueryClient();
+  const visible = useVisible();
+  const id = s?.id ?? "";
+  const unread = !!s?.unread && visible;
+  useEffect(() => {
+    if (!unread) return;
+    const seen = (s: Session) => (s.id === id ? { ...s, unread: false } : s);
+    post(`/sessions/${id}/seen`).then(() => {
+      qc.setQueryData<Session>(["session", id], (s) => s && seen(s));
+      patchSessions(qc, (l) => l.map(seen));
+    }, () => {});
+  }, [unread, id, qc]);
+}
+
+export const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+// The repositories picked for a session, or else those found in its sandbox.
+export const repoNames = (s: Session) => (s.repos?.length ? s.repos : (s.changes?.git ?? []).map((r) => r.name));
+// The repository the agent works in, or else the environment.
+export const place = (s: Session) => (repoNames(s).length ? baseName(repoNames(s)[0]) : s.cwd && s.cwd !== "/home/dev" ? baseName(s.cwd) : s.environment);
+
+// A session in a folder of this computer has no sandbox to copy.
+export const canFork = (s: Session) => !s.folder && !s.moved && s.workspace_status !== "error";
+
+// Sessions that work on this computer have a folder; one that moved is in the
+// cloud.
+export const inCloud = (s: Session) => !s.folder || !!s.moved;
+
+export const groups: { name: string; has: (s: Session) => boolean }[] = [
+  { name: "Waiting on you", has: (s) => s.status === "waiting_permission" },
+  { name: "Working", has: (s) => s.status === "running" || s.status === "starting" },
+  { name: "Recent", has: (s) => s.status === "idle" || s.status === "ended" },
+];
+
+// In the order of the rail.
+export const ordered = (l: Session[]) => groups.flatMap((g) => l.filter(g.has));

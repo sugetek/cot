@@ -1,17 +1,20 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, Navigate, NavLink, useLocation, useNavigate, useParams } from "react-router";
-import { ApiError, cloudID, del, get, isCloud, post, serverID, type Session, type Work } from "../lib/api";
-import { useVisible } from "../lib/alerts";
-import { Badge, barCls, Button, Caution, cx, DoneMark, Empty, ErrorText, Field, inputCls, menuItemCls, Modal, Popover, Spinner, timeAgo, useToast } from "../components/ui";
+import { ApiError, cloudID, get, isCloud, post, serverID, type Session } from "../lib/api";
+import { Badge, barCls, Button, cx, DoneMark, Empty, ErrorText, menuItemCls, Popover, Spinner, timeAgo } from "../components/ui";
 import { ChangesPanel, PRMark } from "../components/Changes";
-import { PlanPanel, SessionBadge, Thread, type PlanDoc } from "../components/Thread";
+import { SessionBadge } from "../components/Messages";
+import { PlanPanel, Thread } from "../components/Thread";
+import type { PlanDoc } from "../lib/conversation";
+import { canFork, groups, inCloud, place, repoNames, useOriginal, useRelated, useSeen, useSessions } from "../lib/sessions";
+import { DeleteSessionModal, RenameModal } from "../components/SessionDialogs";
 import { FilesPanel } from "../components/Files";
 import { PreviewPanel } from "../components/Preview";
 import { PanelBar, SidePanel, useSidePanelWidth } from "../components/SidePanel";
 import { tip, useCommands, useShortcut, type ShortcutId } from "../lib/keys";
 import { Terminal } from "../components/Terminal";
-import { Details, useCopyBranch, type Related } from "../components/Details";
+import { Details, useCopyBranch } from "../components/Details";
 import { ForkModal } from "../components/Fork";
 import { BringBackModal, ContinueModal } from "../components/Handoff";
 import { PlaceIcon } from "../components/rows";
@@ -20,133 +23,6 @@ import { hostOf, SideContext, useCloud, useCloudSessions, useCloudTrouble, useSh
 import { useAgentName } from "../components/Options";
 import { environmentLink } from "./Environments";
 import { settingsLink } from "./Settings";
-
-const useOwnSessions = () => useQuery({ queryKey: ["sessions"], queryFn: () => get<Session[]>("/sessions"), refetchInterval: 5000, refetchIntervalInBackground: true });
-
-// All sessions: in a local Cot, also those on the server. One that moved is
-// there twice, and only the copy that goes on is listed.
-export function useSessions() {
-  const here = useOwnSessions();
-  const there = useCloudSessions().data;
-  const data = useMemo(() => {
-    if (!here.data || !there) return here.data;
-    const live = there.filter((s) => !s.moved);
-    const ids = new Set(live.map((s) => s.id));
-    return [...here.data.filter((s) => !(s.moved?.session && ids.has(cloudID(s.moved.session)))), ...live]
-      .sort((a, b) => Date.parse(b.active_at) - Date.parse(a.active_at));
-  }, [here.data, there]);
-  return { data, error: here.error };
-}
-
-// The copy here of a session that this computer sent to the server.
-const useOriginal = (id: string) => useOwnSessions().data?.find((s) => isCloud(id) && s.moved?.session === serverID(id));
-
-// The session this one was forked from, and its own forks.
-function useRelated(s?: Session): Related {
-  const all = useSessions().data;
-  return useMemo(() => ({
-    origin: s?.forked_from ? all?.find((x) => x.id === s.forked_from) : undefined,
-    forks: s ? (all ?? []).filter((x) => x.forked_from === s.id) : [],
-  }), [all, s?.id, s?.forked_from]); // eslint-disable-line react-hooks/exhaustive-deps
-}
-
-function patchSessions(qc: QueryClient, f: (l: Session[]) => Session[]) {
-  for (const k of [["sessions"], ["sessions", "cloud"]]) qc.setQueryData<Session[]>(k, (l) => l && f(l));
-}
-
-function DeleteSessionModal({ s, onClose }: { s: Session; onClose: () => void }) {
-  const qc = useQueryClient();
-  const nav = useNavigate();
-  const toast = useToast();
-  const original = useOriginal(s.id);
-  const work = useQuery({ queryKey: ["work", s.id], queryFn: () => get<Work>(`/sessions/${s.id}/work`), gcTime: 0, staleTime: 0, retry: false });
-  const unsaved = !!work.data && (!work.data.known || work.data.repos.length > 0);
-  const remove = useMutation({
-    // Only override the server's check for what is shown here.
-    mutationFn: async () => {
-      await del(`/sessions/${s.id}${unsaved ? "?force=true" : ""}`);
-      // Or the copy here would take its place in the list.
-      if (original) await del(`/sessions/${original.id}`).catch((e) => toast((e as Error).message, "error"));
-    },
-    onSuccess: () => {
-      patchSessions(qc, (l) => l.filter((x) => x.id !== s.id && x.id !== original?.id));
-      qc.invalidateQueries({ queryKey: ["sessions"] });
-      onClose();
-      nav("/");
-    },
-    onError: () => work.refetch(),
-  });
-  return (
-    <Modal title="Delete session?" onClose={onClose}>
-      <div className="space-y-4">
-        <p>
-          {s.folder ? <>This permanently deletes the conversation. The folder <span className="font-mono text-code-small break-all">{s.folder}</span> and its files stay.</>
-            : work.data?.shared
-            ? "This permanently deletes the conversation. Its files are kept, because another session uses them too."
-            : "This permanently deletes the conversation and every file in this session."}
-          {original && <> Its folder on this computer, <span className="font-mono text-code-small break-all">{original.folder}</span>, stays, without the work done in the cloud.</>}
-        </p>
-        {work.isFetching ? (
-          <p className="flex items-center gap-2 text-ink-soft"><Spinner className="size-3.5" /> Checking for unsaved work…</p>
-        ) : work.data && !work.data.known ? (
-          <Caution>Cot could not check for unsaved work. Anything not pushed will be lost.</Caution>
-        ) : unsaved ? (
-          <Caution data-testid="unsaved-work">
-            <p className="font-medium">This work is not pushed anywhere and will be lost:</p>
-            <ul className="mt-1 list-disc pl-5">
-              {work.data!.repos.map((r) => (
-                <li key={r.path}>
-                  <span className="font-mono text-code-small">{r.path}</span>{r.branch && ` (${r.branch})`}:{" "}
-                  {[
-                    r.uncommitted && `${r.uncommitted} uncommitted file${r.uncommitted > 1 ? "s" : ""}`,
-                    r.unpushed && `${r.unpushed} unpushed commit${r.unpushed > 1 ? "s" : ""}`,
-                    r.stashes && `${r.stashes} stash${r.stashes > 1 ? "es" : ""}`,
-                  ].filter(Boolean).join(", ")}
-                </li>
-              ))}
-            </ul>
-          </Caution>
-        ) : work.data && !work.data.shared && !s.folder && !s.moved ? (
-          <p className="text-ink-soft">No uncommitted or unpushed git work found.</p>
-        ) : null}
-        <ErrorText error={work.error ?? remove.error} />
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" data-autofocus onClick={onClose}>Cancel</Button>
-          <Button variant="danger" busy={remove.isPending} disabled={work.isFetching || !work.data} onClick={() => remove.mutate()}>
-            {unsaved ? "Delete anyway" : "Delete session"}
-          </Button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-function RenameModal({ s, onClose }: { s: Session; onClose: () => void }) {
-  const qc = useQueryClient();
-  const [title, setTitle] = useState(s.title);
-  const rename = useMutation({
-    mutationFn: () => post(`/sessions/${s.id}/title`, { title }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["session", s.id] });
-      qc.invalidateQueries({ queryKey: ["sessions"] });
-      onClose();
-    },
-  });
-  return (
-    <Modal title="Rename session" onClose={onClose}>
-      <form className="space-y-4" onSubmit={(e: FormEvent) => { e.preventDefault(); rename.mutate(); }}>
-        <Field label="Name">
-          <input className={inputCls} value={title} maxLength={200} autoFocus onFocus={(e) => e.target.select()} onChange={(e) => setTitle(e.target.value)} />
-        </Field>
-        <ErrorText error={rename.error} />
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" busy={rename.isPending} disabled={!title.trim()}>Rename</Button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
 
 // The environment may be paused: resume it before connecting.
 function SessionTerminal({ id }: { id: string }) {
@@ -260,18 +136,7 @@ function SessionView({ id }: { id: string }) {
   const nav = useNavigate();
   const related = useRelated(q.data);
 
-  // Looking at a finished session makes it read.
-  const qc = useQueryClient();
-  const visible = useVisible();
-  const unread = !!q.data?.unread && visible;
-  useEffect(() => {
-    if (!unread) return;
-    const seen = (s: Session) => (s.id === id ? { ...s, unread: false } : s);
-    post(`/sessions/${id}/seen`).then(() => {
-      qc.setQueryData<Session>(["session", id], (s) => s && seen(s));
-      patchSessions(qc, (l) => l.map(seen));
-    }, () => {});
-  }, [unread, id, qc]);
+  useSeen(q.data);
 
   const side = useSidePanelWidth();
   // Panel bars leave room for the buttons that sit over them.
@@ -454,19 +319,6 @@ function SessionView({ id }: { id: string }) {
   );
 }
 
-const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-// The repositories picked for a session, or else those found in its sandbox.
-const repoNames = (s: Session) => (s.repos?.length ? s.repos : (s.changes?.git ?? []).map((r) => r.name));
-// The repository the agent works in, or else the environment.
-const place = (s: Session) => (repoNames(s).length ? baseName(repoNames(s)[0]) : s.cwd && s.cwd !== "/home/dev" ? baseName(s.cwd) : s.environment);
-
-// A session in a folder of this computer has no sandbox to copy.
-const canFork = (s: Session) => !s.folder && !s.moved && s.workspace_status !== "error";
-
-// Sessions that work on this computer have a folder; one that moved is in the
-// cloud.
-const inCloud = (s: Session) => !s.folder || !!s.moved;
-
 function SessionRow({ s }: { s: Session }) {
   const waiting = s.status === "waiting_permission";
   const busy = s.status === "running" || s.status === "starting";
@@ -501,15 +353,6 @@ function SessionRow({ s }: { s: Session }) {
     </NavLink>
   );
 }
-
-const groups: { name: string; has: (s: Session) => boolean }[] = [
-  { name: "Waiting on you", has: (s) => s.status === "waiting_permission" },
-  { name: "Working", has: (s) => s.status === "running" || s.status === "starting" },
-  { name: "Recent", has: (s) => s.status === "idle" || s.status === "ended" },
-];
-
-// In the order of the rail.
-export const ordered = (l: Session[]) => groups.flatMap((g) => l.filter(g.has));
 
 // Why the list may lack the sessions of the server.
 function CloudNote() {
