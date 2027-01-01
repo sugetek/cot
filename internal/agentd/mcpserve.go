@@ -45,8 +45,14 @@ var mcpTools = []map[string]any{
 }
 
 // ServeMCP serves cot's MCP server on r and w (`cot-agent mcp`). It asks the
-// agent at addr, as the session that token belongs to.
-func ServeMCP(r io.Reader, w io.Writer, addr, token, version string) error {
+// agent at addr, as the session that token belongs to. memory adds the tools
+// for the user's notes.
+func ServeMCP(r io.Reader, w io.Writer, addr, token, version string, memory bool) error {
+	instructions, tools := mcpInstructions, mcpTools
+	if memory {
+		instructions += " " + memoryInstructions
+		tools = append(tools[:len(tools):len(tools)], memoryTools...)
+	}
 	t := &toolClient{base: "http://" + addr, token: token}
 	conn := acp.NewConn(r, w, func(ctx context.Context, method string, params json.RawMessage) (any, error) {
 		switch method {
@@ -62,12 +68,12 @@ func ServeMCP(r io.Reader, w io.Writer, addr, token, version string) error {
 				"protocolVersion": p.ProtocolVersion,
 				"capabilities":    map[string]any{"tools": map[string]any{}},
 				"serverInfo":      map[string]string{"name": ToolServerName, "version": version},
-				"instructions":    mcpInstructions,
+				"instructions":    instructions,
 			}, nil
 		case "ping":
 			return map[string]any{}, nil
 		case "tools/list":
-			return map[string]any{"tools": mcpTools}, nil
+			return map[string]any{"tools": tools}, nil
 		case "tools/call":
 			var p struct {
 				Name      string          `json:"name"`
@@ -103,7 +109,7 @@ func (t *toolClient) call(ctx context.Context, name string, args json.RawMessage
 	switch name {
 	case "get_environment":
 		var env proto.EnvironmentInfo
-		if err := t.do(ctx, "GET", nil, &env); err != nil {
+		if err := t.do(ctx, "GET", "environment", nil, &env); err != nil {
 			return "", err
 		}
 		b, _ := json.MarshalIndent(env, "", "  ")
@@ -122,15 +128,25 @@ func (t *toolClient) call(ctx context.Context, name string, args json.RawMessage
 		var res struct {
 			Message string `json:"message"`
 		}
-		if err := t.do(ctx, "POST", c, &res); err != nil {
+		if err := t.do(ctx, "POST", "environment", c, &res); err != nil {
 			return "", err
 		}
 		return res.Message, nil
 	}
+	if req, ok, err := memoryCall(name, args); ok {
+		if err != nil {
+			return "", err
+		}
+		var res struct {
+			Message string `json:"message"`
+		}
+		err := t.do(ctx, "POST", "memory", req, &res)
+		return res.Message, err
+	}
 	return "", fmt.Errorf("unknown tool %q", name)
 }
 
-func (t *toolClient) do(ctx context.Context, method string, body, out any) error {
+func (t *toolClient) do(ctx context.Context, method, path string, body, out any) error {
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -139,7 +155,7 @@ func (t *toolClient) do(ctx context.Context, method string, body, out any) error
 		}
 		rd = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, t.base+"/v1/tool/environment", rd)
+	req, err := http.NewRequestWithContext(ctx, method, t.base+"/v1/tool/"+path, rd)
 	if err != nil {
 		return err
 	}

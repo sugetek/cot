@@ -102,6 +102,17 @@ Cot shares environments across a team while strictly isolating each user's crede
   - Maintainers can set an environment's network policy to an **allowlist** of hostnames (agent and GitHub hosts remain allowed). Restricted sandboxes have no network interface and route solely through the per-sandbox proxy; blocked hosts surface as notices in the session.
 - **Role-based access & audit log:** Two roles (`admin`, `member`) plus per-environment maintainers, enforced by one centralized policy (`authz.Can`). Sandboxes, sessions, and credentials are strictly owner-only—even admins receive `404` on another user's session. Security-relevant actions write to an append-only audit log. Offboarding a user revokes access, removes their sandboxes, and wipes their vault.
 
+## Memory
+
+Cot keeps short notes that outlive a session, so that you do not have to say the same thing twice. They work with every agent.
+
+- **What is in it:** notes about you, for all your sessions, and notes about a project, for sessions with that repository. A note is up to 300 characters, and you can have 200.
+- **How agents get it:** the notes that bear on a session go to its agent with the first message, up to about 8 KB. The thread shows your message as you wrote it. Agents find the other notes by search.
+- **Adding notes:** tell an agent to remember something, or write a note in **Settings → Memory**. Agents have the tools `remember`, `forget` and `search_memory` from Cot's own MCP server, and may ask before they use them, as their permission mode says. They note what you state as a lasting preference or decision; Cot does not yet go through finished sessions by itself.
+- **Staying in control:** the thread shows each note an agent saves, changes or deletes, with **Undo**. In Settings you read, edit and delete all of them, see the session each came from, or turn memory off.
+- **Limits that protect you:** notes are yours alone, and admins cannot read them in Cot. Cot refuses a note with the value of one of your secrets, or with something that looks like a key. Runs of automations read the notes but cannot change them, because their input may come from others. An automation that answers in public can repeat what a note says.
+- **Not available for local folders yet:** there, Claude Code keeps its own memory as usual. In sandboxes, where that would be lost with the session, Cot turns it off while yours is on.
+
 ## Customization: Skills & MCP Servers
 
 Customize agent behavior across sessions without rebuilding environments:

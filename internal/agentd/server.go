@@ -116,6 +116,13 @@ func (s *Server) Handler() http.Handler {
 		}
 		opErr(w, sess.ResolvePermission(req))
 	}))
+	mux.HandleFunc("POST /v1/sessions/{id}/memory", withSession(func(w http.ResponseWriter, r *http.Request, sess *Session) {
+		var req proto.MemoryAnswer
+		if !decode(w, r, &req) {
+			return
+		}
+		opErr(w, sess.AnswerMemory(req))
+	}))
 	mux.HandleFunc("POST /v1/sessions/{id}/mode", withSession(func(w http.ResponseWriter, r *http.Request, sess *Session) {
 		var req proto.ModeReq
 		if !decode(w, r, &req) {

@@ -40,6 +40,8 @@ const (
 	KindTitle           = "session.title"  // the agent named the session (TitlePayload)
 	KindUsage           = "session.usage"  // context usage; also sent ephemerally
 	KindQuota           = "agent.quota"    // the account's plan limits (QuotaPayload)
+	KindMemoryRequest   = "memory.request" // the agent asks for or changes notes (MemoryRequest); answered with MemoryAnswer
+	KindMemory          = "memory.changed" // a note was saved, changed or forgotten (MemoryPayload); recorded by cotd
 	KindAgentSwitched   = "session.agent"  // another agent took over (AgentSwitchedPayload); recorded by cotd
 )
 
@@ -77,6 +79,40 @@ type StartSessionReq struct {
 	// Environment is the session's environment. With it, the agent gets cot's
 	// own MCP server, whose tools read it and propose changes to it.
 	Environment *EnvironmentInfo `json:"environment,omitempty"`
+	// Memory gives the agent cot's tools for the user's notes.
+	Memory bool `json:"memory,omitempty"`
+}
+
+// What an agent can ask of the user's notes.
+const (
+	MemorySave   = "save" // or change, with an ID
+	MemoryForget = "forget"
+	MemorySearch = "search"
+)
+
+// MemoryRequest is a call of one of cot's memory tools. cotd keeps the notes.
+type MemoryRequest struct {
+	RequestID string `json:"request_id"`
+	Op        string `json:"op"`
+	ID        string `json:"id,omitempty"`    // the note to change or forget
+	Text      string `json:"text,omitempty"`  // of the note, or to search for
+	About     string `json:"about,omitempty"` // user, project, or one of the session's repositories
+}
+
+// MemoryAnswer is what came of a MemoryRequest, in words for the agent.
+type MemoryAnswer struct {
+	RequestID string `json:"request_id"`
+	Message   string `json:"message,omitempty"`
+	Error     string `json:"error,omitempty"`
+}
+
+// MemoryPayload tells the thread what the agent did to a note.
+type MemoryPayload struct {
+	Action  string `json:"action"` // saved | changed | forgotten
+	ID      string `json:"id"`
+	Text    string `json:"text"`
+	Project string `json:"project,omitempty"`
+	Before  string `json:"before,omitempty"` // the text that a change replaced
 }
 
 // EnvironmentInfo is what an agent may know of its session's environment.

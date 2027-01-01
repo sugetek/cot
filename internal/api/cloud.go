@@ -21,6 +21,7 @@ var cloudRequests = []string{
 	"POST /sessions/{id}/queue/{message}/send", "DELETE /sessions/{id}/queue/{message}",
 	"GET /environments", "GET /environments/{name}",
 	"GET /harnesses", "GET /harness-options", "GET /auth",
+	"GET /memory", "POST /memory/notes", "PUT /memory/notes/{id}", "DELETE /memory/notes/{id}", // Undo in a thread
 	"GET /github/repos", "GET /github/branches",
 }
 

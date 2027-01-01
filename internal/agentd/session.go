@@ -59,6 +59,7 @@ type Session struct {
 	thoughtBuf strings.Builder
 	perms      map[string]chan proto.PermissionReq // request id -> answer (no option = cancelled)
 	env        *proto.EnvironmentInfo              // the session's environment, for cot's own tools
+	memory     map[string]chan proto.MemoryAnswer  // calls of the memory tools that wait for cotd; nil without these tools
 	toolToken  string                              // authenticates cot's own MCP server
 	loading    bool
 	images     bool                // the harness accepts images

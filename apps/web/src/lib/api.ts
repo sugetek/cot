@@ -74,6 +74,18 @@ export type Skill = {
 
 export type NameValue = { name: string; value: string };
 
+// A note that the user's new sessions get.
+export type Memory = {
+  id: string;
+  project?: string; // such as owner/name on GitHub; none: about the person
+  text: string;
+  session_id?: string; // whose agent wrote it
+  created_at: string;
+  updated_at: string;
+};
+
+export type MemoryState = { on: boolean; notes: Memory[] };
+
 export type MCPServer = {
   scope: "global" | "personal";
   name: string;

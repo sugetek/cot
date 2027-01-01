@@ -20,7 +20,7 @@ func mcpClient(t *testing.T, addr, tok string) *acp.Conn {
 	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
-	go func() { _ = ServeMCP(inR, outW, addr, tok, "test"); outW.Close() }()
+	go func() { _ = ServeMCP(inR, outW, addr, tok, "test", true); outW.Close() }()
 	t.Cleanup(func() { inW.Close() })
 	c := acp.NewConn(outR, inW, nil)
 	if err := c.Call(context.Background(), "initialize", map[string]any{"protocolVersion": "2025-06-18"}, nil); err != nil {
@@ -112,7 +112,7 @@ func TestProposeEnvironmentChange(t *testing.T) {
 			Name string `json:"name"`
 		} `json:"tools"`
 	}
-	if err := mcp.Call(context.Background(), "tools/list", map[string]any{}, &list); err != nil || len(list.Tools) != 2 {
+	if err := mcp.Call(context.Background(), "tools/list", map[string]any{}, &list); err != nil || len(list.Tools) != 5 {
 		t.Fatalf("tools: %+v %v", list, err)
 	}
 	if r := callTool(t, mcp, "get_environment", map[string]any{}); r.IsError || !strings.Contains(r.Content[0].Text, "apt-get install -y git") {

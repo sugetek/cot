@@ -418,6 +418,35 @@ func (s *Server) Handler() http.Handler {
 		q := r.URL.Query()
 		return nil, svc.DeleteSkill(r.Context(), u, service.SkillReq{Scope: q.Get("scope"), Name: q.Get("name")})
 	}))
+	m.HandleFunc("GET "+v+"/memory", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return svc.GetMemory(r.Context(), u)
+	}))
+	m.HandleFunc("PUT "+v+"/memory", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		var req struct {
+			On bool `json:"on"`
+		}
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return nil, svc.SetMemoryOn(r.Context(), u, req.On)
+	}))
+	m.HandleFunc("POST "+v+"/memory/notes", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		var req service.MemoryReq
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return svc.AddMemory(r.Context(), u, req)
+	}))
+	m.HandleFunc("PUT "+v+"/memory/notes/{id}", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		var req service.MemoryReq
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return svc.UpdateMemory(r.Context(), u, r.PathValue("id"), req)
+	}))
+	m.HandleFunc("DELETE "+v+"/memory/notes/{id}", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return nil, svc.DeleteMemory(r.Context(), u, r.PathValue("id"))
+	}))
 	m.HandleFunc("GET "+v+"/mcp-servers", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return svc.ListMCPServers(r.Context(), u)
 	}))

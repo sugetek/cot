@@ -7,6 +7,7 @@ import { useShared } from "../lib/cloud";
 import type { Conversation, EnvChange, Item, Permission, PlanEntry, Tool, ToolContent } from "../lib/conversation";
 import { changedLines, diffTotals } from "../lib/diff";
 import { Totals } from "./Changes";
+import { MemoryLine } from "./Memory";
 import { useAgentName } from "./Options";
 import { Badge, Caution, Chevron, CopyButton, cx, ErrorText, Spinner } from "./ui";
 
@@ -436,6 +437,8 @@ export function Messages({ id, c }: { id: string; c: Conversation }) {
             : it.level === "warn" ? <Caution key={it.key}>{it.text}</Caution>
             : it.level === "note" ? <p key={it.key} className="text-caption break-words text-ink-soft" data-testid="note">{it.text}</p>
             : null; // progress: see below
+        case "memory":
+          return <MemoryLine key={it.key} item={it} />;
         case "switched":
           if (it.reason === "limit") {
             const what = it.limit ? it.limit.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()) : "plan limit";

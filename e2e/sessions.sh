@@ -3,7 +3,7 @@
 # alice (the UI knows her by the uid owning the loopback connection). Uses the
 # built-in echo agent, so no AI account is needed, and a fake GitHub.
 # Covers starting, approving, queueing, the terminal, repositories and forks, pull
-# requests, files, previews, pause and resume, skills, MCP servers, automations, secrets, the environment's page and startup script, the web
+# requests, files, previews, pause and resume, memory, skills, MCP servers, automations, secrets, the environment's page and startup script, the web
 # guards, and that bob and the admin cannot see alice's sessions.
 #
 # Usage: sudo e2e/sessions.sh   (see e2e/README.md)
@@ -108,6 +108,7 @@ check "bob adds his own" test "$(mcp bob '{"scope":"personal","name":"e2e-bob","
 section "browser as alice: start an echo session, approval, terminal"
 if browse create; then ok "UI flow as alice"; else bad "UI flow as alice"; fi
 if browse phone; then ok "the phone layout: start, approve, switch the mode, look around, delete"; else bad "the phone layout: start, approve, switch the mode, look around, delete"; fi
+if browse memory; then ok "memory: notes by hand and by the agent reach the next session"; else bad "memory: notes by hand and by the agent reach the next session"; fi
 
 SID=$(sed -n 's#.*/sessions/##p' "$ARTIFACTS/session-url" 2>/dev/null || true)
 section "isolation (session $SID)"

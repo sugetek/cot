@@ -28,6 +28,7 @@ type session struct {
 	model  string
 	effort string
 	used   int
+	tools  *toolServer // cot's own MCP server
 	cancel context.CancelFunc
 }
 
@@ -80,7 +81,7 @@ func (a *agent) handle(ctx context.Context, method string, params json.RawMessag
 		recordMCP(p.MCPServers)
 		id := fmt.Sprintf("echo-%d", time.Now().UnixNano())
 		a.mu.Lock()
-		s := &session{cwd: p.Cwd, mode: "ask", model: "small", effort: "low"}
+		s := &session{cwd: p.Cwd, mode: "ask", model: "small", effort: "low", tools: cotTools(p.MCPServers)}
 		a.sessions[id] = s
 		a.mu.Unlock()
 		go a.update(id, map[string]any{"sessionUpdate": "available_commands_update", "availableCommands": []map[string]string{
@@ -181,6 +182,18 @@ func (a *agent) handle(ctx context.Context, method string, params json.RawMessag
 				a.update(p.SessionID, map[string]any{"sessionUpdate": "session_info_update"})
 				a.update(p.SessionID, map[string]any{"sessionUpdate": "session_info_update", "title": text[0]})
 				a.update(p.SessionID, map[string]any{"sessionUpdate": "session_info_update", "title": name})
+			}
+		}
+		// For tests of cot's memory tools: use them as an AI agent would.
+		// What the user wrote comes last, after what Cot puts before it.
+		if all := strings.Join(text, " "); s.tools != nil {
+			if note, ok := strings.CutPrefix(all[strings.LastIndex(all, "\n")+1:], "remember that "); ok {
+				answer, err := s.tools.call(ctx, "remember", map[string]string{"text": note, "about": "user"})
+				if err != nil {
+					answer = err.Error()
+				}
+				a.stream(ctx, p.SessionID, "agent_message_chunk", answer)
+				return map[string]any{"stopReason": "end_turn"}, nil
 			}
 		}
 		tctx, cancel := context.WithCancel(ctx)
@@ -368,6 +381,72 @@ func merge(a, b map[string]any) map[string]any {
 		a[k] = v
 	}
 	return a
+}
+
+// toolServer is how to start cot's own MCP server.
+type toolServer struct {
+	command string
+	args    []string
+	env     []string
+}
+
+func cotTools(servers []json.RawMessage) *toolServer {
+	for _, raw := range servers {
+		var m struct {
+			Name    string   `json:"name"`
+			Command string   `json:"command"`
+			Args    []string `json:"args"`
+			Env     []struct {
+				Name  string `json:"name"`
+				Value string `json:"value"`
+			} `json:"env"`
+		}
+		if json.Unmarshal(raw, &m) == nil && m.Name == "cot" && m.Command != "" {
+			t := &toolServer{command: m.Command, args: m.Args, env: os.Environ()}
+			for _, x := range m.Env {
+				t.env = append(t.env, x.Name+"="+x.Value)
+			}
+			return t
+		}
+	}
+	return nil
+}
+
+// call starts the server for one tool call and returns the answer's text.
+func (t *toolServer) call(ctx context.Context, tool string, args any) (string, error) {
+	cmd := exec.CommandContext(ctx, t.command, t.args...)
+	cmd.Env = t.env
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return "", err
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return "", err
+	}
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+	defer func() {
+		_ = in.Close()
+		_ = cmd.Wait()
+	}()
+	conn := acp.NewConn(out, in, nil)
+	if err := conn.Call(ctx, "initialize", map[string]any{"protocolVersion": "2025-06-18"}, nil); err != nil {
+		return "", err
+	}
+	var res struct {
+		Content []struct {
+			Text string `json:"text"`
+		} `json:"content"`
+	}
+	if err := conn.Call(ctx, "tools/call", map[string]any{"name": tool, "arguments": args}, &res); err != nil {
+		return "", err
+	}
+	if len(res.Content) == 0 {
+		return "", fmt.Errorf("%s gave no answer", tool)
+	}
+	return res.Content[0].Text, nil
 }
 
 // recordMCP writes the MCP servers that the session got to

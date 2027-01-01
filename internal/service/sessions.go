@@ -387,6 +387,7 @@ func (s *Service) applyEvent(ctx context.Context, sessionID string, ev proto.Eve
 		}
 		_ = s.Store.UpdateSession(ctx, sessionID, u)
 		if !p.Resumed {
+			_ = s.Store.SetMemoryDue(ctx, sessionID, true)
 			_ = s.Store.BriefFromStart(ctx, sessionID)
 		}
 		s.rememberOptions(ctx, sessionID, p.DefaultModeID)
@@ -402,6 +403,8 @@ func (s *Service) applyEvent(ctx context.Context, sessionID string, ev proto.Eve
 		if json.Unmarshal(ev.Payload, &p) == nil {
 			s.agentTitle(ctx, sessionID, p.Title)
 		}
+	case proto.KindMemoryRequest:
+		s.onMemoryRequest(ctx, sessionID, ev.Payload)
 	case proto.KindUsage:
 		_ = s.Store.UpdateSession(ctx, sessionID, store.SessionUpdate{Usage: ev.Payload})
 	case proto.KindQuota:
@@ -658,6 +661,8 @@ func (s *Service) createSession(ctx context.Context, actor *store.User, x *store
 	return s.Store.GetSession(ctx, e.ID)
 }
 
+const claudeMemoryOff = "CLAUDE_CODE_DISABLE_AUTO_MEMORY"
+
 func (s *Service) startAgentSession(ctx context.Context, owner *store.User, x *store.Sandbox, e *store.Session, dirs []string) error {
 	h, err := s.Harnesses.Get(e.HarnessID)
 	if err != nil {
@@ -666,7 +671,11 @@ func (s *Service) startAgentSession(ctx context.Context, owner *store.User, x *s
 	req := proto.StartSessionReq{ID: e.AgentRef, Harness: h.ID, Command: h.ACPCommand, Env: s.sandboxEnv(ctx, owner, x),
 		Cwd: e.Cwd, UID: 1000, ProviderSessionID: e.ProviderSessionID,
 		AdditionalDirs: dirs, ModeID: e.ModeID, Config: e.Picks, MCPServers: s.sessionMCP(ctx, owner.ID),
-		Environment: s.environmentInfo(ctx, owner, x)}
+		Environment: s.environmentInfo(ctx, owner, x), Memory: s.memoryOn(ctx, owner.ID, x)}
+	// Claude Code's own notes would stay in this sandbox, and go with it.
+	if _, set := req.Env[claudeMemoryOff]; req.Memory && !set {
+		req.Env[claudeMemoryOff] = "1"
+	}
 	if h.KeyEnv != "" && req.Env[h.KeyEnv] != "" {
 		req.AuthMethod = h.KeyMethod
 	}
