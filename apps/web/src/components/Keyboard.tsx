@@ -70,10 +70,10 @@ function Palette({ commands, onClose }: { commands: PaletteCommand[]; onClose: (
         {found.length === 0 && <li className="px-2.5 py-2 text-ink-soft">No command matches.</li>}
         {found.map((c, i) => (
           <li key={`${c.group}-${c.id}`} id={`palette-${i}`} role="option" aria-selected={i === sel}
-            className={cx("flex cursor-pointer items-center gap-3 rounded-code px-2.5 py-1.5", i === sel ? "bg-fill-hover" : "hover:bg-fill")}
+            className={cx("flex cursor-pointer items-center gap-3 rounded-code px-2.5 py-1.5 phone:min-h-11", i === sel ? "bg-fill-hover" : "hover:bg-fill")}
             onMouseMove={() => i !== sel && setPick(i)} onMouseDown={(e) => { e.preventDefault(); run(c); }}>
             <span className="min-w-0 flex-1 truncate">{c.label}</span>
-            {c.keys && <Kbd keys={shortcuts[c.keys].keys} />}
+            {c.keys && <Kbd keys={shortcuts[c.keys].keys} className="phone:hidden" />}
             <span className="shrink-0 text-caption text-ink-soft">{c.group}</span>
           </li>
         ))}

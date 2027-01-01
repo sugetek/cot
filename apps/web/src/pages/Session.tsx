@@ -25,7 +25,7 @@ import { environmentLink } from "./Environments";
 import { settingsLink } from "./Settings";
 
 // The environment may be paused: resume it before connecting.
-function SessionTerminal({ id }: { id: string }) {
+export function SessionTerminal({ id }: { id: string }) {
   const qc = useQueryClient();
   const resume = useMutation({
     mutationFn: () => post<Session>(`/sessions/${id}/resume`),
@@ -112,6 +112,22 @@ function Where({ s }: { s: Session }) {
   );
 }
 
+// Where a session works, and the sessions it is related to.
+export function SessionFacts({ s, related, onFollow, className }: { s: Session; related: ReturnType<typeof useRelated>; onFollow?: () => void; className?: string }) {
+  const agentName = useAgentName();
+  return (
+    <dl className={cx("grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1", className)}>
+      <dt className="text-ink-soft">Agent</dt><dd>{agentName(s.harness)}</dd>
+      <dt className="text-ink-soft">{s.folder ? "Folder" : "Environment"}</dt><dd className="break-all">{s.folder || s.environment || "Deleted"}</dd>
+      {!!s.repos?.length && <><dt className="text-ink-soft">{s.repos.length > 1 ? "Repositories" : "Repository"}</dt><dd className="break-all">{s.repos.join(", ")}</dd></>}
+      {s.changes?.branch && <><dt className="text-ink-soft">Branch</dt><dd className="font-mono break-all">{s.changes.branch}</dd></>}
+      <dt className="text-ink-soft">Folder</dt><dd className="font-mono break-all">{s.cwd}</dd>
+      {related.origin && <><dt className="text-ink-soft">Forked from</dt><dd><Link className="link" to={`/sessions/${related.origin.id}`} onClick={onFollow}>{related.origin.title || "New session"}</Link></dd></>}
+      {related.forks.length > 0 && <><dt className="text-ink-soft">{related.forks.length > 1 ? "Forks" : "Fork"}</dt><dd>{related.forks.map((f) => <Link key={f.id} className="link block w-fit" to={`/sessions/${f.id}`} onClick={onFollow}>{f.title || "New session"}</Link>)}</dd></>}
+    </dl>
+  );
+}
+
 const DETAILS = "cot.details";
 const ROOMY = 1000; // px: the details and a comfortable chat
 
@@ -121,7 +137,6 @@ export function SessionPage() {
 }
 
 function SessionView({ id }: { id: string }) {
-  const agentName = useAgentName();
   const shared = useShared();
   const original = useOriginal(id);
   const there = useCloudSessions().data;
@@ -259,15 +274,7 @@ function SessionView({ id }: { id: string }) {
                   {canFork(s) && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("fork"); }}>Fork…</button>}
                   <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("rename"); }}>Rename…</button>
                   <button type="button" className={cx(menuItemCls, "text-danger-text")} onClick={() => { close(); setDialog("delete"); }}>Delete…</button>
-                  <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-line px-2.5 pt-2 pb-1 text-caption">
-                    <dt className="text-ink-soft">Agent</dt><dd>{agentName(s.harness)}</dd>
-                    <dt className="text-ink-soft">{s.folder ? "Folder" : "Environment"}</dt><dd className="break-all">{s.folder || s.environment || "Deleted"}</dd>
-                    {!!s.repos?.length && <><dt className="text-ink-soft">{s.repos.length > 1 ? "Repositories" : "Repository"}</dt><dd className="break-all">{s.repos.join(", ")}</dd></>}
-                    {s.changes?.branch && <><dt className="text-ink-soft">Branch</dt><dd className="font-mono break-all">{s.changes.branch}</dd></>}
-                    <dt className="text-ink-soft">Folder</dt><dd className="font-mono break-all">{s.cwd}</dd>
-                    {related.origin && <><dt className="text-ink-soft">Forked from</dt><dd><Link className="link" to={`/sessions/${related.origin.id}`} onClick={close}>{related.origin.title || "New session"}</Link></dd></>}
-                    {related.forks.length > 0 && <><dt className="text-ink-soft">{related.forks.length > 1 ? "Forks" : "Fork"}</dt><dd>{related.forks.map((f) => <Link key={f.id} className="link block w-fit" to={`/sessions/${f.id}`} onClick={close}>{f.title || "New session"}</Link>)}</dd></>}
-                  </dl>
+                  <SessionFacts s={s} related={related} onFollow={close} className="mt-1.5 border-t border-line px-2.5 pt-2 pb-1 text-caption" />
                 </>
               )}
             </Popover>
@@ -355,7 +362,7 @@ function SessionRow({ s }: { s: Session }) {
 }
 
 // Why the list may lack the sessions of the server.
-function CloudNote() {
+export function CloudNote() {
   const cloud = useCloud().data;
   const trouble = useCloudTrouble();
   if (!cloud?.url) return null;

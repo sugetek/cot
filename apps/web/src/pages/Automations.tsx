@@ -7,7 +7,7 @@ import { choosable, OptionSelects } from "../components/Options";
 import { RepoPicker } from "../components/RepoPicker";
 import { Badge, Button, Card, Caution, ConfirmModal, CopyButton, cx, Empty, ErrorText, Field, inputCls, textareaCls, Page, Spinner, timeAgo, useToast } from "../components/ui";
 import { settingsLink } from "./Settings";
-import { modeChoices } from "./NewSession";
+import { modeChoices } from "../lib/newSession";
 
 type Req = {
   name: string; trigger: Trigger; schedule: string; timezone: string; enabled: boolean; spec: AutomationSpec;

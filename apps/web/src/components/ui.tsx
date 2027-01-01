@@ -15,7 +15,7 @@ type BtnProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
 export function Button({ variant = "secondary", size = "md", busy, className, children, disabled, ...rest }: BtnProps) {
   const base =
     "inline-flex items-center justify-center gap-1.5 rounded-control text-label whitespace-nowrap transition duration-150 enabled:active:scale-[0.97] disabled:opacity-45";
-  const sizes = { sm: "h-7 px-2.5", md: "h-8 px-3" };
+  const sizes = { sm: "h-7 px-2.5 phone:h-11 phone:px-3.5", md: "h-8 px-3 phone:h-11 phone:px-4" };
   const variants = {
     primary: "gloss bg-action text-on-action enabled:hover:opacity-90",
     secondary: "bg-raised font-medium text-ink shadow-edge enabled:hover:bg-fill",
@@ -31,7 +31,7 @@ export function Button({ variant = "secondary", size = "md", busy, className, ch
 }
 
 // The round button that sends a message.
-export const sendCls = "grid size-8 shrink-0 place-items-center rounded-pill bg-action text-on-action transition duration-150 enabled:gloss enabled:hover:opacity-90 enabled:active:scale-[0.94] disabled:bg-fill-hover disabled:text-ink-soft";
+export const sendCls = "grid size-8 phone:size-11 shrink-0 place-items-center rounded-pill bg-action text-on-action transition duration-150 enabled:gloss enabled:hover:opacity-90 enabled:active:scale-[0.94] disabled:bg-fill-hover disabled:text-ink-soft";
 
 export function SendIcon() {
   return <svg className="size-3.5" viewBox="0 0 14 14" fill="none" aria-hidden><path d="M7 11.5v-9M3.2 6.2 7 2.4l3.8 3.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
@@ -142,17 +142,17 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
 }
 
 // Form fields have the shape of buttons.
-export const inputCls = "w-full rounded-control bg-raised px-3 py-1.5 text-body text-ink shadow-edge";
+export const inputCls = "w-full rounded-control bg-raised px-3 py-1.5 phone:min-h-11 text-body text-ink shadow-edge";
 export const textareaCls = "block w-full rounded-control bg-raised px-3 py-2 text-body text-ink shadow-edge";
 
 // A select that looks like a button.
 // As wide as the chosen option, not the longest one.
-const pillBase = "h-7 max-w-48 truncate rounded-control px-2.5 [field-sizing:content] text-caption text-ink transition-colors duration-150 enabled:hover:bg-fill disabled:opacity-60";
+const pillBase = "h-7 phone:h-11 max-w-48 truncate rounded-control px-2.5 [field-sizing:content] text-caption text-ink transition-colors duration-150 enabled:hover:bg-fill disabled:opacity-60";
 // Outlined, like a secondary button.
 export const pillSelectCls = cx(pillBase, "bg-raised shadow-edge");
 // Inside a box that has its own edge, such as the composer: text and a chevron.
 export const quietSelectCls = cx(pillBase, "bg-transparent");
-export const quietPillCls = "flex h-7 max-w-full items-center gap-1.5 rounded-control px-2.5 text-caption text-ink transition-colors duration-150 enabled:hover:bg-fill disabled:opacity-60";
+export const quietPillCls = "flex h-7 phone:h-11 max-w-full items-center gap-1.5 rounded-control px-2.5 text-caption text-ink transition-colors duration-150 enabled:hover:bg-fill disabled:opacity-60";
 
 export const floatCls = "glass glass-float text-ink";
 
@@ -334,13 +334,13 @@ export function Kbd({ keys, className }: { keys: string; className?: string }) {
   );
 }
 
-export const menuItemCls = "flex w-full items-center gap-2 rounded-code px-2.5 py-1.5 text-left text-body transition-colors duration-150 hover:bg-fill disabled:opacity-45";
+export const menuItemCls = "flex phone:min-h-11 w-full items-center gap-2 rounded-code px-2.5 py-1.5 text-left text-body transition-colors duration-150 hover:bg-fill disabled:opacity-45";
 
 export function CopyButton({ text, label = "Copy", className }: { text: () => string; label?: string; className?: string }) {
   const [done, setDone] = useState(false);
   const toast = useToast();
   return (
-    <button type="button" aria-label={label} className={cx("inline-flex h-6 items-center rounded-control px-2 text-caption transition duration-150", className)}
+    <button type="button" aria-label={label} className={cx("inline-flex h-6 items-center rounded-control px-2 text-caption transition phone:h-9 duration-150", className)}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text()); // missing on plain http
@@ -413,7 +413,7 @@ export function ConfirmModal({ title, children, action, run, onClose }: { title:
 // Only an icon: its label is its tooltip, unless tip says more.
 export function IconButton({ label, tip, keys, className, children, ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string; tip?: string; keys?: ShortcutId }) {
   return (
-    <button type="button" aria-label={label} {...tipProps(tip ?? label, keys)} className={cx("grid size-7 shrink-0 place-items-center rounded-control text-ink-soft transition-colors duration-150 enabled:hover:bg-fill enabled:hover:text-ink disabled:opacity-45", className)} {...rest}>
+    <button type="button" aria-label={label} {...tipProps(tip ?? label, keys)} className={cx("grid size-7 phone:size-11 shrink-0 place-items-center rounded-control text-ink-soft transition-colors duration-150 enabled:hover:bg-fill enabled:hover:text-ink disabled:opacity-45", className)} {...rest}>
       {children}
     </button>
   );
@@ -458,7 +458,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div role="status" className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2">
+      <div role="status" className="pointer-events-none fixed bottom-4 right-4 z-[60] phone:top-16 phone:bottom-auto flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2">
         {toasts.map((t) => (
           <div
             key={t.id}

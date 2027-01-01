@@ -120,7 +120,7 @@ Run unattended coding tasks as regular sessions owned by you:
 
 ## Clients, Deployment & Multi-Machine Runners
 
-- **Web UI & PWA:** Responsive desktop and mobile interface with light/dark themes, keyboard shortcuts (`?` for help), and a command palette (`⌘K` / `Ctrl+K`). Over HTTPS (such as Tailscale), installs to your phone's home screen as a PWA.
+- **Web UI & PWA:** Separate layouts for computers and phones, light/dark themes, keyboard shortcuts (`?` for help), and a command palette (`⌘K` / `Ctrl+K`). Over HTTPS (such as Tailscale), installs to your phone's home screen as a PWA.
 - **macOS Desktop App:** Lightweight Tauri v2 wrapper with native notifications, Dock unread count, overlay title bar, keyboard menu integration, a multi-server switcher, and sessions in [local folders](#local-folders).
 - **CLI (`cot`):** Scriptable admin and user commands over `cotd`'s Unix socket (`cot environment`, `cot sandbox`, `cot auth`, `cot runner`, `cot user`, `cot audit`, with `--json` output).
 - **Flexible deployment:**

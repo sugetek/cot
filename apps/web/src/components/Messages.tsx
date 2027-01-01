@@ -314,7 +314,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
     <div className="group/code on-machine relative">
       <pre ref={pre}>{children}</pre>
       <CopyButton label="Copy code" text={() => pre.current?.innerText ?? ""}
-        className="absolute top-2 right-2 bg-machine-raised text-machine-ink opacity-0 group-hover/code:opacity-100 focus-visible:opacity-100" />
+        className="absolute top-2 right-2 phone:top-1 phone:right-1 bg-machine-raised text-machine-ink opacity-0 [@media(hover:none)]:opacity-100 group-hover/code:opacity-100 focus-visible:opacity-100" />
     </div>
   );
 }
@@ -372,7 +372,7 @@ function AgentText({ session, text, streaming, answer }: { session: string; text
       <div className="markdown text-prose" data-testid={streaming ? "agent-streaming" : "agent-message"}>
         <Markdown remarkPlugins={[remarkGfm]} components={parts}>{text}</Markdown>
       </div>
-      {answer && <CopyButton label="Copy answer" text={() => text} className="mt-1 -ml-2 text-ink-soft opacity-0 group-hover/answer:opacity-100 hover:bg-fill hover:text-ink focus-visible:opacity-100" />}
+      {answer && <CopyButton label="Copy answer" text={() => text} className="mt-1 -ml-2 text-ink-soft opacity-0 [@media(hover:none)]:opacity-100 group-hover/answer:opacity-100 hover:bg-fill hover:text-ink focus-visible:opacity-100" />}
     </div>
   );
 }

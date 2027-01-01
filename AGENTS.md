@@ -6,8 +6,9 @@ The app was called Twinbox until December 2026.
 
 ## Direction
 
-- **Single box first.** People use it on the box, or from another computer through Tailscale. Phone use, more CLI commands and more offboarding are deferred. Do not build them unless asked.
+- **Single box first.** People use it on the box, or from another computer through Tailscale. More CLI commands and more offboarding are deferred. Do not build them unless asked.
 - **Sessions, not sandboxes.** Users start, message and delete sessions. Cot manages the sandboxes, and the UI never mentions them.
+- **Two layouts.** Phones have a layout of their own (`apps/web/src/phone`), which shares parts, data and addresses with the desktop one. A feature with a screen needs a design for each.
 - **Backward compatibility is not a priority yet.** Prefer simple code to upgrade paths. Databases still upgrade through migrations.
 
 Read before larger changes: [features](docs/features.md), [architecture](docs/architecture.md), and [DESIGN.md](DESIGN.md) for anything visual. The repository layout is in the [README](README.md#repository-layout).
@@ -90,5 +91,6 @@ sudo make e2e             # both
 - Queries in `internal/store` run on SQLite and Postgres. A transaction that reads before it writes calls `tx.lock` first, because Postgres runs transactions side by side.
 - Shared UI parts live in `apps/web/src/components/ui.tsx`. Extend them before styling one page.
 - The values of DESIGN.md live in `apps/web/src/index.css`. Tailwind's own colors, text sizes, radii and shadows are turned off, so classes like `bg-slate-800` or `text-sm` do nothing. Change a value in both files.
+- What a screen does lives in hooks in `apps/web/src/lib` (`useConversation`, `useComposer`, `useNewSession`); each layout only draws it. Shared parts grow for fingers with the `phone:` variant. Do not fit a desktop screen to a phone with breakpoints.
 - The theme is set by `apps/web/public/theme.js` before the first paint. Use color roles only, so that both themes follow.
 - `npm run build` deletes `internal/web/dist/.gitkeep`. Use `make web`, which restores it, and do not commit the rest of that folder.

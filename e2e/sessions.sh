@@ -107,6 +107,7 @@ check "bob adds his own" test "$(mcp bob '{"scope":"personal","name":"e2e-bob","
 
 section "browser as alice: start an echo session, approval, terminal"
 if browse create; then ok "UI flow as alice"; else bad "UI flow as alice"; fi
+if browse phone; then ok "the phone layout: start, approve, switch the mode, look around, delete"; else bad "the phone layout: start, approve, switch the mode, look around, delete"; fi
 
 SID=$(sed -n 's#.*/sessions/##p' "$ARTIFACTS/session-url" 2>/dev/null || true)
 section "isolation (session $SID)"

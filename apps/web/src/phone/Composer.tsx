@@ -1,0 +1,78 @@
+import { useRef, useState, type ReactNode } from "react";
+import { Attachments } from "../components/Attachments";
+import { Queue } from "../components/Composer";
+import { cx, ErrorText, floatCls, sendCls, SendIcon, Spinner, StopIcon } from "../components/ui";
+import type { QueuedMessage, Command } from "../lib/api";
+import { useComposer } from "../lib/composer";
+import { useShortcut } from "../lib/keys";
+import { iconCls, PlusIcon } from "./Bar";
+import { sends, useGrow } from "./field";
+import { Divider, Row, Sheet } from "./Sheet";
+
+// One line until there is more to write. What a message rarely needs, such as
+// images or another model, is behind "+".
+export function Composer({ id, status, running, commands, queue, onStop, stopping, children }: {
+  id: string; status?: string; running: boolean; commands: Command[]; queue: QueuedMessage[]; onStop: () => void; stopping: boolean;
+  children?: ReactNode; // rows under "+"
+}) {
+  const { box, text, img, send, starting, submit, edit, empty, canStop, options, sel, accept, change, setAt, suggestKey } = useComposer({ id, status, running, commands });
+  const [more, setMore] = useState(false);
+  const files = useRef<HTMLInputElement>(null);
+  useGrow(box, 176);
+  useShortcut("compose", () => box.current?.focus());
+  // The answer needs the room that the keyboard takes.
+  const go = () => { submit(); if (matchMedia("(pointer: coarse)").matches) box.current?.blur(); };
+  return (
+    <div className="shrink-0 px-3 pt-1 pb-2.5">
+      <div className="relative">
+        {(send.error || img.error) && <div className="mb-2"><ErrorText error={send.error ?? img.error} /></div>}
+        {queue.length > 0 && !starting && <Queue id={id} queue={queue} running={running} onEdit={edit} />}
+        {options.length > 0 && (
+          <ul role="listbox" aria-label="Suggestions" className={cx(floatCls, "absolute bottom-full left-0 z-20 mb-1.5 max-h-60 w-full overflow-y-auto p-1.5")}>
+            {options.map((o, i) => (
+              <li key={o.label} role="option" aria-selected={i === sel} className={cx("flex min-h-11 flex-col justify-center rounded-code px-2.5 py-1", i === sel && "bg-fill")}
+                // Before the box loses the focus, and the keyboard goes.
+                onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} onClick={() => accept(o)}>
+                <span className="truncate font-mono text-code-small">{o.label}</span>
+                {o.note && <span className="truncate text-caption text-ink-soft">{o.note}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="glass p-1 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft" {...img.drop}>
+          <Attachments images={img.images} onRemove={img.remove} />
+          <div className="flex items-end">
+            <button type="button" aria-label="Images and options" aria-haspopup="dialog" className={cx(iconCls, "rounded-pill!")} onClick={() => setMore(true)}><PlusIcon /></button>
+            <textarea ref={box} aria-label="Message" rows={1} enterKeyHint="enter" className="min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-prose leading-6 outline-none"
+              placeholder={starting ? "Setting up…" : running ? "Add a message for later" : "Message the agent"}
+              value={text} onChange={(e) => change(e.target.value, e.target.selectionStart)} onSelect={(e) => setAt(e.currentTarget.selectionStart)}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || suggestKey(e)) return;
+                if (sends(e)) { e.preventDefault(); go(); }
+              }} />
+            {canStop ? (
+              // The second tap of a double tap on Send must not stop the turn.
+              <button key="stop" type="button" aria-label="Stop" disabled={stopping} className={sendCls} onClick={(e) => { if (e.detail < 2) onStop(); }}>{stopping ? <Spinner /> : <StopIcon />}</button>
+            ) : (
+              <button key="send" type="button" aria-label={running ? "Send when the agent is done" : "Send"} disabled={send.isPending || empty} className={sendCls} onClick={go}>{send.isPending ? <Spinner /> : <SendIcon />}</button>
+            )}
+          </div>
+        </div>
+      </div>
+      {/* Outside the sheet, which closes before the pictures come. */}
+      <ImageInput input={files} onFiles={img.add} />
+      {more && (
+        <Sheet title="Images and options" onClose={() => setMore(false)}>
+          <Row label="Add images" onClick={() => { files.current?.click(); setMore(false); }} />
+          <Divider />
+          {children}
+        </Sheet>
+      )}
+    </div>
+  );
+}
+
+export function ImageInput({ input, onFiles }: { input: React.RefObject<HTMLInputElement | null>; onFiles: (f: File[]) => void }) {
+  return <input ref={input} type="file" hidden multiple accept="image/png,image/jpeg,image/gif,image/webp" data-testid="image-input"
+    onChange={(e) => { onFiles([...(e.target.files ?? [])]); e.target.value = ""; }} />;
+}
