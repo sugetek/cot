@@ -171,6 +171,28 @@ Open `https://cot.example.com` in a browser, or type it in the Mac app, and sign
 
 Events from GitHub and Slack reach Cot at the same address, under `/hooks/`.
 
+### Keep the state in Postgres
+
+Cot keeps its state in SQLite unless you give it a Postgres database (tested with version 17). It starts empty there: nothing is copied from SQLite.
+
+1. Create a database and a user that owns it. The user needs no other rights:
+
+   ```sql
+   CREATE ROLE cot LOGIN PASSWORD '...';
+   CREATE DATABASE cot OWNER cot;
+   ```
+
+2. Put its URL in a file that only root reads. Percent-encode special characters in the password:
+
+   ```bash
+   sudo install -m 600 /dev/stdin /etc/cot/database-url <<< 'postgres://cot:...@db.example.com:5432/cot?sslmode=verify-full'
+   ```
+
+   `verify-full` checks the server's certificate. If its CA is not one that the machine trusts, as for Amazon RDS, download the CA bundle and add `&sslrootcert=/path/to/bundle.pem`.
+3. Add `--database-url-file /etc/cot/database-url` to `COT_FLAGS` and restart cotd.
+
+Run only one cotd on a database. `/var/lib/cot` still holds the agent logins, so keep backing it up, and `/etc/cot/secrets.key` too.
+
 ## When it does not work
 
 | What you see | What to do |

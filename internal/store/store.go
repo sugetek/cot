@@ -1,4 +1,4 @@
-// Package store persists cotd state in SQLite (WAL mode).
+// Package store persists cotd state in SQLite (WAL mode) or Postgres.
 package store
 
 import (
@@ -14,10 +14,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/stdlib"
 	_ "modernc.org/sqlite"
 )
 
-//go:embed migrations/*.sql
+//go:embed migrations/*.sql migrations_postgres/*.sql
 var migrations embed.FS
 
 // ErrNotFound is returned when a row does not exist.
@@ -27,9 +30,9 @@ var ErrNotFound = errors.New("not found")
 var ErrConflict = errors.New("already exists")
 
 // Store wraps the database.
-type Store struct{ db *sql.DB }
+type Store struct{ db *db }
 
-// Open opens (and migrates) the database at path. Use ":memory:" in tests.
+// Open opens (and migrates) the SQLite database at path. Use ":memory:" in tests.
 func Open(path string) (*Store, error) {
 	// Transactions take the write lock at once: one that reads first and then
 	// writes fails with SQLITE_BUSY, without waiting, if another wrote between.
@@ -37,16 +40,41 @@ func Open(path string) (*Store, error) {
 	if path == ":memory:" {
 		dsn = "file::memory:?_pragma=foreign_keys(1)"
 	}
-	db, err := sql.Open("sqlite", dsn)
+	conn, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
 	if path == ":memory:" {
-		db.SetMaxOpenConns(1)
+		conn.SetMaxOpenConns(1)
 	}
-	s := &Store{db: db}
-	if err := s.migrate(context.Background()); err != nil {
-		db.Close()
+	return migrated(context.Background(), &Store{db: &db{DB: conn}})
+}
+
+// maxPostgresConns is small because other apps may share the server, and a
+// small one allows less than a hundred in all.
+const maxPostgresConns = 10
+
+// OpenPostgres opens (and migrates) the Postgres database at url. Its user
+// needs no rights beyond the database.
+func OpenPostgres(ctx context.Context, url string) (*Store, error) {
+	cfg, err := pgx.ParseConfig(url)
+	if err != nil {
+		// The error may quote the URL, and with it the password.
+		return nil, errors.New("the database URL is not valid; it looks like postgres://user:password@host:5432/cot?sslmode=verify-full, with special characters in the password percent-encoded")
+	}
+	if cfg.ConnectTimeout == 0 {
+		cfg.ConnectTimeout = 10 * time.Second
+	}
+	conn := stdlib.OpenDB(*cfg)
+	conn.SetMaxOpenConns(maxPostgresConns)
+	conn.SetMaxIdleConns(maxPostgresConns)
+	conn.SetConnMaxIdleTime(5 * time.Minute)
+	return migrated(ctx, &Store{db: &db{DB: conn, pg: true}})
+}
+
+func migrated(ctx context.Context, s *Store) (*Store, error) {
+	if err := s.migrate(ctx); err != nil {
+		s.Close()
 		return nil, err
 	}
 	return s, nil
@@ -55,11 +83,27 @@ func Open(path string) (*Store, error) {
 // Close closes the database.
 func (s *Store) Close() error { return s.db.Close() }
 
+// migrateLock is the advisory lock of a cotd that migrates ("cot" in ASCII).
+const migrateLock = 0x636f74
+
 func (s *Store) migrate(ctx context.Context) error {
+	dir := "migrations"
+	if s.db.pg {
+		dir = "migrations_postgres"
+		conn, err := s.db.Conn(ctx)
+		if err != nil {
+			return err
+		}
+		defer conn.Close()
+		if _, err := conn.ExecContext(ctx, `SELECT pg_advisory_lock($1)`, migrateLock); err != nil {
+			return err
+		}
+		defer conn.ExecContext(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, migrateLock)
+	}
 	if _, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)`); err != nil {
 		return err
 	}
-	names, err := fs.Glob(migrations, "migrations/*.sql")
+	names, err := fs.Glob(migrations, dir+"/*.sql")
 	if err != nil {
 		return err
 	}
@@ -102,11 +146,12 @@ func (s *Store) migrateOne(ctx context.Context, n, body string) error {
 		}
 		defer conn.ExecContext(context.WithoutCancel(ctx), `PRAGMA foreign_keys=ON`)
 	}
-	tx, err := conn.BeginTx(ctx, nil)
+	sqlTx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer sqlTx.Rollback()
+	tx := &tx{Tx: sqlTx, pg: s.db.pg}
 	if _, err := tx.ExecContext(ctx, body); err != nil {
 		return fmt.Errorf("migration %s: %w", n, err)
 	}
@@ -129,11 +174,14 @@ func (s *Store) migrateOne(ctx context.Context, n, body string) error {
 func now() string { return time.Now().UTC().Format(time.RFC3339Nano) }
 
 func mapErr(err error) error {
+	var pe *pgconn.PgError
 	switch {
 	case err == nil:
 		return nil
 	case errors.Is(err, sql.ErrNoRows):
 		return ErrNotFound
+	case errors.As(err, &pe) && pe.Code == "23505": // unique_violation
+		return fmt.Errorf("%w: %v", ErrConflict, err)
 	case strings.Contains(err.Error(), "UNIQUE constraint failed"), strings.Contains(err.Error(), "PRIMARY KEY"):
 		return fmt.Errorf("%w: %v", ErrConflict, err)
 	}
@@ -141,16 +189,16 @@ func mapErr(err error) error {
 }
 
 // Tx runs fn in a transaction.
-func (s *Store) Tx(ctx context.Context, fn func(*sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+func (s *Store) Tx(ctx context.Context, fn func(*tx) error) error {
+	t, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	if err := fn(tx); err != nil {
-		tx.Rollback()
+	if err := fn(&tx{Tx: t, pg: s.db.pg}); err != nil {
+		t.Rollback()
 		return err
 	}
-	return tx.Commit()
+	return t.Commit()
 }
 
 // ---------------------------------------------------------------------------
@@ -417,18 +465,15 @@ func (s *Store) SetRunnerUsers(ctx context.Context, id string, users []string) e
 // DeleteRunner removes a remote runner and forgets what is on it: its
 // builds, sandboxes and their sessions.
 func (s *Store) DeleteRunner(ctx context.Context, id string) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	for _, q := range []string{`DELETE FROM sandboxes WHERE runner_id=?`,
-		`DELETE FROM environment_builds WHERE runner_id=?`, `DELETE FROM runners WHERE id=? AND mode='remote'`} {
-		if _, err := tx.ExecContext(ctx, q, id); err != nil {
-			return err
+	return s.Tx(ctx, func(tx *tx) error {
+		for _, q := range []string{`DELETE FROM sandboxes WHERE runner_id=?`,
+			`DELETE FROM environment_builds WHERE runner_id=?`, `DELETE FROM runners WHERE id=? AND mode='remote'`} {
+			if _, err := tx.ExecContext(ctx, q, id); err != nil {
+				return err
+			}
 		}
-	}
-	return tx.Commit()
+		return nil
+	})
 }
 
 // RunnerJoin is a pending invitation for a runner.
@@ -574,7 +619,7 @@ func (s *Store) CreateEnvironment(ctx context.Context, t *Environment) error {
 	if t.StartupTimeout == 0 {
 		t.StartupTimeout = 300
 	}
-	return s.Tx(ctx, func(tx *sql.Tx) error {
+	return s.Tx(ctx, func(tx *tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO environments (id, name, setup_script, setup_timeout, startup_script, startup_timeout, egress_mode, egress_allow, created_by, created_at)
 			VALUES (?,?,?,?,?,?,?,?,?,?)`, t.ID, t.Name, t.SetupScript, t.SetupTimeout, t.StartupScript, t.StartupTimeout, t.EgressMode, strings.Join(t.EgressAllow, "\n"), t.CreatedBy, t.CreatedAt); err != nil {
 			return mapErr(err)
@@ -683,7 +728,7 @@ func (s *Store) Maintainers(ctx context.Context, environmentID string) ([]string
 
 // AddMaintainer adds a maintainer (idempotent).
 func (s *Store) AddMaintainer(ctx context.Context, environmentID, userID string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO environment_maintainers (environment_id, user_id) VALUES (?,?)`, environmentID, userID)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO environment_maintainers (environment_id, user_id) VALUES (?,?) ON CONFLICT DO NOTHING`, environmentID, userID)
 	return mapErr(err)
 }
 
@@ -793,7 +838,7 @@ func (s *Store) ListBuilds(ctx context.Context, environmentID, runnerID string) 
 	if runnerID != "" {
 		q, args = q+` AND runner_id=?`, append(args, runnerID)
 	}
-	rows, err := s.db.QueryContext(ctx, q+` ORDER BY created_at DESC, rowid DESC`, args...)
+	rows, err := s.db.QueryContext(ctx, q+` ORDER BY created_at DESC, id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -875,7 +920,10 @@ func scanSandboxes(rows *sql.Rows) ([]*Sandbox, error) {
 // that are provisioning or running.
 func (s *Store) CreateSandbox(ctx context.Context, x *Sandbox, maxRunning int) error {
 	x.CreatedAt = now()
-	return s.Tx(ctx, func(tx *sql.Tx) error {
+	return s.Tx(ctx, func(tx *tx) error {
+		if err := tx.lock(ctx, "users", x.OwnerUserID); err != nil {
+			return err
+		}
 		var n int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM sandboxes WHERE owner_user_id=? AND status IN ('provisioning','running')`, x.OwnerUserID).Scan(&n); err != nil {
 			return err
@@ -1156,13 +1204,8 @@ type AuditEvent struct {
 // AppendAudit appends an audit event.
 func (s *Store) AppendAudit(ctx context.Context, e *AuditEvent) error {
 	e.TS = now()
-	res, err := s.db.ExecContext(ctx, `INSERT INTO audit_events (ts, actor_user_id, action, resource_type, resource_id, details_json) VALUES (?,?,?,?,?,?)`,
-		e.TS, e.ActorUserID, e.Action, e.ResourceType, e.ResourceID, e.DetailsJSON)
-	if err != nil {
-		return err
-	}
-	e.ID, _ = res.LastInsertId()
-	return nil
+	return s.db.QueryRowContext(ctx, `INSERT INTO audit_events (ts, actor_user_id, action, resource_type, resource_id, details_json) VALUES (?,?,?,?,?,?) RETURNING id`,
+		e.TS, e.ActorUserID, e.Action, e.ResourceType, e.ResourceID, e.DetailsJSON).Scan(&e.ID)
 }
 
 // ListAudit returns the most recent audit events, newest first.

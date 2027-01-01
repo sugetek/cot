@@ -20,6 +20,7 @@ import (
 	"github.com/tuanna-hsp/cot/internal/runner/fake"
 	"github.com/tuanna-hsp/cot/internal/service"
 	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/tuanna-hsp/cot/internal/store/storetest"
 )
 
 func serve(t *testing.T, bootstrapUID int) *client.Client {
@@ -33,11 +34,7 @@ func serve(t *testing.T, bootstrapUID int) *client.Client {
 func serveStore(t *testing.T, bootstrapUID int) (*client.Client, *store.Store, string) {
 	t.Helper()
 	dir := t.TempDir()
-	st, err := store.Open(filepath.Join(dir, "t.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
+	st := storetest.Open(t)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	svc := &service.Service{Store: st, Runner: fake.New(), RunnerID: "local", Harnesses: harness.Builtin(),
 		Audit: &audit.Log{Store: st, Log: log}, Log: log}

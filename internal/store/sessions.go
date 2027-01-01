@@ -81,10 +81,19 @@ type Session struct {
 	ForkedFrom string `json:"forked_from,omitempty"`
 }
 
-const sessCols = `e.id, e.sandbox_id, x.name, coalesce(t.name, ''), x.folder, x.status, e.owner_user_id, e.harness_id, e.title, e.title_source, e.cwd, e.status, e.agent_ref, e.agent_acked_seq, e.provider_session_id, e.modes_json, e.mode_id, e.config_json, e.picks_json, e.usage_json, e.changes_json, e.unread, e.branch, e.created_at, e.updated_at, e.active_at, e.step, e.brief_after, e.moved_json, e.forked_from,
-	(SELECT coalesce(json_group_array(json_array(r.url, r.path) ORDER BY r.position), '[]') FROM session_repos r WHERE r.session_id = e.id AND r.picked)`
+const sessCols = `e.id, e.sandbox_id, x.name, coalesce(t.name, ''), x.folder, x.status, e.owner_user_id, e.harness_id, e.title, e.title_source, e.cwd, e.status, e.agent_ref, e.agent_acked_seq, e.provider_session_id, e.modes_json, e.mode_id, e.config_json, e.picks_json, e.usage_json, e.changes_json, e.unread, e.branch, e.created_at, e.updated_at, e.active_at, e.step, e.brief_after, e.moved_json, e.forked_from, `
 const sessFrom = ` FROM sessions e JOIN sandboxes x ON x.id = e.sandbox_id
 	LEFT JOIN environments t ON t.id = x.environment_id`
+
+// selectSessions begins a query for scanSessions. Its last column is the
+// picked repositories, as a JSON list of [url, path].
+func (s *Store) selectSessions() string {
+	list := `json_group_array(json_array(r.url, r.path) ORDER BY r.position)`
+	if s.db.pg {
+		list = `json_agg(json_build_array(r.url, r.path) ORDER BY r.position)::text`
+	}
+	return `SELECT ` + sessCols + `(SELECT coalesce(` + list + `, '[]') FROM session_repos r WHERE r.session_id = e.id AND r.picked)` + sessFrom
+}
 
 func scanSessions(rows *sql.Rows) ([]*Session, error) {
 	defer rows.Close()
@@ -155,7 +164,7 @@ func (s *Store) CreateSession(ctx context.Context, e *Session) error {
 
 // GetSession loads a session by id.
 func (s *Store) GetSession(ctx context.Context, id string) (*Session, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+sessCols+sessFrom+` WHERE e.id=?`, id)
+	rows, err := s.db.QueryContext(ctx, s.selectSessions()+` WHERE e.id=?`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +184,7 @@ func (s *Store) GetSession(ctx context.Context, id string) (*Session, error) {
 
 // ListSessions lists the sessions of a sandbox ("" = all), newest first.
 func (s *Store) ListSessions(ctx context.Context, sandboxID string) ([]*Session, error) {
-	q := `SELECT ` + sessCols + sessFrom
+	q := s.selectSessions()
 	var args []any
 	if sandboxID != "" {
 		q += ` WHERE e.sandbox_id=?`
@@ -191,7 +200,7 @@ func (s *Store) ListSessions(ctx context.Context, sandboxID string) ([]*Session,
 // ListSessionsOfOwner lists a user's sessions in all sandboxes, the last active
 // first.
 func (s *Store) ListSessionsOfOwner(ctx context.Context, owner string) ([]*Session, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+sessCols+sessFrom+` WHERE e.owner_user_id=? ORDER BY e.active_at DESC`, owner)
+	rows, err := s.db.QueryContext(ctx, s.selectSessions()+` WHERE e.owner_user_id=? ORDER BY e.active_at DESC`, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -260,7 +269,10 @@ func (s *Store) UpdateSession(ctx context.Context, id string, u SessionUpdate) e
 // what the agent so far had for when the session switches back, and restores
 // what to had, if it was here before.
 func (s *Store) SwitchSessionAgent(ctx context.Context, id, to string) error {
-	return s.Tx(ctx, func(tx *sql.Tx) error {
+	return s.Tx(ctx, func(tx *tx) error {
+		if err := tx.lock(ctx, "sessions", id); err != nil {
+			return err
+		}
 		var from, provider, mode, picks string
 		var brief sql.NullInt64
 		var last int64
@@ -349,7 +361,12 @@ var activeKinds = []string{proto.KindUserMessage, proto.KindPermissionReq, proto
 // deduplicated by (agent_ref, agent_seq) and advance the session's acked seq
 // in the same transaction; a duplicate returns id 0 and no error.
 func (s *Store) AppendSessionEvent(ctx context.Context, sessionID string, ev *SessionEvent) error {
-	return s.Tx(ctx, func(tx *sql.Tx) error {
+	return s.Tx(ctx, func(tx *tx) error {
+		// Events must commit in the order of their ids: a client that has seen
+		// one asks only for later ones.
+		if err := tx.lock(ctx, "sessions", sessionID); err != nil {
+			return err
+		}
 		var seq any
 		if ev.AgentSeq > 0 {
 			seq = ev.AgentSeq
@@ -357,14 +374,10 @@ func (s *Store) AppendSessionEvent(ctx context.Context, sessionID string, ev *Se
 		if ev.TS == "" {
 			ev.TS = now()
 		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO session_events (session_id, agent_ref, agent_seq, ts, kind, payload_json) VALUES (?,?,?,?,?,?)
-			ON CONFLICT (session_id, agent_ref, agent_seq) DO NOTHING`, sessionID, ev.AgentRef, seq, ev.TS, ev.Kind, string(ev.Payload))
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			ev.ID = 0
-		} else if ev.ID, err = res.LastInsertId(); err != nil {
+		ev.ID = 0
+		err := tx.QueryRowContext(ctx, `INSERT INTO session_events (session_id, agent_ref, agent_seq, ts, kind, payload_json) VALUES (?,?,?,?,?,?)
+			ON CONFLICT (session_id, agent_ref, agent_seq) DO NOTHING RETURNING id`, sessionID, ev.AgentRef, seq, ev.TS, ev.Kind, string(ev.Payload)).Scan(&ev.ID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		if ev.ID != 0 && slices.Contains(activeKinds, ev.Kind) {
@@ -373,7 +386,7 @@ func (s *Store) AppendSessionEvent(ctx context.Context, sessionID string, ev *Se
 			}
 		}
 		if ev.AgentSeq > 0 {
-			_, err = tx.ExecContext(ctx, `UPDATE sessions SET agent_acked_seq=max(agent_acked_seq, ?), updated_at=? WHERE id=? AND agent_ref=?`, ev.AgentSeq, now(), sessionID, ev.AgentRef)
+			_, err = tx.ExecContext(ctx, `UPDATE sessions SET agent_acked_seq=CASE WHEN agent_acked_seq < ? THEN ? ELSE agent_acked_seq END, updated_at=? WHERE id=? AND agent_ref=?`, ev.AgentSeq, ev.AgentSeq, now(), sessionID, ev.AgentRef)
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE sessions SET updated_at=? WHERE id=?`, now(), sessionID)
@@ -439,12 +452,26 @@ func (s *Store) GetSandboxByID(ctx context.Context, id string) (*Sandbox, error)
 // PermissionEvent returns the payload of a session's permission.requested or
 // permission.resolved event for a request.
 func (s *Store) PermissionEvent(ctx context.Context, sessionID, kind, requestID string) (json.RawMessage, error) {
-	var p string
-	err := s.db.QueryRowContext(ctx, `SELECT payload_json FROM session_events
-		WHERE session_id=? AND kind=? AND json_extract(payload_json, '$.request_id')=?
-		ORDER BY id DESC LIMIT 1`, sessionID, kind, requestID).Scan(&p)
+	rows, err := s.db.QueryContext(ctx, `SELECT payload_json FROM session_events WHERE session_id=? AND kind=? ORDER BY id DESC`, sessionID, kind)
 	if err != nil {
-		return nil, mapErr(err)
+		return nil, err
 	}
-	return json.RawMessage(p), nil
+	defer rows.Close()
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, err
+		}
+		// Not in SQL: Postgres cannot read JSON that has a \u0000 in it.
+		var v struct {
+			RequestID string `json:"request_id"`
+		}
+		if json.Unmarshal([]byte(p), &v) == nil && v.RequestID == requestID {
+			return json.RawMessage(p), nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return nil, ErrNotFound
 }

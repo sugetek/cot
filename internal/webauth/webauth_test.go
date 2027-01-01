@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -18,6 +17,7 @@ import (
 	"github.com/tuanna-hsp/cot/internal/audit"
 	"github.com/tuanna-hsp/cot/internal/auth"
 	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/tuanna-hsp/cot/internal/store/storetest"
 	"github.com/tuanna-hsp/cot/internal/web"
 )
 
@@ -59,11 +59,7 @@ type env struct {
 }
 
 func setup(t *testing.T, domain string) *env {
-	st, err := store.Open(filepath.Join(t.TempDir(), "cot.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
+	st := storetest.Open(t)
 	ctx := context.Background()
 	for _, u := range []*store.User{{ID: "alice", Role: store.RoleMember, SignInEmail: "alice@example.com"}, {ID: "bob", Role: store.RoleMember}} {
 		if err := st.CreateUser(ctx, u); err != nil {

@@ -21,10 +21,15 @@ func (s *Store) Enqueue(ctx context.Context, sessionID string, m QueuedMessage) 
 		b, _ := json.Marshal(m.Images)
 		images = string(b)
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO session_queue (id, session_id, position, text, images_json)
+	return s.Tx(ctx, func(tx *tx) error {
+		if err := tx.lock(ctx, "sessions", sessionID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO session_queue (id, session_id, position, text, images_json)
 		VALUES (?1, ?2, CASE WHEN ?3 > 0 THEN ?3 ELSE (SELECT coalesce(max(position), 0) + 1 FROM session_queue WHERE session_id=?2) END, ?4, ?5)`,
-		m.ID, sessionID, m.Position, m.Text, images)
-	return mapErr(err)
+			m.ID, sessionID, m.Position, m.Text, images)
+		return mapErr(err)
+	})
 }
 
 func scanQueue(rows *sql.Rows) ([]QueuedMessage, error) {
@@ -56,13 +61,20 @@ func (s *Store) ListQueue(ctx context.Context, sessionID string) ([]QueuedMessag
 // TakeQueued removes and returns an unsent message: the one with the given
 // id, or the first if id is "". Only one caller gets it.
 func (s *Store) TakeQueued(ctx context.Context, sessionID, id string) (QueuedMessage, error) {
-	rows, err := s.db.QueryContext(ctx, `DELETE FROM session_queue WHERE id=(
-		SELECT id FROM session_queue WHERE session_id=?1 AND (?2='' OR id=?2) ORDER BY position LIMIT 1)
-		RETURNING id, position, text, images_json`, sessionID, id)
-	if err != nil {
-		return QueuedMessage{}, err
-	}
-	ms, err := scanQueue(rows)
+	var ms []QueuedMessage
+	err := s.Tx(ctx, func(tx *tx) error {
+		if err := tx.lock(ctx, "sessions", sessionID); err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `DELETE FROM session_queue WHERE id=(
+			SELECT id FROM session_queue WHERE session_id=?1 AND (?2='' OR id=?2) ORDER BY position LIMIT 1)
+			RETURNING id, position, text, images_json`, sessionID, id)
+		if err != nil {
+			return err
+		}
+		ms, err = scanQueue(rows)
+		return err
+	})
 	if err == nil && len(ms) == 0 {
 		err = ErrNotFound
 	}

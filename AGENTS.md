@@ -16,7 +16,7 @@ Read before larger changes: [features](docs/features.md), [architecture](docs/ar
 
 ## How it fits together
 
-`browser, desktop app or cot CLI → cotd (API, authorization, SQLite) → runner (Incus) → cot-agent in the sandbox → the agent, over ACP`
+`browser, desktop app or cot CLI → cotd (API, authorization, SQLite or Postgres) → runner (Incus) → cot-agent in the sandbox → the agent, over ACP`
 
 - `internal/service` holds the use cases. Handlers in `internal/api` stay thin.
 - `cotd` talks to Incus only through the `runner.Runner` interface. Tests use `internal/runner/fake`.
@@ -44,6 +44,7 @@ The VM mounts the checkout read-only, so run `gofmt -w` and `npm` on the host si
 ```bash
 make vet                                  # includes the dev build tag
 make test && make test-dev
+make test-postgres                        # needs COT_TEST_DATABASE_URL; after changes to internal/store
 cd apps/web && npm run typecheck
 make web                                  # builds the UI that is embedded in cotd
 make web-dev                              # live reload against a running cotd
@@ -85,7 +86,8 @@ sudo make e2e             # both
 
 - Errors shown to users say what went wrong and how to fix it.
 - Comments explain why, not what. Keep them short.
-- Schema changes are a new file in `internal/store/migrations`. Never edit or rename one that has been merged: they are tracked by file name.
+- Schema changes are a new file in `internal/store/migrations`. Never edit or rename one that has been merged: they are tracked by file name. Each needs a file of the same name in `internal/store/migrations_postgres`; a test compares the two schemas.
+- Queries in `internal/store` run on SQLite and Postgres. A transaction that reads before it writes calls `tx.lock` first, because Postgres runs transactions side by side.
 - Shared UI parts live in `apps/web/src/components/ui.tsx`. Extend them before styling one page.
 - The values of DESIGN.md live in `apps/web/src/index.css`. Tailwind's own colors, text sizes, radii and shadows are turned off, so classes like `bg-slate-800` or `text-sm` do nothing. Change a value in both files.
 - The theme is set by `apps/web/public/theme.js` before the first paint. Use color roles only, so that both themes follow.

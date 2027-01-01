@@ -7,13 +7,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/tuanna-hsp/cot/internal/audit"
 	"github.com/tuanna-hsp/cot/internal/auth"
 	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/tuanna-hsp/cot/internal/store/storetest"
 	"github.com/tuanna-hsp/cot/internal/web"
 	"github.com/tuanna-hsp/cot/internal/webauth"
 )
@@ -66,11 +66,7 @@ func TestFind(t *testing.T) {
 // TestSignIn signs in to a server on the internet, with the browser's part
 // done in its database.
 func TestSignIn(t *testing.T) {
-	st, err := store.Open(filepath.Join(t.TempDir(), "cot.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
+	st := storetest.Open(t)
 	if err := st.CreateUser(ctx, &store.User{ID: "alice", Role: store.RoleMember, SignInEmail: "alice@example.com"}); err != nil {
 		t.Fatal(err)
 	}

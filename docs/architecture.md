@@ -84,7 +84,9 @@ flowchart TB
 - **Service Layer (`internal/service`):**
   - Implements all domain workflows while keeping HTTP handlers in `internal/api` thin: session & workspace lifecycle (`workspaces.go`, `sessions.go`, `messages.go`), environment builds (`builds.go`, `environments.go`), runner management & placement (`runners.go`), secrets/skills/MCP (`secrets.go`, `skills.go`, `mcp.go`), automations & webhooks (`automations.go`, `hooks.go`), Git diff/PR helpers (`changes.go`, `repos.go`), following pull requests (`follow.go`, polled by `cotd`, state in `session_follows`), file editing (`files.go`), shared session terminals (`terminals.go`), and agent login flows (`login.go`).
 - **Persistence & Encryption (`internal/store`, `internal/seal`):**
-  - Embedded SQLite (`modernc.org/sqlite`) in WAL mode with embedded SQL migrations (`internal/store/migrations/`).
+  - Embedded SQLite (`modernc.org/sqlite`) in WAL mode, or Postgres (`pgx`) with `--database-url-file`, with embedded SQL migrations (`internal/store/migrations/` and `migrations_postgres/`). `cotd --local` always uses SQLite.
+  - Queries are written once: `internal/store/db.go` translates placeholders for Postgres. SQLite runs one writing transaction at a time; on Postgres, transactions lock the user's or session's row first, so that quotas hold and a session's events commit in the order of their ids.
+  - Only one `cotd` may use a database: event streams, locks and runner connections are in its memory.
   - Stores users, web sessions, runners & pending invites, environments & cached builds, sandboxes, sessions and the agents each has used (`session_agents`), append-only `session_events`, message queues & images, encrypted secrets, skills, MCP servers, automations & hook deliveries, and audit events.
   - Saved secrets (and vault files in cloud hub mode) are authenticated-encrypted with a host key stored outside the data directory (`/etc/cot/secrets.key`).
 - **API & Realtime Transport (`internal/api`):**
@@ -237,7 +239,7 @@ The page talks only to the local `cotd`, which passes a fixed list of requests u
 | Layer | Technology |
 | --- | --- |
 | Control plane, CLI, runner, agent | Go (`CGO_ENABLED=0` static binaries) |
-| Persistence | SQLite via `modernc.org/sqlite` (WAL mode) |
+| Persistence | SQLite via `modernc.org/sqlite` (WAL mode), or Postgres via `github.com/jackc/pgx/v5` |
 | Sandboxes & CoW storage | Incus (`github.com/lxc/incus/v6/client`) + btrfs (ZFS optional), nested Docker |
 | Tailscale networking | Embedded `tsnet` (`tailscale.com`) |
 | Remote runner transport | WebSocket (`github.com/coder/websocket`) + `github.com/hashicorp/yamux` |

@@ -100,7 +100,7 @@ func (s *Store) SetHandoffUser(ctx context.Context, id, userID, confirmHash stri
 
 // ConfirmHandoff marks a desktop sign-in as confirmed in the browser.
 func (s *Store) ConfirmHandoff(ctx context.Context, id string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE signin_handoffs SET confirmed=1 WHERE id=?`, id)
+	_, err := s.db.ExecContext(ctx, `UPDATE signin_handoffs SET confirmed=TRUE WHERE id=?`, id)
 	return err
 }
 
