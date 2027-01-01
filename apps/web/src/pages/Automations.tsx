@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { defaultEnvironment, del, get, installable, post, put, type AuthStatus, type Automation, type AutomationRun, type AutomationSpec, type GitHubTrigger, type Harness, type HarnessOptions, type RepoPick, type SlackTrigger, type Environment, type Trigger } from "../lib/api";
@@ -8,6 +8,7 @@ import { RepoPicker } from "../components/RepoPicker";
 import { Badge, Button, Card, Caution, ConfirmModal, CopyButton, cx, Empty, ErrorText, Field, inputCls, textareaCls, Page, Spinner, timeAgo, useToast } from "../components/ui";
 import { settingsLink } from "./Settings";
 import { modeChoices } from "../lib/newSession";
+import { below } from "../phone/Bar";
 
 type Req = {
   name: string; trigger: Trigger; schedule: string; timezone: string; enabled: boolean; spec: AutomationSpec;
@@ -63,11 +64,36 @@ function RunLine({ run }: { run: AutomationRun }) {
       {when}
       {status ? (
         <>
-          <Link className="underline underline-offset-2 phone:inline-flex phone:min-h-11 phone:items-center" to={`/sessions/${run.session_id}`}>Open the session</Link>
+          <Link className="underline underline-offset-2 phone:inline-flex phone:min-h-11 phone:items-center" to={`/sessions/${run.session_id}`} {...below(`/automations/${run.automation_id}`)}>Open the session</Link>
           {status === "waiting_permission" ? <Badge status={status}>Waits for you</Badge> : status === "running" || status === "starting" ? <Badge status={status} /> : null}
         </>
       ) : <span className="text-ink-soft">session deleted</span>}
     </li>
+  );
+}
+
+// The first page is short, as the settings follow it.
+const pageSize = (before: number) => (before ? 50 : 10);
+
+// Every run, as their sessions are listed nowhere else.
+function RunHistory({ id }: { id: string }) {
+  const q = useInfiniteQuery({
+    queryKey: ["automations", id, "runs"],
+    queryFn: ({ pageParam }) => get<AutomationRun[]>(`/automations/${id}/runs?before=${pageParam}&limit=${pageSize(pageParam)}`),
+    initialPageParam: 0,
+    getNextPageParam: (last, _, before) => (last.length === pageSize(before) ? last[last.length - 1].id : undefined),
+    refetchInterval: 15000,
+  });
+  const runs = q.data?.pages.flat();
+  return (
+    <section aria-labelledby="runs" className="mb-6 max-w-2xl">
+      <h2 id="runs" className="mb-2 text-title">Runs</h2>
+      <ErrorText error={q.error} />
+      {q.isLoading && <Spinner />}
+      {runs?.length === 0 && <p className="text-ink-soft">No runs yet.</p>}
+      {!!runs?.length && <ul className="space-y-1 text-caption">{runs.map((r) => <RunLine key={r.id} run={r} />)}</ul>}
+      {q.hasNextPage && <Button size="sm" variant="ghost" className="mt-2" busy={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>Show older runs</Button>}
+    </section>
   );
 }
 
@@ -82,7 +108,7 @@ function AutomationCard({ a, agents }: { a: Automation; agents: Harness[] }) {
     onSuccess: (r) => {
       refresh();
       qc.invalidateQueries({ queryKey: ["sessions"] });
-      if (r.session_id) nav(`/sessions/${r.session_id}`);
+      if (r.session_id) nav(`/sessions/${r.session_id}`, below(`/automations/${a.id}`));
       else toast(r.error ?? "The run did not start");
     },
   });
@@ -117,7 +143,7 @@ export function AutomationsPage() {
   const q = useQuery({ queryKey: ["automations"], queryFn: () => get<Automation[]>("/automations"), refetchInterval: 15000 });
   const harnesses = useQuery({ queryKey: ["harnesses"], queryFn: () => get<Harness[]>("/harnesses") });
   return (
-    <Page title="Automations" subtitle="Sessions that start on a schedule or on a GitHub or Slack event. Each run appears in your session list, where you can take over."
+    <Page title="Automations" subtitle="Sessions that start on a schedule or on a GitHub or Slack event. Open a run to follow it or take over."
       actions={<Link to="/automations/new" className="inline-flex h-8 phone:h-11 items-center gloss rounded-control bg-action px-3 text-label text-on-action transition-opacity duration-150 hover:opacity-90">New automation</Link>}>
       {q.isLoading && <Spinner />}
       <ErrorText error={q.error} />
@@ -394,6 +420,7 @@ export function AutomationEditor() {
   return (
     <Page title={isNew ? "New automation" : a!.name} subtitle={<Link className="underline underline-offset-2 phone:hidden" to="/automations">All automations</Link>}
       actions={!isNew && <Button variant="ghost" onClick={() => setRemoving(true)}>Delete</Button>}>
+      {!isNew && <RunHistory id={a!.id} />}
       <form className="max-w-2xl space-y-4" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         <Field label="Name">
           <input data-autofocus className={inputCls} autoComplete="off" placeholder="Nightly dependency update" value={name} onChange={(e) => setName(e.target.value.replace(/[\r\n]/g, " "))} />
@@ -467,7 +494,7 @@ export function AutomationEditor() {
       {removing && a && (
         <ConfirmModal title={`Delete ${a.name}?`} action="Delete" onClose={() => setRemoving(false)}
           run={() => del(`/automations/${a.id}`).then(() => { qc.invalidateQueries({ queryKey: ["automations"] }); nav("/automations"); })}>
-          It stops running. The sessions of its past runs stay.
+          It stops running. The sessions of its past runs stay, and move to your session list.
         </ConfirmModal>
       )}
     </Page>

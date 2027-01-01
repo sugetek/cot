@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"math"
 	"time"
 )
 
@@ -31,10 +32,12 @@ type AutomationRun struct {
 	ID           int64  `json:"id"`
 	AutomationID string `json:"automation_id"`
 	SessionID    string `json:"session_id,omitempty"`
-	Trigger      string `json:"trigger"` // schedule|manual|github|slack
-	Detail       string `json:"detail,omitempty"`
-	Error        string `json:"error,omitempty"`
-	StartedAt    string `json:"started_at"`
+	// SessionStatus is empty once the session is deleted.
+	SessionStatus string `json:"session_status,omitempty"`
+	Trigger       string `json:"trigger"` // schedule|manual|github|slack
+	Detail        string `json:"detail,omitempty"`
+	Error         string `json:"error,omitempty"`
+	StartedAt     string `json:"started_at"`
 }
 
 const automationCols = `id, owner_id, name, schedule, timezone, enabled, spec, next_run_at, created_at, updated_at,
@@ -205,8 +208,15 @@ func (s *Store) AddAutomationRun(ctx context.Context, r *AutomationRun) error {
 
 // ListAutomationRuns lists an automation's latest runs, newest first.
 func (s *Store) ListAutomationRuns(ctx context.Context, automationID string, limit int) ([]*AutomationRun, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, automation_id, session_id, trigger, detail, error, started_at FROM automation_runs
-		WHERE automation_id=? ORDER BY id DESC LIMIT ?`, automationID, limit)
+	return s.ListAutomationRunsBefore(ctx, automationID, math.MaxInt64, limit)
+}
+
+// ListAutomationRunsBefore lists the latest runs with id < before, newest
+// first.
+func (s *Store) ListAutomationRunsBefore(ctx context.Context, automationID string, before int64, limit int) ([]*AutomationRun, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT r.id, r.automation_id, r.session_id, coalesce(e.status, ''), r.trigger, r.detail, r.error, r.started_at
+		FROM automation_runs r LEFT JOIN sessions e ON e.id = r.session_id
+		WHERE r.automation_id=? AND r.id<? ORDER BY r.id DESC LIMIT ?`, automationID, before, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +224,7 @@ func (s *Store) ListAutomationRuns(ctx context.Context, automationID string, lim
 	out := []*AutomationRun{}
 	for rows.Next() {
 		var r AutomationRun
-		if err := rows.Scan(&r.ID, &r.AutomationID, &r.SessionID, &r.Trigger, &r.Detail, &r.Error, &r.StartedAt); err != nil {
+		if err := rows.Scan(&r.ID, &r.AutomationID, &r.SessionID, &r.SessionStatus, &r.Trigger, &r.Detail, &r.Error, &r.StartedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, &r)

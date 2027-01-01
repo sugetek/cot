@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 	_ "time/tzdata" // time zones also on hosts without them
@@ -16,14 +17,16 @@ import (
 )
 
 // An automation starts a session on a schedule, as its owner, with a task as
-// the first message. Each run is a normal session: it appears in the owner's
-// list, waits for them if the agent asks for permission, and they can take
-// over at any time. Only the owner sees or changes an automation.
+// the first message. Each run is a normal session that waits for its owner if
+// the agent asks for permission, and they can take over at any time. The UI
+// lists it in the automation's run history, not among the other sessions. Only
+// the owner sees or changes an automation.
 
 const (
 	maxAutomations = 20 // per user
 	minRunGap      = 5 * time.Minute
-	runsShown      = 5
+	runsShown      = 5 // in the list of automations
+	maxRunsPage    = 100
 	// A run more than this late, because cotd was not running, is skipped.
 	lateRun = 10 * time.Minute
 )
@@ -56,14 +59,8 @@ type AutomationReq struct {
 // AutomationView is an automation with its latest runs.
 type AutomationView struct {
 	*store.Automation
-	Hook *HookView `json:"hook,omitempty"`
-	Runs []RunView `json:"runs"`
-}
-
-// RunView is a run and, if its session is still there, its status.
-type RunView struct {
-	*store.AutomationRun
-	SessionStatus string `json:"session_status,omitempty"`
+	Hook *HookView              `json:"hook,omitempty"`
+	Runs []*store.AutomationRun `json:"runs"`
 }
 
 // SchedulePreview says when a schedule runs next.
@@ -249,7 +246,8 @@ func (s *Service) saveAutomation(ctx context.Context, actor *store.User, a *stor
 	return s.automationView(ctx, a), nil
 }
 
-// DeleteAutomation removes an automation. Its runs' sessions stay.
+// DeleteAutomation removes an automation. Its runs' sessions
+// stay, and join the owner's other sessions.
 func (s *Service) DeleteAutomation(ctx context.Context, actor *store.User, id string) error {
 	if _, err := s.ownAutomation(ctx, actor, id); err != nil {
 		return err
@@ -278,21 +276,29 @@ func (s *Service) ListAutomations(ctx context.Context, actor *store.User) ([]*Au
 }
 
 func (s *Service) automationView(ctx context.Context, a *store.Automation) *AutomationView {
-	v := &AutomationView{Automation: a, Hook: s.hookView(a), Runs: []RunView{}}
+	v := &AutomationView{Automation: a, Hook: s.hookView(a), Runs: []*store.AutomationRun{}}
 	runs, err := s.Store.ListAutomationRuns(ctx, a.ID, runsShown)
 	if err != nil {
 		s.Log.Warn("list automation runs", "automation", a.ID, "err", err)
 	}
-	for _, r := range runs {
-		rv := RunView{AutomationRun: r}
-		if r.SessionID != "" {
-			if e, err := s.Store.GetSession(ctx, r.SessionID); err == nil {
-				rv.SessionStatus = e.Status
-			}
-		}
-		v.Runs = append(v.Runs, rv)
-	}
+	v.Runs = append(v.Runs, runs...)
 	return v
+}
+
+// AutomationRuns lists the runs of one of the actor's automations, newest
+// first: those with id < before, or the latest if before is 0.
+func (s *Service) AutomationRuns(ctx context.Context, actor *store.User, id string, before int64, limit int) ([]*store.AutomationRun, error) {
+	a, err := s.ownAutomation(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	if before <= 0 {
+		before = math.MaxInt64
+	}
+	if limit <= 0 || limit > maxRunsPage {
+		limit = maxRunsPage
+	}
+	return s.Store.ListAutomationRunsBefore(ctx, a.ID, before, limit)
 }
 
 // RunAutomation starts a run now, whatever the schedule.
@@ -355,14 +361,9 @@ func (s *Service) runAutomation(ctx context.Context, a *store.Automation, trigge
 	if last, err := s.Store.ListAutomationRuns(ctx, a.ID, limit); err == nil && len(last) == limit {
 		going := 0
 		for _, r := range last {
-			if r.SessionID == "" {
-				continue
-			}
-			if e, err := s.Store.GetSession(ctx, r.SessionID); err == nil {
-				switch e.Status {
-				case store.SessionStarting, store.SessionRunning, store.SessionWaiting:
-					going++
-				}
+			switch r.SessionStatus {
+			case store.SessionStarting, store.SessionRunning, store.SessionWaiting:
+				going++
 			}
 		}
 		if going == limit {
@@ -391,7 +392,7 @@ func (s *Service) runAutomation(ctx context.Context, a *store.Automation, trigge
 		}
 	}
 	e, err := s.StartSession(ctx, owner, StartSessionReq{Environment: sp.Environment, Harness: sp.Harness, Title: a.Name,
-		Repos: repos, ModeID: sp.ModeID, Config: sp.Config, Prompt: prompt})
+		Repos: repos, ModeID: sp.ModeID, Config: sp.Config, Prompt: prompt, automation: a.ID})
 	if err != nil {
 		run.Error = strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": ")
 		if errors.Is(err, authz.ErrDenied) {

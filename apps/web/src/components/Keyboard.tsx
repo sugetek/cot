@@ -4,7 +4,7 @@ import { shortcuts, useCommands, useDesktopCommand, usePaletteCommands, useShort
 import { canPickFolder, pickFolder, useLocal } from "../lib/cloud";
 import { useMe } from "../lib/hooks";
 import { setThemeChoice } from "../lib/theme";
-import { ordered, useSessions } from "../lib/sessions";
+import { listed, ordered, useSessions } from "../lib/sessions";
 import { settingsLink, settingsSections } from "../pages/Settings";
 import { cx, floatCls, Kbd, Modal } from "./ui";
 
@@ -116,7 +116,8 @@ export function Keyboard() {
   const nav = useNavigate();
   const admin = useMe().data?.role === "admin";
   const local = useLocal();
-  const sessions = ordered(useSessions().data ?? []);
+  const all = ordered(useSessions().data ?? []);
+  const sessions = listed(all);
   const open = useMatch("/sessions/:id/*")?.params.id;
   const [shown, setShown] = useState<"palette" | "help" | null>(null);
   const commands = usePaletteCommands();
@@ -130,7 +131,7 @@ export function Keyboard() {
     nav(`/sessions/${sessions[next].id}`);
   };
   const waiting = () => {
-    const list = sessions.filter((s) => s.status === "waiting_permission");
+    const list = all.filter((s) => s.status === "waiting_permission"); // also runs of automations
     if (!list.length) return;
     const at = list.findIndex((s) => s.id === current());
     nav(`/sessions/${list[(at + 1) % list.length].id}`);
@@ -157,7 +158,7 @@ export function Keyboard() {
   useCommands([
     { id: "new", label: "New session", group: "Go to", keys: "newSession", run: () => nav("/") },
     ...(local ? [] : [{ id: "automations", label: "Automations", group: "Go to", run: () => nav("/automations") }]),
-    ...(sessions.some((s) => s.status === "waiting_permission") ? [{ id: "waiting", label: "Next session waiting on you", group: "Go to", keys: "waiting" as const, run: waiting }] : []),
+    ...(all.some((s) => s.status === "waiting_permission") ? [{ id: "waiting", label: "Next session waiting on you", group: "Go to", keys: "waiting" as const, run: waiting }] : []),
     ...(local && canPickFolder() ? [{ id: "folder", label: "Open folder…", group: "Go to", run: openFolder }] : []),
     ...settingsSections(admin, local).map((s) => ({ id: `settings-${s.id}`, label: `Settings: ${s.label}`, group: "Go to", run: () => nav(settingsLink(s.id)) })),
     { id: "help", label: "Keyboard shortcuts", group: "Help", keys: "help", run: () => setShown("help") },

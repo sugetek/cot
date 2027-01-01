@@ -18,7 +18,7 @@ import { useConversation } from "../lib/conversation";
 import { useFollow } from "../lib/follow";
 import { gitLabel } from "../lib/git";
 import { useCommands, useShortcut } from "../lib/keys";
-import { canFork, place, repoNames, useOriginal, useRelated, useSeen } from "../lib/sessions";
+import { canFork, listPage, place, repoNames, useOriginal, useRelated, useSeen } from "../lib/sessions";
 import { useGit } from "../lib/useGit";
 import { SessionFacts, SessionTerminal } from "../pages/Session";
 import { settingsLink } from "../pages/Settings";
@@ -99,7 +99,7 @@ function View({ s }: { s: Session }) {
       {/* The conversation stays where it was under the other screens. */}
       <div inert={!!panel} className="group/chat flex min-h-0 flex-1 flex-col" data-testid="chat">
         <Bar>
-          <Back to="/" />
+          <Back to={listPage(s)} />
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-title">{title}</h1>
             <p className={cx("flex items-center gap-1.5 text-caption", waiting ? "text-warning-text" : "text-ink-soft")} data-testid="state">

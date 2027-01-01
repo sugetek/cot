@@ -253,6 +253,7 @@ export type Session = {
   created_at: string;
   active_at: string; // when something last happened in the conversation
   forked_from?: string; // the session this one was forked from; it may be deleted
+  automation_id?: string; // the automation whose run this is, while that exists
   moved?: { name: string; url?: string; session?: string }; // it went on elsewhere; this copy is only for reading
 };
 

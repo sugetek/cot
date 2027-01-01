@@ -7,7 +7,7 @@ import type { Session } from "../lib/api";
 import { useLocal } from "../lib/cloud";
 import { runCommand } from "../lib/keys";
 import { useNewSession } from "../lib/newSession";
-import { groups, inCloud, repoNames, useSessions } from "../lib/sessions";
+import { groups, inCloud, listed, repoNames, useSessions } from "../lib/sessions";
 import { CloudNote } from "../pages/Session";
 import { Bar, below, iconCls, MoreIcon, PlusIcon, SearchIcon } from "./Bar";
 import { NewSessionSheet } from "./NewSession";
@@ -40,6 +40,7 @@ let scrolled = 0; // where the list was when a session was opened
 // The first screen: every session, and a message box to start another.
 export function Home() {
   const q = useSessions();
+  const sessions = listed(q.data ?? []);
   const local = useLocal();
   const n = useNewSession();
   const opened = !!(useLocation().state as { folder?: string } | null)?.folder;
@@ -58,9 +59,9 @@ export function Home() {
         <ErrorText error={q.error} />
         <div className="px-2"><CloudNote /></div>
         {!q.data && !q.error && <p className="p-4 text-ink-soft"><Spinner /></p>}
-        {q.data?.length === 0 && <p className="px-4 py-5 text-prose">No sessions yet. <span className="text-ink-soft">Say below what the agent should work on.</span></p>}
+        {q.data && sessions.length === 0 && <p className="px-4 py-5 text-prose">No sessions yet. <span className="text-ink-soft">Say below what the agent should work on.</span></p>}
         {groups.map((g) => {
-          const found = (q.data ?? []).filter(g.has);
+          const found = sessions.filter(g.has);
           return found.length > 0 && (
             <section key={g.name}>
               <h2 className="flex justify-between px-4 pt-3.5 pb-1 text-caption font-medium text-ink-soft">{g.name}<span className="tabular-nums" aria-hidden>{found.length}</span></h2>
