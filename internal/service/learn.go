@@ -133,15 +133,26 @@ func (s *Service) learn(ctx context.Context, e *store.Session) error {
 	if err != nil {
 		return err
 	}
-	memory, _, err := s.Store.GetMemory(ctx, memoryOf(e))
+	of := s.learnedBy(ctx, e)
+	memory, _, err := s.Store.GetMemory(ctx, of[0])
 	if err != nil {
 		return err
 	}
-	forgotten, err := s.Store.ListForgotten(ctx, memoryOf(e), maxForgotten)
-	if err != nil {
-		return err
+	personal := ""
+	var forgotten []string
+	for i, m := range of {
+		if i > 0 {
+			if personal, _, err = s.Store.GetMemory(ctx, m); err != nil {
+				return err
+			}
+		}
+		f, err := s.Store.ListForgotten(ctx, m, maxForgotten)
+		if err != nil {
+			return err
+		}
+		forgotten = append(forgotten, f...)
 	}
-	req := proto.AskReq{Text: learnPrompt(talk.lines, memory, forgotten, s.sessionProjects(ctx, e.ID), e.AutomationID != "")}
+	req := proto.AskReq{Text: learnPrompt(talk.lines, memory, personal, forgotten, s.sessionProjects(ctx, e.ID), of)}
 	if req.StartSessionReq, err = s.harnessReq(ctx, owner, x, e.HarnessID); err != nil {
 		return err
 	}
@@ -163,6 +174,19 @@ func (s *Service) learn(ctx context.Context, e *store.Session) error {
 	return nil
 }
 
+// learnedBy names the memories that session e may add to by itself, its own
+// first: those of its automation, or its project and then the user's.
+func (s *Service) learnedBy(ctx context.Context, e *store.Session) []store.MemoryOf {
+	if e.AutomationID != "" || e.ProjectID == "" {
+		return []store.MemoryOf{memoryOf(e, "")}
+	}
+	out := []store.MemoryOf{memoryOf(e, proto.OfProject)}
+	if !s.shared(ctx, e) { // others write there too
+		out = append(out, memoryOf(e, proto.OfUser))
+	}
+	return out
+}
+
 // talk is what was said in a part of a session.
 type talk struct {
 	lines []string // as the agent reads it
@@ -172,14 +196,14 @@ type talk struct {
 
 func readTalk(evs []*store.SessionEvent) (t talk) {
 	for _, ev := range evs {
-		var p proto.TextPayload
+		var p userMessage
 		if json.Unmarshal(ev.Payload, &p) != nil {
 			continue
 		}
 		p.Text = strings.TrimSpace(p.Text)
 		switch {
 		case p.Text == "":
-		case ev.Kind == proto.KindUserMessage && !strings.HasPrefix(p.Text, "/") && !strings.HasSuffix(p.Text, followNote):
+		case ev.Kind == proto.KindUserMessage && !strings.HasPrefix(p.Text, "/") && p.From == "" && !strings.HasSuffix(p.Text, followNote):
 			t.user = append(t.user, p.Text)
 			t.lines = append(t.lines, "User: "+clip(p.Text, learnUserMax))
 		case ev.Kind == proto.KindAgentMessage:
@@ -204,19 +228,29 @@ const (
 	learnFromUser = `Learn only what will still matter in other sessions, months from now: lasting preferences that the user states, corrections that they would not want to make again, decisions about the project and their reasons, and facts about it that its files do not tell.
 Leave out the task of this session and its progress`
 
-	learnRunTask = LearnTask + " This one is for an automation: the same task starts again and again, each time in a new session that knows only this text and the task."
-	learnFromRun = `Learn only what helps later runs do the task better: what the user corrects, what worked or failed and why, and what is settled and need not be done again. Replace what is out of date instead of adding to it.
+	learnRunTask     = LearnTask + " This one is for an automation: the same task starts again and again, each time in a new session that knows only this text and the task."
+	learnProjectTask = LearnTask + " This one is for a project: several sessions that work on one goal get it."
+	learnFromRun     = `Learn only what helps later runs do the task better: what the user corrects, what worked or failed and why, and what is settled and need not be done again. Replace what is out of date instead of adding to it.
 Leave out what the task itself says, a log of each run`
 )
 
-func learnPrompt(lines []string, memory string, forgotten, projects []string, run bool) string {
+// learnPrompt asks what the memories in of should learn. memory is the text of
+// the first, personal that of the user's own if that is the second.
+func learnPrompt(lines []string, memory, personal string, forgotten, projects []string, of []store.MemoryOf) string {
 	var b strings.Builder
 	about := "The session has no repository."
 	if len(projects) > 0 {
 		about = "The session works on " + strings.Join(projects, " and ") + "."
 	}
 	task, learn, words := LearnTask, learnFromUser, "the user's words that it rests on, copied exactly from one of their messages"
-	if run {
+	which := ""
+	if of[0].ProjectID != "" {
+		task = learnProjectTask
+		if len(of) > 1 {
+			which = "\n- memory: \"project\" for what is about this project, or \"personal\" for what the user wants everywhere, in any project."
+		}
+	}
+	if of[0].AutomationID != "" {
 		task, learn, words = learnRunTask, learnFromRun, "the words that it rests on, copied exactly from one message of the user or the agent"
 	}
 	fmt.Fprintf(&b, `%s Read the part of a session below and say what the memory should learn from it. Use no tools. Most sessions have nothing for it: then answer {"edits":[]}.
@@ -227,13 +261,16 @@ Answer with JSON only, with at most %d edits:
 {"edits":[{"old":"…","new":"…","quote":"…"}]}
 - new: the text to put in: a line that starts with "- " and makes sense on its own, in the user's language.
 - old: the passage of the memory that new replaces, copied exactly, when it is out of date. To add a line under a heading, give the heading, and repeat it in new. Leave it out to add new at the end.
-- quote: %s.
+- quote: %s.%s
 %s %s
-`, task, learn, maxLearned, words, memoryHeadings, about)
+`, task, learn, maxLearned, words, which, memoryHeadings, about)
 	if memory == "" {
 		b.WriteString("\nThe memory is empty.\n")
 	} else {
 		b.WriteString("\n" + memoryTag + "\n" + memory + "\n</cot-memory>\n")
+	}
+	if len(of) > 1 && personal != "" {
+		b.WriteString("\nThe user's personal memory, which the session also has:\n" + memoryTag + "\n" + personal + "\n</cot-memory>\n")
 	}
 	if len(forgotten) > 0 {
 		b.WriteString("\nThe user removed these from the memory. Do not learn them again, in other words neither:\n")
@@ -252,22 +289,29 @@ var (
 	lowEffort  = "low"
 )
 
-// cheapest picks the small model and low effort that an agent offers, if any.
-func cheapest(config json.RawMessage) map[string]string {
-	type option struct {
-		Value   string          `json:"value"`
-		Name    string          `json:"name"`
-		Options json.RawMessage `json:"options"` // of a group
-	}
+// agentOption is something to choose of an agent, such as its model.
+type agentOption struct {
+	ID       string
+	Category string
+	Values   []optionValue
+}
+
+type optionValue struct {
+	Value   string          `json:"value"`
+	Name    string          `json:"name"`
+	Options json.RawMessage `json:"options"` // of a group
+}
+
+func agentOptions(config json.RawMessage) []agentOption {
 	var opts []struct {
 		ID       string          `json:"id"`
 		Category string          `json:"category"`
 		Options  json.RawMessage `json:"options"`
 	}
 	_ = json.Unmarshal(config, &opts)
-	var all func(raw json.RawMessage) []option
-	all = func(raw json.RawMessage) (out []option) {
-		var l []option
+	var all func(raw json.RawMessage) []optionValue
+	all = func(raw json.RawMessage) (out []optionValue) {
+		var l []optionValue
 		_ = json.Unmarshal(raw, &l)
 		for _, o := range l {
 			if len(o.Options) > 0 {
@@ -278,19 +322,28 @@ func cheapest(config json.RawMessage) map[string]string {
 		}
 		return out
 	}
-	picks := map[string]string{}
+	var out []agentOption
 	for _, o := range opts {
-		vs := all(o.Options)
+		out = append(out, agentOption{o.ID, o.Category, all(o.Options)})
+	}
+	return out
+}
+
+// cheapest picks the small model and low effort that an agent offers, if any.
+func cheapest(config json.RawMessage) map[string]string {
+	picks := map[string]string{}
+	for _, o := range agentOptions(config) {
+		vs := o.Values
 		switch o.Category {
 		case "model":
 			for _, re := range cheapModel {
-				if i := slices.IndexFunc(vs, func(v option) bool { return re.MatchString(v.Value) || re.MatchString(v.Name) }); i >= 0 {
+				if i := slices.IndexFunc(vs, func(v optionValue) bool { return re.MatchString(v.Value) || re.MatchString(v.Name) }); i >= 0 {
 					picks[o.ID] = vs[i].Value
 					break
 				}
 			}
 		case "thought_level":
-			if slices.ContainsFunc(vs, func(v option) bool { return v.Value == lowEffort }) {
+			if slices.ContainsFunc(vs, func(v optionValue) bool { return v.Value == lowEffort }) {
 				picks[o.ID] = lowEffort
 			}
 		}
@@ -303,6 +356,8 @@ type lesson struct {
 	Old   string `json:"old"`
 	New   string `json:"new"`
 	Quote string `json:"quote"`
+	// Memory is proto.OfUser for one that is for all of the user's sessions.
+	Memory string `json:"memory"`
 }
 
 // learned reads an agent's answer, which may have words around the JSON.
@@ -345,11 +400,20 @@ func (s *Service) keepLearned(ctx context.Context, owner *store.User, x *store.S
 	} else if off || e.Learning != "on" || !s.memoryOn(ctx, owner.ID, x) {
 		return invalid("learning is off")
 	}
-	changed, err := s.agentEdit(ctx, owner, x, e, proto.MemoryPayload{Old: l.Old, New: l.New, Learned: true})
+	changed, err := s.agentEdit(ctx, owner, x, e, s.learnsTo(ctx, e, l), proto.MemoryPayload{Old: l.Old, New: l.New, Learned: true})
 	if err == nil && !changed {
 		return invalid("the memory has it already")
 	}
 	return err
+}
+
+// learnsTo names the memory that a lesson from session e goes to.
+func (s *Service) learnsTo(ctx context.Context, e *store.Session, l lesson) store.MemoryOf {
+	of := s.learnedBy(ctx, e)
+	if l.Memory == proto.OfUser {
+		return of[len(of)-1]
+	}
+	return of[0]
 }
 
 // sessionProjects names a session's repositories, the one the agent works in

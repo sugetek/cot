@@ -23,6 +23,7 @@ type Automation struct {
 	// Learns is whether its runs may add to its memory. PutAutomation sets it
 	// for a new one only.
 	Learns      bool   `json:"learns"`
+	ProjectID   string `json:"-"` // where an agent proposed it, if one did
 	NextRunAt   string `json:"next_run_at,omitempty"`
 	HookID      string `json:"-"`
 	HookSecrets []byte `json:"-"` // sealed
@@ -48,14 +49,14 @@ type AutomationRun struct {
 }
 
 const automationCols = `id, owner_id, name, schedule, timezone, enabled, spec, next_run_at, created_at, updated_at,
-	trigger, trigger_config, hook_id, hook_secrets, learns`
+	trigger, trigger_config, hook_id, hook_secrets, learns, project_id`
 
 func scanAutomation(r interface{ Scan(...any) error }) (*Automation, error) {
 	var a Automation
 	var spec, tc string
 	var hook sql.NullString
 	if err := r.Scan(&a.ID, &a.OwnerID, &a.Name, &a.Schedule, &a.Timezone, &a.Enabled, &spec, &a.NextRunAt, &a.CreatedAt, &a.UpdatedAt,
-		&a.Trigger, &tc, &hook, &a.HookSecrets, &a.Learns); err != nil {
+		&a.Trigger, &tc, &hook, &a.HookSecrets, &a.Learns, &a.ProjectID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -78,12 +79,12 @@ func (s *Store) PutAutomation(ctx context.Context, a *Automation) error {
 		a.TriggerConfig = json.RawMessage("{}")
 	}
 	hook := sql.NullString{String: a.HookID, Valid: a.HookID != ""}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO automations (`+automationCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO automations (`+automationCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT (id) DO UPDATE SET name=excluded.name, schedule=excluded.schedule, timezone=excluded.timezone,
 		enabled=excluded.enabled, spec=excluded.spec, next_run_at=excluded.next_run_at, updated_at=excluded.updated_at,
 		trigger=excluded.trigger, trigger_config=excluded.trigger_config, hook_id=excluded.hook_id, hook_secrets=excluded.hook_secrets`,
 		a.ID, a.OwnerID, a.Name, a.Schedule, a.Timezone, a.Enabled, string(a.Spec), a.NextRunAt, a.CreatedAt, a.UpdatedAt,
-		a.Trigger, string(a.TriggerConfig), hook, a.HookSecrets, a.Learns)
+		a.Trigger, string(a.TriggerConfig), hook, a.HookSecrets, a.Learns, a.ProjectID)
 	return mapErr(err)
 }
 
@@ -198,10 +199,10 @@ func (s *Store) DeleteAutomation(ctx context.Context, id string) error {
 		if n, _ := r.RowsAffected(); n == 0 {
 			return ErrNotFound
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM forgotten_memories WHERE automation_id=?`, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM forgotten_memories WHERE scope_id=?`, id); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `DELETE FROM memories WHERE automation_id=?`, id)
+		_, err = tx.ExecContext(ctx, `DELETE FROM memories WHERE scope_id=?`, id)
 		return err
 	})
 }

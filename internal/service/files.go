@@ -92,6 +92,10 @@ func fileErr(p string, res runner.ExecResult) error {
 
 // ReadFile returns one text file. It resumes a paused session.
 func (s *Service) ReadFile(ctx context.Context, actor *store.User, id, p string) (*File, error) {
+	actor, err := s.inSession(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
 	e, x, err := s.resumed(ctx, actor, id)
 	if err != nil {
 		return nil, err
@@ -158,6 +162,10 @@ func (s *Service) WriteFile(ctx context.Context, actor *store.User, id string, f
 // one the agent points to. Its type comes from its content, not its name. It
 // resumes a paused session.
 func (s *Service) ReadImage(ctx context.Context, actor *store.User, id, p string) (store.Image, error) {
+	actor, err := s.inSession(ctx, actor, id)
+	if err != nil {
+		return store.Image{}, err
+	}
 	e, x, err := s.resumed(ctx, actor, id)
 	if err != nil {
 		return store.Image{}, err

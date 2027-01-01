@@ -59,7 +59,9 @@ type Session struct {
 	thoughtBuf strings.Builder
 	perms      map[string]chan proto.PermissionReq // request id -> answer (no option = cancelled)
 	env        *proto.EnvironmentInfo              // the session's environment, for cot's own tools
-	memory     map[string]chan proto.MemoryAnswer  // calls of the memory tools that wait for cotd; nil without these tools
+	calls      map[string]chan proto.ToolAnswer    // calls of cot's tools that wait for cotd; nil without tools that need it
+	memory     bool                                // whether it has the memory tools
+	project    string                              // its role in a project; "" without project tools
 	toolToken  string                              // authenticates cot's own MCP server
 	loading    bool
 	refuse     bool                // what needs permission: nobody is there to ask (ask.go)

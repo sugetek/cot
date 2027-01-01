@@ -11,6 +11,9 @@
 //   - Strictly the owner: sandboxes (read, shell, start/stop, delete) and
 //     their own credentials, alerts and memory. No admin break-glass: an admin entering someone
 //     else's sandbox would gain that user's live credentials.
+//   - A project's owner and the members they share it with: work in it. Its
+//     sessions run as the owner, so members can have agents use the owner's
+//     credentials; terminals and settings stay the owner's. No admin override.
 //   - Admins only: shared secrets and skills, users, the audit log.
 package authz
 
@@ -41,6 +44,9 @@ const (
 
 	MemoryManage Action = "memory.manage" // one's own, which agents get
 
+	ProjectManage Action = "project.manage" // settings, sharing, pause, delete
+	ProjectUse    Action = "project.use"    // work in it: talk, answer its agents, read its sessions
+
 	SecretsShared Action = "secrets.shared" // set and delete secrets that others get
 	SkillsShared  Action = "skills.shared"  // set and delete skills that everyone gets
 	MCPShared     Action = "mcp.shared"     // set and delete MCP servers that everyone gets
@@ -59,6 +65,8 @@ type Resource struct {
 	Owner string
 	// Maintainers of an environment.
 	Maintainers []string
+	// Members are the users that a project's owner shares it with.
+	Members []string
 }
 
 // ErrDenied wraps all denials.
@@ -85,12 +93,17 @@ func Can(u *store.User, a Action, r Resource) error {
 			return nil
 		}
 		return deny("only the environment's maintainers or an admin may do this")
-	case SandboxControl, CredentialsManage, AlertsManage, MemoryManage:
+	case SandboxControl, CredentialsManage, AlertsManage, MemoryManage, ProjectManage:
 		// No admin override.
 		if r.Owner != "" && r.Owner == u.ID {
 			return nil
 		}
 		return deny("only the owner may do this")
+	case ProjectUse: // no admin override either
+		if r.Owner != "" && r.Owner == u.ID || slices.Contains(r.Members, u.ID) {
+			return nil
+		}
+		return deny("only the project's owner and members may do this")
 	case SecretsShared, SkillsShared, MCPShared, UserManage, RunnerManage, AuditRead, SystemUpdate:
 		if admin {
 			return nil

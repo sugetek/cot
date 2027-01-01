@@ -205,6 +205,13 @@ func (s *Service) brief(ctx context.Context, e *store.Session) string {
 		_ = json.Unmarshal(ev.Payload, &t)
 		switch ev.Kind {
 		case proto.KindUserMessage:
+			if t.From == FromCoordinator {
+				add("Coordinator", t.Text)
+				continue
+			} else if t.From == FromCot {
+				add("Cot", t.Text)
+				continue
+			}
 			for _, f := range t.Files {
 				t.Text += "\n(attached: " + f.Name + ")"
 			}

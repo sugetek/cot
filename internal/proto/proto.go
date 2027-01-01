@@ -37,13 +37,14 @@ const (
 	KindSystemNotice    = "system.notice"
 	KindFilesFreed      = "session.files_freed" // from cotd: a TextPayload
 	KindCommandsUpdated = "session.commands"
-	KindConfigUpdated   = "session.config" // model, effort, ... (ConfigPayload)
-	KindTitle           = "session.title"  // the agent named the session (TitlePayload)
-	KindUsage           = "session.usage"  // context usage; also sent ephemerally
-	KindQuota           = "agent.quota"    // the account's plan limits (QuotaPayload)
-	KindMemoryRequest   = "memory.request" // the agent reads or edits the memory (MemoryRequest); answered with MemoryAnswer
-	KindMemory          = "memory.changed" // the user's memory changed (MemoryPayload); recorded by cotd
-	KindAgentSwitched   = "session.agent"  // another agent took over (AgentSwitchedPayload); recorded by cotd
+	KindConfigUpdated   = "session.config"  // model, effort, ... (ConfigPayload)
+	KindTitle           = "session.title"   // the agent named the session (TitlePayload)
+	KindUsage           = "session.usage"   // context usage; also sent ephemerally
+	KindQuota           = "agent.quota"     // the account's plan limits (QuotaPayload)
+	KindMemoryRequest   = "memory.request"  // the agent reads or edits the memory (MemoryRequest); answered with MemoryAnswer
+	KindMemory          = "memory.changed"  // the user's memory changed (MemoryPayload); recorded by cotd
+	KindProjectRequest  = "project.request" // the agent uses a tool of its project (ProjectRequest); answered with ToolAnswer
+	KindAgentSwitched   = "session.agent"   // another agent took over (AgentSwitchedPayload); recorded by cotd
 )
 
 // Event is one normalized session event.
@@ -82,7 +83,47 @@ type StartSessionReq struct {
 	Environment *EnvironmentInfo `json:"environment,omitempty"`
 	// Memory gives the agent cot's tools for the user's notes.
 	Memory bool `json:"memory,omitempty"`
+	// Project gives the agent cot's tools for its project: those of a
+	// coordinator or of a thread, whichever this names.
+	Project string `json:"project,omitempty"`
 }
+
+// What a session is in its project.
+const (
+	RoleThread      = "thread"
+	RoleCoordinator = "coordinator"
+)
+
+// ProjectRequest is a call of one of cot's project tools. cotd answers it.
+type ProjectRequest struct {
+	RequestID string          `json:"request_id"`
+	Op        string          `json:"op"` // the tool's name
+	Args      json.RawMessage `json:"args,omitempty"`
+}
+
+// ProjectChange is a change of its project that a coordinator proposes.
+// Fields that are nil stay as they are.
+type ProjectChange struct {
+	Instructions *string   `json:"instructions,omitempty"`
+	Repos        *[]string `json:"repos,omitempty"`
+	Reason       string    `json:"reason,omitempty"`
+}
+
+// NewAutomation is an automation that an agent proposes.
+type NewAutomation struct {
+	Name     string   `json:"name"`
+	Task     string   `json:"task"`
+	Schedule string   `json:"schedule"` // cron
+	Timezone string   `json:"timezone"`
+	Repos    []string `json:"repos,omitempty"`
+	Reason   string   `json:"reason,omitempty"`
+}
+
+// Which memory an agent of a project means.
+const (
+	OfProject = "project"
+	OfUser    = "personal"
+)
 
 // What an agent can ask of the user's memory.
 const (
@@ -96,10 +137,12 @@ type MemoryRequest struct {
 	Op        string `json:"op"`
 	Old       string `json:"old,omitempty"` // the passage that New replaces; "" to add New at the end
 	New       string `json:"new,omitempty"`
+	Of        string `json:"of,omitempty"` // OfProject or OfUser, in a project
 }
 
-// MemoryAnswer is what came of a MemoryRequest, in words for the agent.
-type MemoryAnswer struct {
+// ToolAnswer is what came of a MemoryRequest or ProjectRequest, in words for
+// the agent.
+type ToolAnswer struct {
 	RequestID string `json:"request_id"`
 	Message   string `json:"message,omitempty"`
 	Error     string `json:"error,omitempty"`
@@ -111,6 +154,7 @@ type MemoryAnswer struct {
 type MemoryPayload struct {
 	// AutomationID is the automation whose memory changed; "" for the user's.
 	AutomationID string `json:"automation_id,omitempty"`
+	ProjectID    string `json:"project_id,omitempty"` // the same for a project
 	Old          string `json:"old,omitempty"`
 	New          string `json:"new,omitempty"`
 	Learned      bool   `json:"learned,omitempty"` // by Cot itself, from the conversation
@@ -312,6 +356,9 @@ type PermissionRequestedPayload struct {
 	// Environment is set when the agent asks, through cot's own tool, to
 	// change its environment. cotd applies it when the user picks OptionApply.
 	Environment *EnvironmentChange `json:"environment,omitempty"`
+	// Project and Automation are the same for cot's project tools.
+	Project    *ProjectChange `json:"project,omitempty"`
+	Automation *NewAutomation `json:"automation,omitempty"`
 }
 
 // PermissionOption is an ACP permission option.

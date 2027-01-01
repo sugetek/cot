@@ -283,6 +283,7 @@ func (s *Service) refreshTotals(sessionID string) {
 		return
 	}
 	s.findPRs(ctx, owner, c.Repos)
+	s.followNew(ctx, e, c.Repos)
 	b := s.saveTotals(ctx, sessionID, c)
 	// Only here: clients that show the changes load them again on this event.
 	s.publish(sessionID, &store.SessionEvent{TS: time.Now().UTC().Format(time.RFC3339Nano), Kind: KindChanges, Payload: b})
@@ -307,6 +308,10 @@ func (s *Service) SessionChanges(ctx context.Context, actor *store.User, id, sco
 	if scope != "all" && scope != "uncommitted" {
 		return Changes{}, invalid("scope must be all or uncommitted")
 	}
+	actor, err := s.inSession(ctx, actor, id)
+	if err != nil {
+		return Changes{}, err
+	}
 	e, x, err := s.resumed(ctx, actor, id)
 	if err != nil {
 		return Changes{}, err
@@ -318,6 +323,7 @@ func (s *Service) SessionChanges(ctx context.Context, actor *store.User, id, sco
 	}
 	s.findPRs(ctx, actor, c.Repos)
 	if scope == "all" {
+		s.followNew(ctx, e, c.Repos)
 		s.saveTotals(ctx, e.ID, c)
 	}
 	return c, nil
@@ -374,9 +380,17 @@ func (s *Service) updatePRs(sessionID, ownerID string, repos []RepoChanges) {
 		return
 	}
 	s.findPRs(ctx, owner, repos)
+	s.keepPRs(ctx, sessionID, repos)
+}
+
+// keepPRs stores what was found out about a session's pull requests.
+func (s *Service) keepPRs(ctx context.Context, sessionID string, repos []RepoChanges) {
 	s.prChecks.save.Lock()
 	defer s.prChecks.save.Unlock()
 	e, err := s.Store.GetSession(ctx, sessionID)
+	if err == nil {
+		s.followNew(ctx, e, repos)
+	}
 	var t Totals
 	if err != nil || json.Unmarshal(e.Changes, &t) != nil {
 		return
@@ -439,6 +453,10 @@ else find . -maxdepth 4 -name '.*' ! -name . -prune -o -name node_modules -prune
 // absolute in the session's other repositories. A paused session has none.
 func (s *Service) SessionFiles(ctx context.Context, actor *store.User, id string) ([]string, error) {
 	out := []string{}
+	actor, err := s.inSession(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
 	e, x, err := s.ownSession(ctx, actor, id)
 	if err != nil || x.Status != store.SandboxRunning || e.Cwd == "" {
 		return out, err
