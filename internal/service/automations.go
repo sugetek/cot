@@ -58,6 +58,8 @@ type AutomationView struct {
 	*store.Automation
 	Hook *HookView `json:"hook,omitempty"`
 	Runs []RunView `json:"runs"`
+	// Waiting counts runs that wait until there is storage for them.
+	Waiting int `json:"waiting,omitempty"`
 }
 
 // RunView is a run and, if its session is still there, its status.
@@ -278,7 +280,7 @@ func (s *Service) ListAutomations(ctx context.Context, actor *store.User) ([]*Au
 }
 
 func (s *Service) automationView(ctx context.Context, a *store.Automation) *AutomationView {
-	v := &AutomationView{Automation: a, Hook: s.hookView(a), Runs: []RunView{}}
+	v := &AutomationView{Automation: a, Hook: s.hookView(a), Runs: []RunView{}, Waiting: s.waitingRuns(a.ID)}
 	runs, err := s.Store.ListAutomationRuns(ctx, a.ID, runsShown)
 	if err != nil {
 		s.Log.Warn("list automation runs", "automation", a.ID, "err", err)
@@ -376,6 +378,11 @@ func (s *Service) runAutomation(ctx context.Context, a *store.Automation, trigge
 	owner, err := s.Store.GetUser(ctx, a.OwnerID)
 	if err != nil {
 		run.Error = "The owner of this automation is gone."
+		return run
+	}
+	// Someone in a Slack thread waits for an answer, and the one who started
+	// a run by hand looks at it.
+	if run.Error = s.waitForRoom(ctx, a, owner, trigger != "manual" && (ev == nil || ev.Thread == nil), limit); run.Error != "" {
 		return run
 	}
 	var sp AutomationSpec

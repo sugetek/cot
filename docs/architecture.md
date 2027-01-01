@@ -82,7 +82,7 @@ flowchart TB
   - Environments are readable by all active users and editable by their maintainers or admins. Sandboxes, sessions, terminals, and credentials are strictly owner-only (no admin override; non-owners receive `404`). Global secrets/skills/MCP, users, runners, and the audit log are admin-only.
   - Security-relevant events are written to the append-only `audit_events` table.
 - **Service Layer (`internal/service`):**
-  - Implements all domain workflows while keeping HTTP handlers in `internal/api` thin: session & workspace lifecycle (`workspaces.go`, `sessions.go`, `messages.go`), environment builds (`builds.go`, `environments.go`), runner management & placement (`runners.go`), secrets/skills/MCP (`secrets.go`, `skills.go`, `mcp.go`), automations & webhooks (`automations.go`, `hooks.go`), Git diff/PR helpers (`changes.go`, `repos.go`), following pull requests (`follow.go`, polled by `cotd`, state in `session_follows`), file editing (`files.go`), shared session terminals (`terminals.go`), and agent login flows (`login.go`).
+  - Implements all domain workflows while keeping HTTP handlers in `internal/api` thin: session & workspace lifecycle (`workspaces.go`, `sessions.go`, `messages.go`), environment builds (`builds.go`, `environments.go`), runner management & placement (`runners.go`), secrets/skills/MCP (`secrets.go`, `skills.go`, `mcp.go`), automations & webhooks (`automations.go`, `hooks.go`), Git diff/PR helpers (`changes.go`, `repos.go`), storage cleanup (`storage.go`), following pull requests (`follow.go`, polled by `cotd`, state in `session_follows`), file editing (`files.go`), shared session terminals (`terminals.go`), and agent login flows (`login.go`).
 - **Persistence & Encryption (`internal/store`, `internal/seal`):**
   - Embedded SQLite (`modernc.org/sqlite`) in WAL mode, or Postgres (`pgx`) with `--database-url-file`, with embedded SQL migrations (`internal/store/migrations/` and `migrations_postgres/`). `cotd --local` always uses SQLite.
   - Queries are written once: `internal/store/db.go` translates placeholders for Postgres. SQLite runs one writing transaction at a time; on Postgres, transactions lock the user's or session's row first, so that quotas hold and a session's events commit in the order of their ids.
@@ -208,6 +208,15 @@ The page talks only to the local `cotd`, which passes a fixed list of requests u
 2. `Runner.Fork` copies the sandbox itself, on its runner, to a stopped one. Like a clone of a build it needs free storage, and gets its own machine ID, SSH host keys, agent token, uid range, address and egress proxy, with the network policy of the first sandbox. Login directories are attached again as for a new sandbox; what is left of them and the first agent's event outbox are removed from the copy. Its snapshots are not copied, and no build is ever made from it.
 3. The conversation is copied in the database (`sessions.forked_from` names the first session), and the next message carries the summary, as after switching agents.
 4. In the background, the copy starts and each repository moves to a new `cot/...` branch at the same commit, without touching its files or index. `sandboxes.files_since` keeps the start of the first session, so that its unpushed commits count as unsaved work of the fork too.
+
+### Storage Cleanup
+
+`CheckStorage` (`service/storage.go`) runs every minute and asks each online runner for the used part of its pool (`Runner.Capabilities`):
+
+1. Above the clean mark (80%, or 5 points below the `--min-free` mark if that is lower), it deletes builds, then sandboxes of finished sessions, that nobody has used for 7 days, oldest first. After each, `Runner.Reclaim` waits until btrfs has freed the space, and trims the pool so that its file on the host shrinks too. It stops 5 points below the mark.
+2. A sandbox qualifies only if it is managed, paused and not shared, its environment still exists, a repository has a URL to clone it from, and the Git state recorded at pause has nothing unsaved. `freeFiles` checks this again under the workspace lock, sets the sandbox's status to `destroyed`, and deletes the instance. The session and its events stay.
+3. The next message queues, and `reopen` runs the usual setup for the same sandbox row, on any allowed runner. `restoreBranches` then puts each repository on its pushed branch before the startup script runs; a branch that is gone is noted in the conversation. The agent gets the summary of the conversation, as after switching agents. If this fails or `cotd` stops halfway, the session goes back to `destroyed`, to be tried again.
+4. At the `--min-free` mark, runners make no instances, and runs of automations that nobody watches wait in memory for up to an hour.
 
 ### Session Streaming & Persistence
 

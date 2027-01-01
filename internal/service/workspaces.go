@@ -264,13 +264,20 @@ func (s *Service) launch(ctx context.Context, owner *store.User, x *store.Sandbo
 	return err
 }
 
-func (s *Service) launchAgent(ctx context.Context, owner *store.User, x *store.Sandbox, e *store.Session) error {
+func (s *Service) launchAgent(ctx context.Context, owner *store.User, x *store.Sandbox, e *store.Session) (err error) {
 	if x.Folder != "" {
 		if err := s.prepareLocal(ctx, owner, x, e); err != nil {
 			return err
 		}
 		return s.startLaunched(ctx, owner, x, e, nil)
 	}
+	// A session that ran before and has no sandbox opens again.
+	reopens := x.Status == store.SandboxProvisioning && e.AgentRef != ""
+	defer func() {
+		if err != nil && reopens {
+			s.unopen(context.WithoutCancel(ctx), x)
+		}
+	}()
 	s.ensureGitIdentity(ctx, owner)
 	var dirs []string
 	if x.Status == store.SandboxProvisioning {
@@ -295,6 +302,12 @@ func (s *Service) launchAgent(ctx context.Context, owner *store.User, x *store.S
 		}
 		if e.Cwd, dirs, err = s.setupRepos(ctx, owner, x, e); err != nil {
 			return err
+		}
+		if reopens {
+			if err := s.restoreBranches(ctx, owner, x, e); err != nil {
+				return err
+			}
+			reopens = false // from here on it is like any other session
 		}
 		if err := s.applyImport(ctx, owner, x, e); err != nil {
 			return err
@@ -391,6 +404,8 @@ func (s *Service) ensureRunning(ctx context.Context, owner *store.User, x *store
 	case store.SandboxRunning:
 		return nil
 	case store.SandboxStopped:
+	case store.SandboxFreed:
+		return errFreed()
 	default:
 		return invalid("this session's sandbox is not usable (%s) %s", x.Status, x.Error)
 	}
@@ -569,6 +584,8 @@ type Work struct {
 	// Shared is true for sessions from before every session had its own
 	// sandbox: others still use this one, so its files are kept.
 	Shared bool `json:"shared,omitempty"`
+	// Branches are those of all repositories, by path.
+	Branches map[string]string `json:"branches,omitempty"`
 }
 
 // Unsaved reports whether deleting may lose work.
@@ -661,6 +678,10 @@ func parseWork(out string) Work {
 			}
 			n[i] = v
 		}
+		if w.Branches == nil {
+			w.Branches = map[string]string{}
+		}
+		w.Branches[f[0]] = f[1]
 		if n[0]+n[1]+n[2] > 0 {
 			w.Repos = append(w.Repos, RepoWork{Path: f[0], Branch: f[1], Uncommitted: n[0], Unpushed: n[1], Stashes: n[2]})
 		}

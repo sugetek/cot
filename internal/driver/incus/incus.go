@@ -283,8 +283,100 @@ func (d *Driver) Capabilities(ctx context.Context) (runner.Info, error) {
 		Labels:    []string{runtime.GOOS, runtime.GOARCH, "incus"},
 		PoolUsed:  res.Space.Used,
 		PoolTotal: res.Space.Total,
+		MinFree:   d.cfg.MinFreeFraction,
 		Preflight: d.preflight,
 	}, nil
+}
+
+// DiskUsage reports what each instance takes. On btrfs that is only known
+// once Incus has turned on quotas, which it does for the first instance with a
+// disk limit. Incus then counts what only this instance holds. A build shares
+// all of its files with its snapshot, so for it Cot asks for all it holds.
+func (d *Driver) DiskUsage(ctx context.Context) (map[string]uint64, error) {
+	insts, err := d.ListInstances(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]uint64{}
+	for _, i := range insts {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		st, err := d.c.GetStoragePoolVolumeState(d.cfg.Pool, "container", i.Ref)
+		if err == nil && st.Usage != nil {
+			out[i.Ref] = st.Usage.Used
+		}
+		if i.Kind != "environment" {
+			continue
+		}
+		b, err := exec.CommandContext(ctx, "btrfs", "qgroup", "show", "-f", "--raw", filepath.Join(d.cfg.PoolPath, "containers", i.Ref)).Output()
+		if err == nil { // else on ZFS, where the above includes snapshots
+			out[i.Ref] = max(out[i.Ref], referenced(string(b)))
+		}
+	}
+	return out, nil
+}
+
+// referenced reads the referenced bytes from the output of btrfs qgroup show
+// for one subvolume; 0 if they are not there.
+func referenced(out string) uint64 {
+	for line := range strings.Lines(out) {
+		if f := strings.Fields(line); len(f) >= 3 && strings.HasPrefix(f[0], "0/") {
+			n, _ := strconv.ParseUint(f[1], 10, 64)
+			return n
+		}
+	}
+	return 0
+}
+
+// Reclaim waits for the file system to free what was deleted: btrfs does that
+// later, in the background. The pool is a sparse file on the host's disk by
+// default, which shrinks only when it is trimmed.
+func (d *Driver) Reclaim(ctx context.Context) error {
+	pool, _, err := d.c.GetStoragePool(d.cfg.Pool)
+	if err != nil {
+		return err
+	}
+	if pool.Driver != "btrfs" {
+		// ZFS frees in the background too, within some seconds.
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(10 * time.Second):
+			return nil
+		}
+	}
+	run := func(name string, args ...string) (string, error) {
+		out, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
+		if err != nil {
+			return "", fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(string(out)))
+		}
+		return strings.TrimSpace(string(out)), nil
+	}
+	for first := true; ; first = false {
+		// A sync wakes the thread that frees what was deleted. Its work only
+		// counts after another one.
+		if _, err := run("btrfs", "filesystem", "sync", d.cfg.PoolPath); err != nil {
+			return err
+		}
+		left, err := run("btrfs", "subvolume", "list", "-d", d.cfg.PoolPath)
+		if err != nil {
+			return err
+		}
+		if left == "" && !first {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+	// Not all disks can be trimmed, and the pool has its space back anyway.
+	if _, err := run("fstrim", d.cfg.PoolPath); err != nil && ctx.Err() != nil {
+		return err
+	}
+	return nil
 }
 
 // ---------------------------------------------------------------------------
@@ -614,6 +706,9 @@ func (d *Driver) CreateEnvironment(ctx context.Context, req runner.CreateEnviron
 	if req.VM {
 		return errors.New("VM environments are not supported yet (Milestone 4); use a container environment")
 	}
+	if err := d.checkHeadroom(); err != nil {
+		return err
+	}
 	agent, err := os.ReadFile(d.cfg.AgentBinary)
 	if err != nil {
 		return fmt.Errorf("read agent binary: %w", err)
@@ -857,8 +952,8 @@ func (d *Driver) checkHeadroom() error {
 	}
 	free := float64(res.Space.Total-res.Space.Used) / float64(res.Space.Total)
 	if free < d.cfg.MinFreeFraction {
-		return fmt.Errorf("storage pool %s has %.0f%% free, below the %.0f%% headroom; delete sandboxes or snapshots",
-			d.cfg.Pool, free*100, d.cfg.MinFreeFraction*100)
+		return fmt.Errorf("the storage for sessions is %.0f%% full, and Cot keeps %.0f%% free; delete sessions you no longer need, or ask an admin for more storage (Settings → Storage)",
+			(1-free)*100, d.cfg.MinFreeFraction*100)
 	}
 	return nil
 }

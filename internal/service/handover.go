@@ -258,6 +258,11 @@ func (s *Service) brief(ctx context.Context, e *store.Session) string {
 			"The other session goes on by itself and nothing you do changes it. Programs that ran there, such as dev servers, do not run here. " +
 			"Below is its conversation up to the fork, oldest first, as background: do not continue its work unless the user's message that follows asks for that."
 	}
+	if freedLast(evs) {
+		intro = "You or another agent worked on this coding session before. Nobody used it for a while, so Cot removed its files to save storage. It has now cloned the repositories again, on the branches they were on if those still exist: check `git status` and `git log`. " +
+			"What was not in Git, such as `.env` files, local databases, and packages installed by hand, is gone. " +
+			"Below is the conversation so far, oldest first. Continue from there and answer the user's message that follows."
+	}
 	return handoverTag + "\n" + intro + "\n\n" + strings.Join(body, "\n") + "\n</cot-handover>"
 }
 

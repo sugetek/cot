@@ -104,6 +104,7 @@ function AutomationCard({ a, agents }: { a: Automation; agents: Harness[] }) {
         </span>
       </div>
       <ErrorText error={toggle.error ?? run.error} />
+      {!!a.waiting && <p className="mt-3 border-t border-line pt-3 text-caption text-warning-text">{a.waiting === 1 ? "A run waits" : `${a.waiting} runs wait`} because the storage for sessions is full. <Link className="underline underline-offset-2" to={settingsLink("storage")}>See Storage</Link></p>}
       {a.runs.length > 0 && (
         <ul className="mt-3 space-y-1 border-t border-line pt-3 text-caption">
           {a.runs.map((r) => <RunLine key={r.id} run={r} />)}
