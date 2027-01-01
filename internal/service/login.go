@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/authz"
-	"github.com/tuanna-hsp/cot/internal/harness"
-	"github.com/tuanna-hsp/cot/internal/runner"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/authz"
+	"github.com/sugetek/cot/internal/harness"
+	"github.com/sugetek/cot/internal/runner"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // loginTTL bounds a sign-in, so that a forgotten one does not keep its

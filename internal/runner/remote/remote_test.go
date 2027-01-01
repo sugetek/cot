@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/egress"
-	"github.com/tuanna-hsp/cot/internal/harness"
-	"github.com/tuanna-hsp/cot/internal/runner"
-	"github.com/tuanna-hsp/cot/internal/runner/fake"
+	"github.com/sugetek/cot/internal/egress"
+	"github.com/sugetek/cot/internal/harness"
+	"github.com/sugetek/cot/internal/runner"
+	"github.com/sugetek/cot/internal/runner/fake"
 )
 
 // echoAgent answers DialAgent with a connection that echoes lines.

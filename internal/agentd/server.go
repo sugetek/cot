@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/proto"
+	"github.com/sugetek/cot/internal/proto"
 )
 
 // Server is the agent's HTTP API (see package proto).

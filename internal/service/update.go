@@ -12,12 +12,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/authz"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/authz"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // ReleaseRepo is the GitHub repository that Cot's releases come from.
-const ReleaseRepo = "tuanna-hsp/cot"
+const ReleaseRepo = "sugetek/cot"
 
 // ReleaseVersion matches the version of a release, such as v0.2.0.
 var ReleaseVersion = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)

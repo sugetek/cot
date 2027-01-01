@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/client"
+	"github.com/sugetek/cot/internal/client"
 )
 
 // cotd --local serves one user on their own computer: sessions work in local

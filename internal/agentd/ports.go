@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/egress"
-	"github.com/tuanna-hsp/cot/internal/proto"
+	"github.com/sugetek/cot/internal/egress"
+	"github.com/sugetek/cot/internal/proto"
 )
 
 // agentPort is where the agent itself listens (the driver's AgentPort).

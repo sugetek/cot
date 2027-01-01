@@ -7,12 +7,12 @@ import (
 	"slices"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/acp"
-	"github.com/tuanna-hsp/cot/internal/authz"
-	"github.com/tuanna-hsp/cot/internal/harness"
-	"github.com/tuanna-hsp/cot/internal/ident"
-	"github.com/tuanna-hsp/cot/internal/proto"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/acp"
+	"github.com/sugetek/cot/internal/authz"
+	"github.com/sugetek/cot/internal/harness"
+	"github.com/sugetek/cot/internal/ident"
+	"github.com/sugetek/cot/internal/proto"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // Fallback. When the plan limit of a session's agent runs out, the session

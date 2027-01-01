@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/tuanna-hsp/cot/internal/egress"
-	"github.com/tuanna-hsp/cot/internal/proto"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/egress"
+	"github.com/sugetek/cot/internal/proto"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // Egress profiles (FR-4.5) keep an environment's sessions to the hosts its

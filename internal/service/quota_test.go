@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/tuanna-hsp/cot/internal/authz"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/authz"
+	"github.com/sugetek/cot/internal/store"
 )
 
 func TestRunningCap(t *testing.T) {

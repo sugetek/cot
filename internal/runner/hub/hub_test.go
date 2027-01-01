@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/tuanna-hsp/cot/internal/runner"
-	"github.com/tuanna-hsp/cot/internal/seal"
-	"github.com/tuanna-hsp/cot/internal/vault"
+	"github.com/sugetek/cot/internal/runner"
+	"github.com/sugetek/cot/internal/seal"
+	"github.com/sugetek/cot/internal/vault"
 )
 
 func TestVaultIsSealed(t *testing.T) {

@@ -1,4 +1,4 @@
-module github.com/tuanna-hsp/cot
+module github.com/sugetek/cot
 
 go 1.27.4
 

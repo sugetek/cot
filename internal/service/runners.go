@@ -16,12 +16,12 @@ import (
 
 	"github.com/hashicorp/yamux"
 
-	"github.com/tuanna-hsp/cot/internal/authz"
-	"github.com/tuanna-hsp/cot/internal/ident"
-	"github.com/tuanna-hsp/cot/internal/runner"
-	"github.com/tuanna-hsp/cot/internal/runner/pool"
-	"github.com/tuanna-hsp/cot/internal/runner/remote"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/authz"
+	"github.com/sugetek/cot/internal/ident"
+	"github.com/sugetek/cot/internal/runner"
+	"github.com/sugetek/cot/internal/runner/pool"
+	"github.com/sugetek/cot/internal/runner/remote"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // Remote runners (Milestone 5) are other Linux machines on the tailnet that

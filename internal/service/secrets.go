@@ -8,11 +8,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/tuanna-hsp/cot/internal/authz"
-	"github.com/tuanna-hsp/cot/internal/egress"
-	"github.com/tuanna-hsp/cot/internal/harness"
-	"github.com/tuanna-hsp/cot/internal/seal"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/authz"
+	"github.com/sugetek/cot/internal/egress"
+	"github.com/sugetek/cot/internal/harness"
+	"github.com/sugetek/cot/internal/seal"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // Secrets are environment variables for sessions (FR-4.3): shared ones, for

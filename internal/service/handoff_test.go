@@ -15,13 +15,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/api"
-	"github.com/tuanna-hsp/cot/internal/auth"
-	"github.com/tuanna-hsp/cot/internal/proto"
-	"github.com/tuanna-hsp/cot/internal/runner"
-	"github.com/tuanna-hsp/cot/internal/service"
-	"github.com/tuanna-hsp/cot/internal/store"
-	"github.com/tuanna-hsp/cot/internal/web"
+	"github.com/sugetek/cot/internal/api"
+	"github.com/sugetek/cot/internal/auth"
+	"github.com/sugetek/cot/internal/proto"
+	"github.com/sugetek/cot/internal/runner"
+	"github.com/sugetek/cot/internal/service"
+	"github.com/sugetek/cot/internal/store"
+	"github.com/sugetek/cot/internal/web"
 )
 
 var ctx = context.Background()

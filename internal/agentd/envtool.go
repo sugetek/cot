@@ -11,7 +11,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tuanna-hsp/cot/internal/proto"
+	"github.com/sugetek/cot/internal/proto"
 )
 
 // cot's own MCP server lets the agent read its session's environment and

@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/tuanna-hsp/cot/internal/store"
-	"github.com/tuanna-hsp/cot/internal/store/storetest"
+	"github.com/sugetek/cot/internal/store"
+	"github.com/sugetek/cot/internal/store/storetest"
 )
 
 // A request from the tailnet has the identity Tailscale gives it, whatever

@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tuanna-hsp/cot/internal/cloud"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/cloud"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // cloudRequests are what the page of a local cotd may ask the server for: what

@@ -14,13 +14,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/authz"
-	"github.com/tuanna-hsp/cot/internal/carry"
-	"github.com/tuanna-hsp/cot/internal/cloud"
-	"github.com/tuanna-hsp/cot/internal/ident"
-	"github.com/tuanna-hsp/cot/internal/proto"
-	"github.com/tuanna-hsp/cot/internal/runner"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/authz"
+	"github.com/sugetek/cot/internal/carry"
+	"github.com/sugetek/cot/internal/cloud"
+	"github.com/sugetek/cot/internal/ident"
+	"github.com/sugetek/cot/internal/proto"
+	"github.com/sugetek/cot/internal/runner"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // The server of a local cotd: where its sessions can continue. Everything here

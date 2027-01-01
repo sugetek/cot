@@ -17,10 +17,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tuanna-hsp/cot/internal/auth"
-	"github.com/tuanna-hsp/cot/internal/runner"
-	"github.com/tuanna-hsp/cot/internal/service"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/auth"
+	"github.com/sugetek/cot/internal/runner"
+	"github.com/sugetek/cot/internal/service"
+	"github.com/sugetek/cot/internal/store"
 )
 
 const (

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Installs or updates the Cot desktop app on a Mac (macOS 13+). No sudo.
 #
-#   curl -fsSL https://raw.githubusercontent.com/tuanna-hsp/cot/main/scripts/install-mac.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/sugetek/cot/main/scripts/install-mac.sh | bash
 #
 # It downloads the app, checks it, quits a running Cot, puts the new one in
 # Applications and opens it. The app keeps the servers it knows. Run it again
@@ -14,7 +14,7 @@
 # Macs have bash 3.2, so use nothing newer here.
 set -euo pipefail
 
-REPO=tuanna-hsp/cot
+REPO=sugetek/cot
 
 say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
 die() { printf 'install-mac.sh: %s\n' "$*" >&2; exit 1; }

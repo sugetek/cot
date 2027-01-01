@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // zipOf zips files; a name ending in "*" is executable, one ending in "@" a

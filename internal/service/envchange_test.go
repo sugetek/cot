@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/agentd"
-	"github.com/tuanna-hsp/cot/internal/authz"
-	"github.com/tuanna-hsp/cot/internal/proto"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/agentd"
+	"github.com/sugetek/cot/internal/authz"
+	"github.com/sugetek/cot/internal/proto"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // agentSession starts an echo session in a new sandbox of an environment and

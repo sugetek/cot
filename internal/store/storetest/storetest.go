@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/tuanna-hsp/cot/internal/store"
-	"github.com/tuanna-hsp/cot/internal/store/pgtest"
+	"github.com/sugetek/cot/internal/store"
+	"github.com/sugetek/cot/internal/store/pgtest"
 )
 
 // Open returns an empty store that is closed when the test ends: SQLite, or

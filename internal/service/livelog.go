@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/runner"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/runner"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // KindSetupOutput is an ephemeral hub event with the last lines that the setup

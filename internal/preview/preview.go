@@ -26,7 +26,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // Backend is what previews need from the service. It checks on every call

@@ -3,8 +3,8 @@ package service
 import (
 	"context"
 
-	"github.com/tuanna-hsp/cot/internal/authz"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/authz"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // Quota is how many of the actor's sessions run, out of how many may.

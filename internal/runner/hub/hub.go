@@ -12,11 +12,11 @@ import (
 	"net"
 	"runtime"
 
-	"github.com/tuanna-hsp/cot/internal/egress"
-	"github.com/tuanna-hsp/cot/internal/harness"
-	"github.com/tuanna-hsp/cot/internal/runner"
-	"github.com/tuanna-hsp/cot/internal/seal"
-	"github.com/tuanna-hsp/cot/internal/vault"
+	"github.com/sugetek/cot/internal/egress"
+	"github.com/sugetek/cot/internal/harness"
+	"github.com/sugetek/cot/internal/runner"
+	"github.com/sugetek/cot/internal/seal"
+	"github.com/sugetek/cot/internal/vault"
 )
 
 // Driver is the driver name runners of this kind report.

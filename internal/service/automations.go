@@ -9,10 +9,10 @@ import (
 	"time"
 	_ "time/tzdata" // time zones also on hosts without them
 
-	"github.com/tuanna-hsp/cot/internal/authz"
-	"github.com/tuanna-hsp/cot/internal/cron"
-	"github.com/tuanna-hsp/cot/internal/ident"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/authz"
+	"github.com/sugetek/cot/internal/cron"
+	"github.com/sugetek/cot/internal/ident"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // An automation starts a session on a schedule, as its owner, with a task as
