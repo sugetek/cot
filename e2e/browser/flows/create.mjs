@@ -82,6 +82,44 @@ export default async function ({ page, url, shot, step, writeState }) {
   if (await page.getByTestId("permission").count() !== 0) throw new Error("autonomous mode asked for permission");
   step("autonomous turn ran without approval");
 
+  // Replies to selected text: written beside it, kept in the message box, sent as one message.
+  const passage = (n) => page.getByTestId("agent-message").nth(n).locator("p").first();
+  const reply = page.getByRole("textbox", { name: "Reply to the selected text" });
+  const added = page.getByRole("list", { name: "Added to the message" });
+  await passage(0).click({ clickCount: 3 });
+  await reply.waitFor();
+  const said = await page.evaluate(() => getSelection().toString().trim());
+  if (!said) throw new Error("the selection is gone, so it cannot be copied");
+  await page.keyboard.type("Not a shortcut: j, k, n"); // goes to the field
+  await page.waitForFunction(() => document.activeElement.value === "Not a shortcut: j, k, n");
+  if (!(await page.evaluate(() => CSS.highlights.has("reply")))) throw new Error("the passage is not marked while the reply is written");
+  await page.getByRole("heading").first().click(); // a reply that was begun stays
+  await page.waitForTimeout(300);
+  await reply.click();
+  await shot("04-reply");
+  await reply.press("Enter");
+  await added.getByText("Not a shortcut: j, k, n").waitFor();
+  await passage(1).click({ clickCount: 3 });
+  await reply.fill("Second reply");
+  await page.getByRole("button", { name: "Add to message" }).click();
+  await passage(1).click({ clickCount: 3 });
+  await reply.waitFor();
+  await page.keyboard.press("Escape");
+  await reply.waitFor({ state: "detached" });
+  if ((await added.getByRole("listitem").count()) !== 2) throw new Error("two replies should wait");
+  await shot("04-replies");
+  await page.reload();
+  await added.getByText("Second reply").waitFor();
+  await box.press("Enter");
+  const both = page.getByTestId("user-message").last();
+  await both.getByText("Second reply").waitFor();
+  if ((await both.locator("blockquote").count()) !== 2 || !(await both.innerText()).includes("Not a shortcut") || !(await both.locator("blockquote").first().innerText()).includes(said.split("\n")[0])) throw new Error("the replies were not sent with what they quote: " + (await both.innerText()));
+  await added.waitFor({ state: "detached" });
+  await page.waitForFunction(() => document.querySelectorAll("[data-testid=agent-message]").length >= 3, null, { timeout: 30000 });
+  await both.scrollIntoViewIfNeeded();
+  await shot("04-replies-sent");
+  step("two replies to selected text were sent as one message");
+
   const sessionURL = page.url();
   writeState("session-url", sessionURL);
 

@@ -12,6 +12,7 @@ import { MovedBar } from "./Handoff";
 import { Announcer, BrokenNotice, markdownParts, Messages } from "./Messages";
 import { AgentPicker, ContextMeter, OptionSelects } from "./Options";
 import { PlanMeter } from "./PlanLimits";
+import { Selectable } from "./Reply";
 import { PanelBar } from "./SidePanel";
 import { Badge, Chevron, CopyButton, cx, Empty, floatCls, IconButton, Spinner } from "./ui";
 
@@ -128,10 +129,10 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
         className={cx("h-full overflow-y-auto [scrollbar-gutter:stable_both-edges]", !away && "[overflow-anchor:none]")}
         onScroll={onScroll}
       >
-        <div className={cx("mx-auto flex max-w-3xl flex-col gap-3 pb-16", float ? "px-4 pt-2" : "px-5 pt-6")}>
+        <Selectable session={id} off={line || broken || !sess || !!sess.moved} className={cx("mx-auto flex max-w-3xl flex-col gap-3 pb-16", float ? "px-4 pt-2" : "px-5 pt-6")}>
           {broken && sess && !line && <BrokenNotice s={sess} />}
           <Messages id={id} c={c} />
-        </div>
+        </Selectable>
       </div>
       {/* Floats over the messages; the space below the last one keeps it readable. */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 @container">

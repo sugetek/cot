@@ -96,7 +96,7 @@ export default async function ({ page, url, shot, step }) {
   await page.getByTestId("files").getByText("Unsaved", { exact: true }).waitFor({ state: "detached", timeout: 20000 });
   await page.keyboard.press("Control+a");
   await page.getByRole("button", { name: "Add to message" }).click();
-  const added = page.getByRole("list", { name: "Added lines" });
+  const added = page.getByRole("list", { name: "Added to the message" });
   await added.getByText(/^echo-1\.txt:1-\d+$/).waitFor();
   await shot("12-added-lines");
   await added.getByRole("button", { name: /^Remove/ }).click();

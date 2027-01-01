@@ -11,6 +11,7 @@ import { Totals } from "./Changes";
 import { MemoryLine } from "./Memory";
 import { useAgentName } from "./Options";
 import { againOf } from "../lib/newSession";
+import { quoteParts } from "../lib/quotes";
 import { failureOf, plainSetup } from "../lib/sessions";
 import { settingsLink } from "../pages/Settings";
 import { Badge, Button, Caution, Chevron, CopyButton, cx, ErrorText, Spinner, textLinkCls } from "./ui";
@@ -377,6 +378,7 @@ function AgentText({ session, text, streaming, answer }: { session: string; text
 }
 
 function UserText({ session, text, images, unsent }: { session: string; text: string; images?: string[]; unsent?: boolean }) {
+  const parts = useMemo(() => quoteParts(text), [text]);
   return (
     <div className={cx("max-w-[80%] rim self-end rounded-card bg-message px-3.5 py-2 text-prose whitespace-pre-wrap [overflow-wrap:anywhere]", unsent && "text-ink-soft")} data-testid={unsent ? undefined : "user-message"}>
       {images && (
@@ -388,7 +390,9 @@ function UserText({ session, text, images, unsent }: { session: string; text: st
           ))}
         </div>
       )}
-      {text}
+      {parts.map((p, i) => p.quote
+        ? <blockquote key={i} className="my-1.5 border-l-2 border-field pl-3 text-ink-soft first:mt-0.5 last:mb-0.5">{p.text}</blockquote>
+        : <div key={i}>{p.text}</div>)}
     </div>
   );
 }

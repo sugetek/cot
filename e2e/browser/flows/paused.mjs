@@ -15,7 +15,7 @@ export default async function ({ page, url, shot, step, readState }) {
   await box.fill("Are you still there?");
   await box.press("Enter");
   await page.getByTestId("permission").getByRole("button", { name: "Allow", exact: true }).click({ timeout: 60000 });
-  await page.waitForFunction(() => document.querySelectorAll("[data-testid=agent-message]").length >= 5, null, { timeout: 30000 });
+  await page.waitForFunction(() => document.querySelectorAll("[data-testid=agent-message]").length >= 6, null, { timeout: 30000 });
   step("a message resumed the paused session");
   await page.getByRole("link", { name: "Terminal" }).click();
   await page.locator("[data-testid=terminal][data-state=open]").waitFor({ timeout: 30000 });
