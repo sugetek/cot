@@ -185,8 +185,6 @@ func (s *Server) sessionRoutes(m *http.ServeMux, v string) {
 				return nil, err
 			}
 			return svc.ContinueInCloud(context.WithoutCancel(ctx), u, id, req.Environment)
-		case "bring-back":
-			return svc.BringBack(context.WithoutCancel(ctx), u, id)
 		case "reopen":
 			return nil, svc.ReopenSession(context.WithoutCancel(ctx), u, id)
 		case "export":
@@ -228,6 +226,10 @@ func (s *Server) sessionRoutes(m *http.ServeMux, v string) {
 			return nil, err
 		}
 		return writeImage(w, i, "private, no-cache")
+	}))
+	// What a local cotd asks before it takes a session over.
+	m.HandleFunc("GET "+v+"/sessions/{id}/departure", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return svc.SessionDeparture(r.Context(), u, r.PathValue("id"))
 	}))
 	m.HandleFunc("GET "+v+"/sessions/{id}/events", s.wrap(s.sessionEvents))
 }

@@ -184,7 +184,7 @@ func (s *Service) knownRepos(ctx context.Context, x *store.Sandbox, sessionID st
 	}
 	var out []store.SessionRepo
 	for _, r := range recorded {
-		if r.Path != "" && there[r.Path] {
+		if r.Path != "" && (there[r.Path] || outside(x, r)) {
 			out = append(out, r)
 			delete(there, r.Path)
 		}

@@ -5,7 +5,7 @@ import { Approval } from "../components/Approval";
 import { PRBadge, Totals } from "../components/Changes";
 import { useCopyBranch } from "../components/Details";
 import { ForkModal } from "../components/Fork";
-import { BringBackModal, ContinueModal, MovedBar } from "../components/Handoff";
+import { ArriveModal, ContinueModal, MovedBar } from "../components/Handoff";
 import { useLearning } from "../components/Memory";
 import { Announcer, BrokenNotice, Messages } from "../components/Messages";
 import { ContextMeter, optionList, useAgents } from "../components/Options";
@@ -20,7 +20,7 @@ import { useConversation } from "../lib/conversation";
 import { useFollow } from "../lib/follow";
 import { gitLabel } from "../lib/git";
 import { useCommands, useShortcut } from "../lib/keys";
-import { canFork, failureOf, listPage, place, repoNames, useOriginal, useRelated, useSeen } from "../lib/sessions";
+import { canArrive, canFork, failureOf, listPage, place, repoNames, useRelated, useSeen } from "../lib/sessions";
 import { useGit } from "../lib/useGit";
 import { SessionFacts, SessionTerminal } from "../pages/Session";
 import { settingsLink } from "../pages/Settings";
@@ -75,8 +75,7 @@ function View({ s }: { s: Session }) {
   const broken = s.workspace_status === "error";
   const { scroller, away, onScroll, toEnd } = useFollow();
   const [sheet, setSheet] = useState<"menu" | "agent" | "usage" | "details" | "git" | null>(null);
-  const [dialog, setDialog] = useState<"rename" | "delete" | "fork" | "continue" | "bring" | null>(null);
-  const original = useOriginal(id);
+  const [dialog, setDialog] = useState<"rename" | "delete" | "fork" | "continue" | "arrive" | null>(null);
   const related = useRelated(s);
   const close = () => setSheet(null);
   const closeDialog = () => setDialog(null);
@@ -152,7 +151,7 @@ function View({ s }: { s: Session }) {
 
       {sheet === "menu" && (
         <Menu s={s} c={c} home={home} onClose={close} onSheet={setSheet}
-          onDialog={(d) => { close(); setDialog(d); }} canBring={!!original && !s.moved} />
+          onDialog={(d) => { close(); setDialog(d); }} />
       )}
       {sheet === "agent" && <Sheet title="Agent and model" heading onClose={close}><AgentRows c={c} /></Sheet>}
       {sheet === "usage" && (
@@ -168,7 +167,7 @@ function View({ s }: { s: Session }) {
       {dialog === "delete" && <DeleteSessionModal s={s} onClose={closeDialog} />}
       {dialog === "fork" && <ForkModal s={s} onClose={closeDialog} />}
       {dialog === "continue" && <ContinueModal s={s} onClose={closeDialog} />}
-      {dialog === "bring" && original && <BringBackModal s={s} original={original} onClose={closeDialog} />}
+      {dialog === "arrive" && <ArriveModal s={s} onClose={closeDialog} />}
       {dialog === "rename" && <RenameModal s={s} onClose={closeDialog} />}
     </>
   );
@@ -220,9 +219,9 @@ function AgentRows({ c }: { c: Conversation }) {
   );
 }
 
-function Menu({ s, c, home, onClose, onSheet, onDialog, canBring }: {
-  s: Session; c: Conversation; home: string; canBring: boolean; onClose: () => void;
-  onSheet: (s: "agent" | "usage" | "details") => void; onDialog: (d: "rename" | "delete" | "fork" | "continue" | "bring") => void;
+function Menu({ s, c, home, onClose, onSheet, onDialog }: {
+  s: Session; c: Conversation; home: string; onClose: () => void;
+  onSheet: (s: "agent" | "usage" | "details") => void; onDialog: (d: "rename" | "delete" | "fork" | "continue" | "arrive") => void;
 }) {
   const shared = useShared();
   const copy = useCopyBranch();
@@ -255,7 +254,7 @@ function Menu({ s, c, home, onClose, onSheet, onDialog, canBring }: {
       <Divider />
       {branch && <Row label="Copy branch name" note={<span className="font-mono text-code-small">{branch}</span>} onClick={() => { copy(branch); onClose(); }} />}
       {s.folder && !s.moved && <Row label="Continue in the cloud…" onClick={() => onDialog("continue")} />}
-      {canBring && <Row label="Bring back to this computer…" onClick={() => onDialog("bring")} />}
+      {canArrive(s) && <Row label="Move to this computer…" onClick={() => onDialog("arrive")} />}
       {canFork(s) && <Row label="Fork…" onClick={() => onDialog("fork")} />}
       <Row label="Rename…" onClick={() => onDialog("rename")} />
       {learning && <Row label={learning.label} onClick={() => { learning.toggle(); onClose(); }} />}
