@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { del, get, put, type MCPServer, type NameValue } from "../lib/api";
 import { useMe } from "../lib/hooks";
-import { Button, Card, ConfirmModal, cx, ErrorText, Field, inputCls, textareaCls, Modal, Page, Spinner, timeAgo, useToast } from "../components/ui";
+import { Button, Card, ConfirmModal, cx, ErrorText, Field, inputCls, textareaCls, Modal, Page, Spinner, timeAgo, useToast, LoadError, RowMenu, SectionTitle } from "../components/ui";
 
 type Scope = MCPServer["scope"];
 type Draft = Pick<MCPServer, "type" | "command" | "args" | "env" | "url" | "headers"> & { name: string };
@@ -91,7 +91,7 @@ function ServerModal({ scope, server, onClose }: { scope: Scope; server?: MCPSer
   const ready = validName(name.trim()) && (type === "stdio" ? words.length > 0 : url.trim() !== "");
   const secretsHint = <>Write <code className="font-mono">{"${NAME}"}</code> for one of your secrets or credentials, such as <code className="font-mono">{"${GH_TOKEN}"}</code>. Each user's own is filled in.</>;
   return (
-    <Modal title={server ? `Edit ${server.name}` : scope === "global" ? "Add an MCP server for everyone" : "Add an MCP server"} onClose={onClose}>
+    <Modal title={server ? `Edit ${server.name}` : scope === "global" ? "Add server for everyone" : "Add server"} onClose={onClose}>
       {json !== null ? (
         <div className="space-y-4">
           <Field label="JSON from the server's README" hint="Such as {&quot;mcpServers&quot;: {&quot;linear&quot;: {&quot;url&quot;: &quot;https://mcp.linear.app/mcp&quot;}}}. Tokens in it: save them in Settings → Secrets, then write ${NAME}.">
@@ -119,7 +119,7 @@ function ServerModal({ scope, server, onClose }: { scope: Scope; server?: MCPSer
           </Field>
           {type === "stdio" ? (
             <>
-              <Field label="Command" hint="It runs in each session's sandbox, so what it needs must be installed in the environment.">
+              <Field label="Command" hint="It runs inside each session, so what it needs must be installed in the environment.">
                 <input className={cx(inputCls, "font-mono text-code")} autoComplete="off" spellCheck={false} placeholder="npx -y @modelcontextprotocol/server-memory"
                   value={cmd} onChange={(e) => setCmd(e.target.value)} />
               </Field>
@@ -161,20 +161,17 @@ function Group({ title, hint, scope, servers, editable, replaced, empty }: {
   const [editing, setEditing] = useState<{ server?: MCPServer } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   return (
-    <Card className="p-4">
-      <div className="flex items-center gap-2">
-        <h2 className="text-title">{title}</h2>
-        {editable && <Button size="sm" className="ml-auto" aria-label={`Add an MCP server: ${title}`} onClick={() => setEditing({})}>Add</Button>}
-      </div>
-      <p className="mt-1 text-ink-soft">{hint}</p>
-      {servers.length === 0 && empty && <p className="mt-3 text-caption text-ink-soft">{empty}</p>}
+    <section>
+      <SectionTitle hint={hint} action={editable && <Button size="sm" aria-label={`Add server: ${title}`} onClick={() => setEditing({})}>Add server</Button>}>{title}</SectionTitle>
+      <Card>
+      {servers.length === 0 && empty && <p className="px-4 py-3 text-caption text-ink-soft">{empty}</p>}
       {servers.length > 0 && (
-        <ul className="mt-3 divide-y divide-line">
+        <ul className="divide-y divide-line">
           {servers.map((s) => {
             const names = (s.type === "stdio" ? s.env : s.headers)?.map((p) => p.name) ?? [];
             return (
-              <li key={s.name} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2 first:pt-0 last:pb-0">
-                <div className="min-w-0 flex-1 basis-64">
+              <li key={s.name} className="flex items-start gap-3 py-2.5 pr-2 pl-4">
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-x-2">
                     <span className="font-mono text-code [overflow-wrap:anywhere]">{s.name}</span>
                     {replaced?.has(s.name) && <span className="text-caption text-ink-soft">replaced by yours</span>}
@@ -185,17 +182,13 @@ function Group({ title, hint, scope, servers, editable, replaced, empty }: {
                     {names.length > 0 && ` · ${names.join(", ")}`}
                   </p>
                 </div>
-                {editable && (
-                  <span className="flex gap-1">
-                    <Button size="sm" variant="ghost" aria-label={`Edit ${s.name}`} onClick={() => setEditing({ server: s })}>Edit</Button>
-                    <Button size="sm" variant="ghost" aria-label={`Delete ${s.name}`} onClick={() => setRemoving(s.name)}>Delete</Button>
-                  </span>
-                )}
+                {editable && <RowMenu label={`More for ${s.name}`} items={[{ label: "Edit…", run: () => setEditing({ server: s }) }, { label: "Delete…", danger: true, run: () => setRemoving(s.name) }]} />}
               </li>
             );
           })}
         </ul>
       )}
+      </Card>
       {editing && <ServerModal scope={scope} server={editing.server} onClose={() => setEditing(null)} />}
       {removing && (
         <ConfirmModal title={`Delete ${removing}?`} action="Delete" onClose={() => setRemoving(null)}
@@ -203,7 +196,7 @@ function Group({ title, hint, scope, servers, editable, replaced, empty }: {
           {scope === "global" ? "Nobody's sessions get it when they next start." : "Your sessions no longer get it when they next start."}
         </ConfirmModal>
       )}
-    </Card>
+    </section>
   );
 }
 
@@ -216,9 +209,9 @@ export function McpServersPage() {
     <Page title="MCP servers" subtitle={<>
       Tools for the agent from other services, such as your issue tracker.
     </>}>
-      <div className="space-y-2.5">
+      <div className="space-y-6">
         {q.isLoading && <Spinner />}
-        <ErrorText error={q.error} />
+        <LoadError what="The MCP servers" error={q.error} retry={q.refetch} />
         {q.data && (
           <>
             <Group title="Yours" hint="Only in your sessions. One with the same name as a shared server replaces it." scope="personal"

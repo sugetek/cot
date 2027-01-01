@@ -1,14 +1,15 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { PRMark } from "../components/Changes";
+import { FirstRun, useFirstRun } from "../components/FirstRun";
 import { StorageNote } from "../components/Storage";
 import { PlaceIcon } from "../components/rows";
-import { Badge, cx, DoneMark, ErrorText, sendCls, SendIcon, Spinner, timeAgo } from "../components/ui";
+import { cx, DoneMark, FailedMark, LoadError, sendCls, SendIcon, Spinner, StateDot, timeAgo } from "../components/ui";
 import type { Session } from "../lib/api";
 import { useLocal } from "../lib/cloud";
 import { runCommand } from "../lib/keys";
 import { useNewSession } from "../lib/newSession";
-import { groups, inCloud, listed, repoNames, useSessions } from "../lib/sessions";
+import { failureOf, groups, inCloud, listed, repoNames, rowLabel, useRunWaits, useSessions } from "../lib/sessions";
 import { CloudNote } from "../pages/Session";
 import { Bar, below, iconCls, MoreIcon, PlusIcon, SearchIcon } from "./Bar";
 import { NewSessionSheet } from "./NewSession";
@@ -18,20 +19,21 @@ function SessionRow({ s, local }: { s: Session; local: boolean }) {
   const waiting = s.status === "waiting_permission";
   const busy = s.status === "running" || s.status === "starting";
   const pr = s.changes?.git?.find((r) => r.pr)?.pr;
+  const why = waiting || busy || s.moved ? "" : failureOf(s);
+  const age = timeAgo(s.active_at);
   return (
-    <Link to={`/sessions/${s.id}`} {...below("/")} className="flex min-h-16 items-center gap-3 px-4 py-2 transition-colors duration-150 active:bg-fill-hover">
+    <Link to={`/sessions/${s.id}`} aria-label={rowLabel(s, age)} {...below("/")} className="flex min-h-16 items-center gap-3 px-4 py-2 transition-colors duration-150 active:bg-fill-hover">
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5 text-caption text-ink-soft">
           {local && <PlaceIcon cloud={inCloud(s)} />}
           <span className="truncate" data-testid="repos">{s.moved ? `On ${s.moved.name}` : repoNames(s).join(", ") || "No repository"}</span>
         </span>
         <span className={cx("block truncate text-title", !waiting && !s.unread && "font-normal!")}>{s.title || "New session"}</span>
-        {waiting && <span className="block truncate text-caption text-warning-text">{s.step || "Needs your approval"}</span>}
-        {s.workspace_status === "error" && <span className="mt-1 block"><Badge status="error">Broken</Badge></span>}
+        {waiting && <span className="block truncate text-caption text-warning-text">{s.step || "Needs approval"}</span>}
       </span>
       {pr && <PRMark pr={pr} />}
-      {!waiting && <span className="shrink-0 text-caption text-ink-soft tabular-nums">{timeAgo(s.active_at).replace(" ago", "")}</span>}
-      {waiting || busy ? <span aria-hidden className={cx("size-2 shrink-0 rounded-full", waiting ? "bg-warning-text" : "animate-live bg-live")} /> : s.unread && <DoneMark />}
+      <span className="shrink-0 text-caption text-ink-soft tabular-nums">{age.replace(" ago", "")}</span>
+      {waiting || busy ? <StateDot waiting={waiting} /> : why ? <FailedMark label={why} /> : s.unread && <DoneMark />}
     </Link>
   );
 }
@@ -43,8 +45,11 @@ export function Home() {
   const q = useSessions();
   const sessions = listed(q.data ?? []);
   const local = useLocal();
+  const runWaits = useRunWaits();
+  const first = useFirstRun();
   const n = useNewSession();
-  const opened = !!(useLocation().state as { folder?: string } | null)?.folder;
+  const given = useLocation().state as { folder?: string; again?: unknown } | null;
+  const opened = !!(given?.folder || given?.again);
   const [sheet, setSheet] = useState<"new" | "more" | null>(opened ? "new" : null);
   const list = useRef<HTMLDivElement>(null);
   const there = !!q.data;
@@ -54,13 +59,16 @@ export function Home() {
       <Bar className="pl-4">
         <h1 className="flex-1 text-heading">Sessions</h1>
         <button type="button" aria-label="Search" className={iconCls} onClick={() => runCommand("palette")}><SearchIcon /></button>
-        <button type="button" aria-label="More" aria-haspopup="dialog" className={iconCls} onClick={() => setSheet("more")}><MoreIcon /></button>
+        <button type="button" aria-label={runWaits ? "More: a run of an automation needs approval" : "More"} aria-haspopup="dialog" className={cx(iconCls, "relative")} onClick={() => setSheet("more")}>
+          <MoreIcon />{runWaits && <span className="absolute top-2 right-2 flex"><StateDot waiting /></span>}
+        </button>
       </Bar>
       <div ref={list} className="min-h-0 flex-1 overflow-y-auto pb-4" data-testid="session-list" onScroll={(e) => { scrolled = e.currentTarget.scrollTop; }}>
-        <ErrorText error={q.error} />
+        {!q.data && q.error && <div className="p-3"><LoadError what="The sessions" error={q.error} /></div>}
         <div className="px-2"><CloudNote /><StorageNote /></div>
         {!q.data && !q.error && <p className="p-4 text-ink-soft"><Spinner /></p>}
-        {q.data && sessions.length === 0 && <p className="px-4 py-5 text-prose">No sessions yet. <span className="text-ink-soft">Say below what the agent should work on.</span></p>}
+        {q.data && sessions.length === 0 && first && <FirstRun className="px-4 py-5" />}
+        {q.data && sessions.length === 0 && !first && <p className="px-4 py-5 text-prose">No sessions yet. <span className="text-ink-soft">Say below what the agent should work on.</span></p>}
         {groups.map((g) => {
           const found = sessions.filter(g.has);
           return found.length > 0 && (
@@ -81,7 +89,7 @@ export function Home() {
       {sheet === "new" && <NewSessionSheet n={n} onClose={() => setSheet(null)} />}
       {sheet === "more" && (
         <Sheet title="More" onClose={() => setSheet(null)}>
-          {!local && <LinkRow to="/automations" up="/" label="Automations" />}
+          {!local && <LinkRow to="/automations" up="/" label="Automations" note={runWaits && <span className="flex items-center gap-2"><StateDot waiting />Needs approval</span>} />}
           <LinkRow to="/settings" up="/" label="Settings" />
         </Sheet>
       )}

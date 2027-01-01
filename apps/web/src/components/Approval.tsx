@@ -1,16 +1,50 @@
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { answersOf, planOf, shortName, type Permission, type PermOption } from "../lib/conversation";
 import { ariaKeys, keyCaps, mac, shortcuts, useShortcut } from "../lib/keys";
 import { Command, commandOf, Diff, EnvChangeBody, markdownParts, ToolBody } from "./Messages";
-import { Badge, Button, cx } from "./ui";
+import { useWriting } from "../lib/draft";
+import { Badge, Button, cx, textLinkCls } from "./ui";
 
-const keyCls = "font-normal opacity-60";
+const keyCls = "font-normal opacity-85";
+
+// A machine panel that says when it does not show everything: what is below
+// the cut is what the user is asked about, too.
+function Clip({ lines, className, children }: { lines?: number; className: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [cut, setCut] = useState(false);
+  const [all, setAll] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current!;
+    const look = () => setCut(el.scrollHeight > el.clientHeight + 4);
+    look();
+    const o = new ResizeObserver(look);
+    o.observe(el);
+    o.observe(el.firstElementChild!);
+    return () => o.disconnect();
+  }, [all]);
+  return (
+    <div className="mt-2.5">
+      <div className="relative overflow-hidden rounded-code shadow-machine">
+        <div ref={box} tabIndex={0} role="region" aria-label="What it does" className={cx("on-machine overflow-y-auto rounded-code bg-machine px-3 py-2.5 text-machine-ink shadow-machine", all ? "max-h-[55dvh] [@media(max-height:32rem)]:max-h-[30dvh]" : className)}>
+          <div className="space-y-3">{children}</div>
+        </div>
+        {cut && !all && <div aria-hidden className="pointer-events-none absolute inset-x-px bottom-px h-8 rounded-b-code bg-linear-to-t from-machine to-transparent" />}
+      </div>
+      {(cut || all) && (
+        <button type="button" aria-expanded={all} className={cx(textLinkCls, "mt-1 px-1 text-caption text-ink-soft hover:text-ink")} onClick={() => setAll(!all)}>
+          {all ? "Show less" : lines ? `${lines} lines, show all` : "There is more, show all"}
+        </button>
+      )}
+    </div>
+  );
+}
 
 // The request the agent waits for, above the composer. A plan shown in the
 // side panel leaves only its title here.
-export function Approval({ item, onAnswer, busy, planShown, onShowPlan, large }: {
+export function Approval({ id, item, onAnswer, busy, planShown, onShowPlan, large }: {
+  id: string; // of the session
   item: Permission; onAnswer: (opt: string) => void; busy: boolean; planShown?: boolean; onShowPlan?: () => void;
   large?: boolean; // for fingers: wide answers, without their keys
 }) {
@@ -21,6 +55,7 @@ export function Approval({ item, onAnswer, busy, planShown, onShowPlan, large }:
   const diffs = item.tool.content?.filter((c) => c.type === "diff") ?? [];
   const hasBody = !!item.tool.content?.length || raw != null;
   const { options, short, lasting, allow, deny } = answersOf(item);
+  const writing = useWriting(id); // then the keys belong to the message
 
   // Ctrl or Command with Enter or Backspace answers. Not while a message is
   // being written, where the same keys edit, nor right when the request shows up.
@@ -45,25 +80,23 @@ export function Approval({ item, onAnswer, busy, planShown, onShowPlan, large }:
           : item.env ? <span className="min-w-0">Change the environment <span className="font-mono text-code">{item.env.environment}</span></span>
           : <span className="min-w-0 font-mono text-code [overflow-wrap:anywhere]">{item.tool.title || "Tool call"}</span>}
         {plan && !planShown && onShowPlan && (
-          <Button size="sm" variant="ghost" className="ml-auto" onClick={onShowPlan}>Open in panel</Button>
+          <Button size="sm" variant="ghost" className="ml-auto" onClick={onShowPlan}>{large ? "Read the whole plan" : "Open in panel"}</Button>
         )}
       </div>
       {item.env ? (
         <>
           {item.env.reason && <p className="mt-2 px-1 [overflow-wrap:anywhere]">{item.env.reason}</p>}
-          <div className="on-machine mt-2.5 max-h-96 phone:max-h-[calc(var(--app-height)*0.35)] space-y-3 overflow-y-auto rounded-code bg-machine px-3 py-2.5 text-machine-ink shadow-machine">
-            <EnvChangeBody change={item.env} />
-          </div>
+          <Clip className="max-h-96 phone:max-h-[calc(var(--app-height)*0.35)]"><EnvChangeBody change={item.env} /></Clip>
           <p className="mt-2 text-caption text-ink-soft">Applies to every session of this environment. A new setup script is built when the next session starts.</p>
         </>
       ) : plan && planShown ? planTitle && <p className="mt-2 px-1 text-lead">{planTitle}</p>
         : plan ? <div className="markdown mt-2.5 max-h-80 phone:max-h-[calc(var(--app-height)*0.35)] overflow-y-auto px-1"><Markdown remarkPlugins={[remarkGfm]} components={markdownParts}>{plan}</Markdown></div>
         : hasBody && (
-          <div className="on-machine mt-2.5 max-h-60 phone:max-h-[calc(var(--app-height)*0.25)] space-y-3 overflow-y-auto rounded-code bg-machine px-3 py-2.5 text-machine-ink shadow-machine">
+          <Clip key={item.requestId} lines={diffs.length ? undefined : command?.split("\n").length} className="max-h-60 phone:max-h-[calc(var(--app-height)*0.25)]">
             {command !== undefined ? <><Command text={command} />{diffs.map((c, i) => <Diff key={i} c={c} />)}</> : <ToolBody tool={item.tool} />}
-          </div>
+          </Clip>
         )}
-      {lasting.map((o) => <p key={o.option_id} className="mt-2 text-caption text-ink-soft [overflow-wrap:anywhere]">{shortName[o.kind]}: {o.name}</p>)}
+      {lasting.map((o) => <p key={o.option_id} className="mt-2 text-caption text-ink-soft [overflow-wrap:anywhere]">{o.name.toLowerCase().startsWith(shortName[o.kind].toLowerCase()) ? o.name : `${shortName[o.kind]}: ${o.name}`}</p>)}
       {large ? <LargeAnswers options={options} short={!!short && !item.env} allow={allow} deny={deny} busy={busy} onAnswer={onAnswer} />
         : <div className="mt-3 flex flex-wrap justify-end gap-2">
         {options.map((o) => {
@@ -73,7 +106,7 @@ export function Approval({ item, onAnswer, busy, planShown, onShowPlan, large }:
               className={short ? undefined : "h-auto! min-h-7 max-w-full py-1 text-left whitespace-normal!"}
               title={short ? o.name : undefined} aria-keyshortcuts={key && ariaKeys(key)}>
               {short && !item.env ? shortName[o.kind] : o.name}
-              {key && <span aria-hidden className={keyCls}>{keyCaps(shortcuts[key].keys)[0].join(mac ? "" : " ")}</span>}
+              {key && !writing && <span aria-hidden className={keyCls}>{keyCaps(shortcuts[key].keys)[0].join(mac ? "" : " ")}</span>}
             </Button>
           );
         })}

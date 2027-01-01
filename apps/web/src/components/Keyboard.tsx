@@ -1,19 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMatch, useNavigate } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import { get, post, type Automation, type AutomationRun } from "../lib/api";
 import { shortcuts, useCommands, useDesktopCommand, usePaletteCommands, useShortcut, type PaletteCommand, type Shortcut } from "../lib/keys";
 import { canPickFolder, pickFolder, useLocal } from "../lib/cloud";
 import { useMe } from "../lib/hooks";
 import { setThemeChoice } from "../lib/theme";
-import { listed, ordered, useSessions } from "../lib/sessions";
+import { listed, ordered, repoNames, useSessions } from "../lib/sessions";
 import { settingsLink, settingsSections } from "../pages/Settings";
-import { cx, floatCls, Kbd, Modal } from "./ui";
+import { cx, floatCls, Kbd, Modal, timeAgo, useToast } from "./ui";
 
 // The command palette, the list of shortcuts, and the shortcuts that work on
 // every page.
 
 // Every word of the query is somewhere in the label or its group.
 const fits = (c: PaletteCommand, words: string[]) => {
-  const hay = `${c.label} ${c.group}`.toLowerCase();
+  const hay = `${c.label} ${c.group} ${c.note ?? ""}`.toLowerCase();
   return words.every((w) => hay.includes(w));
 };
 // The label starting with the query first.
@@ -27,7 +29,7 @@ const RECENT = 8;
 function browse(commands: PaletteCommand[]) {
   const at = (c: PaletteCommand) => { const i = first.indexOf(c.group); return i < 0 ? first.length : i; };
   let sessions = 0;
-  return commands.filter((c) => !quiet.has(c.group) && (c.group !== "Sessions" || sessions++ < RECENT)).sort((a, b) => at(a) - at(b));
+  return commands.filter((c) => !quiet.has(c.group) && !c.asked && (c.group !== "Sessions" || sessions++ < RECENT)).sort((a, b) => at(a) - at(b));
 }
 
 function Palette({ commands, onClose }: { commands: PaletteCommand[]; onClose: () => void }) {
@@ -67,14 +69,14 @@ function Palette({ commands, onClose }: { commands: PaletteCommand[]; onClose: (
           else if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); onClose(); }
         }} />
       <ul ref={list} id="palette-list" role="listbox" aria-label="Commands" className="max-h-[min(24rem,60vh)] overflow-y-auto p-1.5">
-        {found.length === 0 && <li className="px-2.5 py-2 text-ink-soft">No command matches.</li>}
+        {found.length === 0 && <li className="px-2.5 py-2 text-ink-soft">Nothing found.</li>}
         {found.map((c, i) => (
           <li key={`${c.group}-${c.id}`} id={`palette-${i}`} role="option" aria-selected={i === sel}
             className={cx("flex cursor-pointer items-center gap-3 rounded-code px-2.5 py-1.5 phone:min-h-11", i === sel ? "bg-fill-hover" : "hover:bg-fill")}
             onMouseMove={() => i !== sel && setPick(i)} onMouseDown={(e) => { e.preventDefault(); run(c); }}>
             <span className="min-w-0 flex-1 truncate">{c.label}</span>
             {c.keys && <Kbd keys={shortcuts[c.keys].keys} className="phone:hidden" />}
-            <span className="shrink-0 text-caption text-ink-soft">{c.group}</span>
+            <span className={cx("text-caption text-ink-soft", c.note ? "max-w-[45%] truncate" : "shrink-0")}>{c.note ?? c.group}</span>
           </li>
         ))}
       </ul>
@@ -109,7 +111,7 @@ function Help({ onClose }: { onClose: () => void }) {
   );
 }
 
-const order = ["Session", "Message", "Git", "Options", "Go to", "Sessions", "Appearance", "Help"];
+const order = ["Session", "Message", "Git", "Options", "Go to", "Sessions", "Automations", "Appearance", "Help"];
 
 // Signed in: the shortcuts and commands of every page.
 export function Keyboard() {
@@ -121,6 +123,10 @@ export function Keyboard() {
   const open = useMatch("/sessions/:id/*")?.params.id;
   const [shown, setShown] = useState<"palette" | "help" | null>(null);
   const commands = usePaletteCommands();
+  const toast = useToast();
+  const automations = useQuery({ queryKey: ["automations"], queryFn: () => get<Automation[]>("/automations"), enabled: !local && shown === "palette" });
+  const runAutomation = (a: Automation) => post<AutomationRun>(`/automations/${a.id}/run`)
+    .then((r) => (r.session_id ? nav(`/sessions/${r.session_id}`, { state: { up: `/automations/${a.id}` } }) : toast(r.error ?? "The run did not start", "error")), (e) => toast((e as Error).message, "error"));
 
   // The address changes before the page does: quick presses count from it.
   const current = () => /^\/sessions\/([^/]+)/.exec(location.pathname)?.[1];
@@ -158,12 +164,17 @@ export function Keyboard() {
   useCommands([
     { id: "new", label: "New session", group: "Go to", keys: "newSession", run: () => nav("/") },
     ...(local ? [] : [{ id: "automations", label: "Automations", group: "Go to", run: () => nav("/automations") }]),
-    ...(all.some((s) => s.status === "waiting_permission") ? [{ id: "waiting", label: "Next session waiting on you", group: "Go to", keys: "waiting" as const, run: waiting }] : []),
+    ...(all.some((s) => s.status === "waiting_permission") ? [{ id: "waiting", label: "Next session that needs approval", group: "Go to", keys: "waiting" as const, run: waiting }] : []),
     ...(local && canPickFolder() ? [{ id: "folder", label: "Open folder…", group: "Go to", run: openFolder }] : []),
     ...settingsSections(admin, local).map((s) => ({ id: `settings-${s.id}`, label: `Settings: ${s.label}`, group: "Go to", run: () => nav(settingsLink(s.id)) })),
     { id: "help", label: "Keyboard shortcuts", group: "Help", keys: "help", run: () => setShown("help") },
     ...(["system", "light", "dark"] as const).map((t) => ({ id: `theme-${t}`, label: `Theme: ${t[0].toUpperCase()}${t.slice(1)}`, group: "Appearance", run: () => setThemeChoice(t) })),
-    ...sessions.filter((s) => s.id !== open).map((s) => ({ id: `session-${s.id}`, label: s.title || "New session", group: "Sessions", run: () => nav(`/sessions/${s.id}`) })),
+    ...(automations.data ?? []).flatMap((a) => [
+      { id: `automation-${a.id}`, label: a.name, group: "Automations", note: "Automation", asked: true, run: () => nav(`/automations/${a.id}`) },
+      { id: `automation-run-${a.id}`, label: `Run now: ${a.name}`, group: "Automations", note: "Automation", asked: true, run: () => runAutomation(a) },
+    ]),
+    ...sessions.map((s) => ({ id: `session-${s.id}`, label: s.title || "New session", group: "Sessions", asked: s.id === open,
+      note: [s.id === open ? "Open now" : "", repoNames(s).join(", "), timeAgo(s.active_at).replace(" ago", "")].filter(Boolean).join(" · "), run: () => nav(`/sessions/${s.id}`) })),
   ]);
 
   // The page's own commands first.

@@ -99,7 +99,7 @@ func TestFallbackAfterLimit(t *testing.T) {
 	if json.Unmarshal(ev.Payload, &turn); turn.Code != -32003 || turn.Error != "You've hit your 5-hour limit." {
 		t.Fatalf("failed turn: %s", ev.Payload)
 	}
-	if got := waitStatus(t, e, s.ID, store.SessionIdle); got.HarnessID != "echo" {
+	if got := waitStatus(t, e, s.ID, store.SessionIdle); got.HarnessID != "echo" || got.Failure != turn.Error {
 		t.Fatalf("switched without a list: %s", got.HarnessID)
 	}
 	if label, out := e.svc.usedUp(ctx, e.alice.ID, "echo"); !out || label != "5-hour limit" {
@@ -127,7 +127,7 @@ func TestFallbackAfterLimit(t *testing.T) {
 		t.Fatalf("Echo Two got: %s", msg.Payload)
 	}
 	// It runs on the model chosen for it.
-	if got, _ := e.svc.Store.GetSession(ctx, s.ID); got.Picks["model"] != "large" {
+	if got, _ := e.svc.Store.GetSession(ctx, s.ID); got.Picks["model"] != "large" || got.Failure != "" {
 		t.Fatalf("picks after the switch: %v", got.Picks)
 	}
 }

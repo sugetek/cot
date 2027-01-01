@@ -17,6 +17,7 @@ colors:
   on-ink: "#fafafa"
   line: "#e4e4e7"
   edge: "#d4d4d8"
+  field: "#8f8f98"
   fill: "#18181b0a"
   fill-hover: "#18181b14"
   scrim: "#09090b52"
@@ -27,6 +28,7 @@ colors:
   machine-ink-soft: "#63636c"
   machine-line: "#e4e4e7"
   live: "#10b981"
+  waiting: "#d97706"
   success-text: "#047857"
   success-tint: "#10b9811f"
   warning-text: "#a8460b"
@@ -204,7 +206,7 @@ People work with sessions. Never show or name the sandbox behind one.
 - One exception: the syntax colours (`code-*`) on machine panels.
 - Never signal status by colour alone; keep the word next to it, or in the heading above it.
 - Put `ink-soft` on `canvas`, `ground`, `raised`, `selected` or `message` only. On tints use the matching `-text` colour. On machine panels the dimmest text is `machine-ink-soft`.
-- `live` is for dots, not text.
+- `live` and `waiting` are for dots and bars, not text. Words in amber are `warning-text`.
 - The app icon is a cloud with a terminal prompt (`>_`) for a face: near-white on a near-black tile, in both themes, with no hue. A thin light edge keeps the tile visible on the dark canvas.
 
 ## Themes
@@ -227,6 +229,7 @@ Light is the default token set above. Dark replaces these values and changes not
 | `on-ink` | `#0a0a0a` |
 | `line` | `#ffffff1a` |
 | `edge` | `#ffffff29` |
+| `field` | `#6b6b6b` |
 | `fill` | `#ffffff12` |
 | `fill-hover` | `#ffffff1f` |
 | `scrim` | `#000000a6` |
@@ -237,6 +240,7 @@ Light is the default token set above. Dark replaces these values and changes not
 | `machine-ink-soft` | `#a3a3a3` |
 | `machine-line` | `#ffffff1a` |
 | `live` | `#34d399` |
+| `waiting` | `#fbbf24` |
 | `success-text` | `#34d399` |
 | `success-tint` | `#10b98126` |
 | `warning-text` | `#fbbf24` |
@@ -282,7 +286,7 @@ A bit of shine on what comes forward; everything else stays flat. The values are
 - Inter loads with its optical-size axis, so `display` and `heading` get Inter's display cut, which is tighter and sharper. Keep `font-optical-sizing: auto`.
 - Headings balance their lines (`text-wrap: balance`); agent messages avoid single-word last lines (`text-wrap: pretty`).
 - Write headings and labels in sentence case, with no uppercase tracking.
-- Use mono for anything a machine reads or prints: commands, paths, branches, diffs, tokens. Use tabular numerals for times and counts.
+- Use mono for anything a machine reads or prints: commands, paths, branches, diffs, tokens. Ligatures are off there, so "===" stays three characters. Use tabular numerals for times and counts.
 - Bundle Inter (with its weight and optical-size axes) and JetBrains Mono with the UI. The content security policy blocks font CDNs, and Cot must work offline.
 
 ## Layout
@@ -291,7 +295,7 @@ A bit of shine on what comes forward; everything else stays flat. The values are
 - The shell is two flat columns: the sidebar on `ground`, a `line`, and the page on `canvas`. The sidebar has the toggle and Cot's name on top, then search and New session in one row, then the sessions, and Settings and Automations as icons at the bottom. The toggle stays in the top-left corner when the sidebar is hidden, with search next to it; in the Mac app it sits beside the window buttons and there is no title bar.
 - A session's header is part of the page, not a panel: the project and the title as a path ("app / Fix the tests") with the session menu next to it, the status, and the buttons of the details and the side panels, which are icons. In the Mac app it is the title bar and moves the window.
 - A session has three places: the rail of sessions, the thread, and an optional side panel for changes, files, the terminal or a preview of the session's web app. The buttons in the header open and close it; there is no button for the thread, which is always there. The side panel is flat, on `canvas`, and takes the full height of the window, beside the header too; a single `line` divides it from the header and the thread. In full view, and in windows under 1280px, it takes the thread's place under the header and the chat floats over it (see Floating chat). The line can be dragged, also with the arrow keys, and Cot remembers the width.
-- **Floating chat:** over a side panel in full view, centered at the bottom, up to 640px wide. As one line it is the message box without its pickers, on floating glass, in a 64px strip that the panel leaves free, so it never covers a prompt or the last lines of a file. The arrow in it, or the quiet text on its left (what the agent does now, or how its last answer starts, where there is room), opens the whole conversation as a floating glass card over the panel, in which nothing else is glass. Escape or the arrow makes it one line again. An approval stands above the line, also over the panel. Toasts show above the line meanwhile. Nothing restarts when switching: the thread and the panel stay mounted.
+- **Floating chat:** over a side panel in full view, centered at the bottom, up to 640px wide. As one line it is the message box without its pickers, on floating glass, in a 64px strip that the panel leaves free, so it never covers a prompt or the last lines of a file. The arrow in it, or the quiet text on its left (what the agent does now, or how its last answer starts, where there is room), opens the whole conversation as a floating glass card over the panel, in which nothing else is glass. Escape or the arrow makes it one line again. An approval stands above the line, also over the panel. Nothing restarts when switching: the thread and the panel stay mounted.
 - **Details:** where there is room beside the chat (1000px without the sidebar) and no side panel is open, a glass card on the right says where the agent works (environment, repositories, branch), what it used (each plan limit, context) and what became of it (changes). Changes are one row with the totals until there is a pull request. Then each pull request has a row: its icon and title, and in small type the repository, number, totals and checks (a green dot once they passed, else words); its "⋯" menu has the rest. Repositories with changes but no pull request follow. Its button in the header hides it, and Cot remembers that. Without it, the environment and the branch stand under the title, and plan and context usage in the composer.
 - In the rail, put sessions that wait on the user where they cannot be missed, grouped apart from those that are working. Order follows the conversation: looking at a session never moves it.
 - Inside a panel, separate sections with space first, then a single `line` hairline.
@@ -312,7 +316,7 @@ Phones have a layout of their own, in `apps/web/src/phone`. It shares colours, g
 - **Approval:** Deny and Allow side by side, 48px high, without their keys. Options with a longer name get a row of their own above.
 - **Size:** controls are at least 44px in both directions, 36px for the small ones inside the conversation. Text in fields is 16px, or Safari zooms in. Nothing depends on hovering, and there are no tooltips.
 - **Type:** `title` and `prose` are 16px, `body` and `label` 15px, `caption` and `code-small` 13px; weights and the other sizes stay.
-- Toasts come from the top, away from the message box.
+- Toasts come from the top, as on the desktop.
 - **Changes:** long lines wrap, and one narrow column has the numbers: the new ones, and the old ones of removed lines. The file's name stays in view while its lines scroll by. A tap on a line comments on it in a sheet.
 - **Files:** the list, then the file over the whole screen, with Save in the bar. Lines wrap, and the keyboard waits for a tap.
 - **Terminal:** a row of the keys that a phone's keyboard lacks: Esc, Tab, Ctrl (for the next key), the arrows, | and ~. Tapping them keeps the keyboard.
@@ -333,31 +337,40 @@ Phones have a layout of their own, in `apps/web/src/phone`. It shares colours, g
 
 ## Components
 
-- **Buttons:** one primary per view or decision. Everything else is secondary: `raised` with a 1px `edge` and `ink` text, so it never reads as disabled. Pickers outside a box look the same; inside a box with its own edge, such as the composer, they are only text and a chevron, with a `fill` on hover. Inputs also take the `edge`. Use danger only for the confirming button of a destructive action. Pressing scales to 0.97.
+- **Buttons:** one primary per view or decision. Everything else is secondary: `raised` with a 1px `edge` and `ink` text, so it never reads as disabled. Pickers outside a box look the same; inside a box with its own edge, such as the composer, they are only text and a chevron, with a `fill` on hover. Inputs, selects and pickers that stand in a form have the darker `field` edge, which can be made out on any surface. What deletes is red text where it is offered ("Delete…"), and the solid danger button only confirms it. Pressing scales to 0.97.
 - **Focus:** a thin 1px `ink-soft` outline with a 1px offset on every control, `machine-ink` on machine panels. On the composer the line runs along the box's own edge. Never remove it without a replacement.
-- **Session row:** two lines. First the repositories by their full names ("acme/app, acme/web"), after a neutral icon for where the session works (a laptop for this computer, a cloud for a server), or "No repository"; never the environment. On the right, the age and a mark for the status: an amber dot while it waits on the user, a pulsing `live` dot while it works, a check mark once it finished since the user last looked. The marks have no text beside them, because the group heading carries the status in words. Then the name, with the pull request's icon on the right. The branch, the agent and the current step stay out of the row. A pull request's icon is a pull-request icon in `success-text` while it is open, a merge icon in `merged-text` once it is merged, and the pull-request icon in `ink-soft` while it is a draft or if it was closed unmerged; the tooltip says the state in words. The tooltip has the full name, the request or the current step, and all repositories. Groups have a small heading and a count. A session that just waits for the next message, paused or not, shows no status.
+- **Session row:** two lines. First the repositories by their full names ("acme/app, acme/web"), after a neutral icon for where the session works (a laptop for this computer, a cloud for a server), or "No repository"; never the environment. On the right, the age and a mark for the status: an 8px `waiting` dot while it waits on the user, a pulsing `live` dot while it works, a red circle with an exclamation mark after it failed, a check mark once it finished since the user last looked. The marks have no text beside them, because the group heading carries the status in words. Then the name, with the pull request's icon on the right. The branch, the agent and the current step stay out of the row. A pull request's icon is a pull-request icon in `success-text` while it is open, a merge icon in `merged-text` once it is merged, and the pull-request icon in `ink-soft` while it is a draft or if it was closed unmerged; the tooltip says the state in words. The tooltip has the full name, the request or the current step, and all repositories. Groups have a small heading and a count. A session that just waits for the next message, paused or not, shows no status.
 - **Tool card:** a quiet line with an icon for the kind of step (read, search, command, edit, fetch), its target, and the counts in mono and the status in words on the right. The icon is red after a failure and pulses while the step runs. Opening it shows the output in a machine tile. Edits and failures start open, except commands: those stay one line until the user opens them, and then show the whole command and its output in a tile of one fixed height that scrolls. Show commands and edits as such, never as raw JSON. Never truncate output without a way to see the rest. Steps in a row that only read, search, fetch or run something share one line from the second on: it names the one that runs now, and counts them once they are done. So the thread keeps its height while the agent works. Edits and failures never fold.
-- **Diff:** tint the whole line and keep the `+` and `-` signs. In the thread, show three unchanged lines around a change and fold the rest into a line that says how many.
-- **Approval:** show the exact command or file in mono, once. Put it directly above the composer with Deny as secondary and Allow as primary. Use our short names for the options and write out what "Always allow" covers; keep the agent's names where ours would hide a difference. Ctrl or ⌘ with Enter allows and with Backspace denies, unless a message is being written.
+- **Diff:** tint the whole line and keep the `+` and `-` signs. In the thread, show three unchanged lines around a change and fold the rest into a line that says how many. Long lines wrap. In Changes, "24 files" lists all of them and jumps to one; above 10 files, every file starts closed.
+- **Approval:** show the exact command or file in mono, once. Put it directly above the composer with Deny as secondary and Allow as primary. Use our short names for the options and write out what "Always allow" covers; keep the agent's names where ours would hide a difference. Ctrl or ⌘ with Enter allows and with Backspace denies, unless a message is being written. A long command or plan fades out at the bottom and says how many lines there are. Steps the user denied are one closed neutral line, not a failure.
 - **File editor:** the list of files sits on `ground`, the file itself on `machine`. Syntax colours are the hues of the terminal (`code-*`). Say "Unsaved" in words. When the file changed underneath, keep both versions until the user chooses.
 - **Preview:** the address row (back, reload, address, open in a tab) is Cot's; everything under its `line` is the app's, on white unless the app says otherwise, in both themes.
 - **Git actions:** one button floating over the end of the chat, just above the composer, only while the agent rests and there is something to commit, push or open a pull request for. A merged pull request at the branch's commit leaves nothing to open. It names the furthest step, such as "Commit & create PR"; the arrow has the smaller ones. A click sends the agent a one-line request; there are no forms. While the details are not shown, open pull requests are linked next to it. The diff view is for reading and commenting.
+- **Toast:** top right under the header, away from the message box, with a button to dismiss it. Errors have the danger colour.
 - **Tooltip:** a small floating label under the control, or above it where there is no room, with the control's keys after it in `ink-soft`, like "Open Files ⇧⌘E". It shows after the pointer rests for half a second, at once while another one is shown, and on keyboard focus. Give one to every icon-only button and every control with a key, through `tip()` in `apps/web/src/lib/keys.ts`; it also sets `aria-keyshortcuts`. Don't use the browser's `title` for these.
 - **Keyboard:** every action can be reached from the keyboard, at least through the command palette (⌘K or Ctrl+K), which offers what the page can do now. Frequent actions get a key of their own in `apps/web/src/lib/keys.ts`, which also feeds the list under **?**. Single keys (`n`, `j`, `k`, `c`) wait while the user types; keys meant to work while typing use ⌘ or Ctrl. The terminal and the file editor keep their keys, apart from the ones that switch panels: ⌘⇧G, ⌘⇧E, ⌘⇧F (Ctrl+Shift elsewhere, which terminals leave to the window) and Ctrl+`. Avoid keys the browser keeps (⌘N, ⌘T, ⌘W, ⌘,). Show a key in the tooltip of its control and in the palette (`Kbd` keycaps); never on the control itself, except in approvals.
-- **Dialog:** it takes the keyboard and gives it back. Focus starts on the first field, or on Cancel when the action is destructive. Never use the browser's own `confirm`.
-- **Composer:** text on top; below it attach and the mode on the left, and on the right plan and context usage (once the agent reports a figure, and only while neither the details nor a side panel is shown), the agent, the model with its options, and a round `action` send button. While the agent works, the same button stops it, until something is typed to send. All pickers are quiet: text and a chevron. A new session has the environment and the repositories in a row above the box. Messages that wait for the agent are listed directly above it.
+- **Dialog:** it takes the keyboard and gives it back. Focus starts on the first field, or on Cancel when the action is destructive. Never use the browser's own `confirm`. Once something was typed, a click beside it does nothing, and Escape and Close ask before they discard it. Longer forms on a page of their own keep what was typed while the user looks elsewhere, and say "Not saved yet".
+- **Composer:** text on top; below it attach and the mode on the left, and on the right plan and context usage (once the agent reports a figure, and only while neither the details nor a side panel is shown), the agent, the model with its options, and a round `action` send button. While the agent works, the same button stops it, until something is typed to send. All pickers are quiet: text and a chevron. The row never wraps: with less room the meters lose their words, then the agent its name. A new session has the environment and the repositories in a row above the box. Messages that wait for the agent are listed directly above it.
 - **Progress:** setup steps show while they happen and leave no trace in the thread. Only problems stay.
-- **Menus:** rare or destructive actions live behind a "⋯" or the user's name, not in the header.
+- **Menus:** rare or destructive actions live behind a "⋯" or the user's name, not in the header. Rows of a list have one "⋯" on the right (`RowMenu`) for what can be done with them, never a row of text buttons.
+- **Lists in settings:** the name of the list above its card (`SectionTitle`), with what it holds in small type under it. A page with one list has its blue button beside the page's title; a page with several has a white one beside each list's name. The button and its dialog use the same words: "Add skill".
+- **Text links** are 24px high on the desktop and 44px on the phone (`textLinkCls`). A page below another one has the other's name as a link above its title (`upLinkCls`).
+- **Words for status:** "Needs approval", "Working", "Setting up", "Failed", "Denied", "Paused", the same in the list, the thread, the alerts and the runs.
+- **Meters:** grey, `waiting` from 80%, red from 95%, for the plan and the context alike.
+- **Times of day** follow the browser's language, with or without AM and PM (`clock` in `lib/schedule.ts`).
+- **Narrow pages:** tables become rows with one thing under another when the page is under 768px, also on the desktop. Nothing that holds a menu clips it.
+- **No connection:** after 3 seconds a pill at the top says so, on every page. What is running is then not known, so nothing pulses.
 - **Credentials:** the connected ones in one list, broken first, each on one line: provider mark, name, status, then the account and when it last worked. A working one has only the "⋯" (Reconnect, Check again, Disconnect); a broken one also shows Reconnect as the primary button. The rest are chips under "Add". The provider's instructions are in the Connect dialog, not on the page.
 - **Provider marks:** monochrome in `ink` on a `fill` tile, from Simple Icons (CC0) and bundled in `BrandIcon.tsx`. Never brand colours. A provider without a mark gets its initials.
-- **Added lines:** while something is selected in a file or the terminal, "Add to message" floats in its top-right corner. What was added is a `fill` chip in the message box ("queue.ts:17-21") with a button to remove it, and is sent below the text.
+- **Added lines:** while something is selected in a file or the terminal, "Add to message" floats under the end of the selection, or above its last line where there is no room. What was added is a `fill` chip in the message box ("queue.ts:17-21") with a button to remove it, and is sent below the text.
 - **Review comment:** a `raised` note inside the diff, under its line. All comments are sent together.
-- **Empty and error states:** say what happened and what to do next, with one action.
+- **Empty and error states:** say what happened and what to do next, with one action. Something that did not load says what ("The skills could not be loaded.") and offers Try again (`LoadError`). A turn or a start that failed says why in one plain line, with the raw text behind "Details".
+- **First run:** until an agent is connected, the place to start a session lists the agents as buttons that open their Connect dialog, then GitHub.
 
 ## Motion
 
 - Colour and opacity change in 150ms with `ease`. Movement uses `cubic-bezier(0.32, 0.72, 0, 1)`: 140ms for presses, 240–320ms for panels and pills that slide.
-- A live dot pulses between 30% and 85% opacity every 1200ms. Only something that is running right now may loop.
+- A live dot pulses between 60% and 100% opacity every 1200ms, and stands still while Cot is not reachable. Only something that is running right now may loop.
 - Do not animate streamed text, terminal output or layout while the user reads.
 - With `prefers-reduced-motion`, drop transitions and loops and show the final state.
 

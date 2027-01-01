@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, del, post } from "../lib/api";
 import { hostOf, useCloud, type CloudStatus } from "../lib/cloud";
-import { Button, Card, ErrorText, Field, inputCls, Page, Spinner } from "../components/ui";
+import { Button, Card, ErrorText, Field, inputCls, Page, Spinner, textLinkCls } from "../components/ui";
 
 // Settings of a local Cot: the server that its sessions can continue on.
 export function CloudPage() {
@@ -58,7 +58,7 @@ export function CloudPage() {
           <Card className="space-y-4 p-4">
             <p>Finish signing in to {hostOf(waiting.url!)} in your browser. When it asks, check that it shows this code:</p>
             <div className="font-mono text-display tracking-wider">{waiting.code}</div>
-            <p className="text-ink-soft">The browser did not open? <a className="underline" href={waiting.sign_in_url} target="_blank" rel="noreferrer">Open the sign-in page</a>.</p>
+            <p className="text-ink-soft">The browser did not open? <a className={textLinkCls} href={waiting.sign_in_url} target="_blank" rel="noreferrer">Open the sign-in page</a>.</p>
             <Button size="sm" onClick={() => setWaiting(null)}>Cancel</Button>
           </Card>
         ) : linked ? (

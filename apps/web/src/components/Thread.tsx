@@ -1,15 +1,15 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useConversation, type PlanDoc } from "../lib/conversation";
 import { useFollow } from "../lib/follow";
-import { tip, useCommands } from "../lib/keys";
+import { tip, useCommands, useShortcut } from "../lib/keys";
 import { Approval } from "./Approval";
 import { Composer } from "./Composer";
 import { GitActions } from "./GitActions";
 import { MovedBar } from "./Handoff";
-import { markdownParts, Messages } from "./Messages";
+import { Announcer, BrokenNotice, markdownParts, Messages } from "./Messages";
 import { AgentPicker, ContextMeter, OptionSelects } from "./Options";
 import { PlanMeter } from "./PlanLimits";
 import { PanelBar } from "./SidePanel";
@@ -34,14 +34,12 @@ export function PlanPanel({ plan }: { plan?: PlanDoc }) {
   );
 }
 
-// What the agent does now, or how its last answer starts.
+// What the agent does now.
 function nowText(c: ReturnType<typeof useConversation>) {
-  if (c.pendingPerm) return "Waiting for your approval";
+  if (c.pendingPerm) return "Needs approval";
   if (c.status === "starting") return "Setting up…";
   if (c.running) return c.sess?.step || "Working…";
-  const last = [...c.st.items].reverse().find((i) => i.t === "agent");
-  // Plain text: no marks of headings, lists, code or links.
-  return last?.t === "agent" ? last.text.trim().split("\n", 1)[0].replace(/^(#+|[-*>]|\d+\.)\s+/, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*`]/g, "") : "";
+  return c.sess?.unread ? (c.sess.failure ? "Failed" : "Answered") : "";
 }
 
 export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, panelOpen, float, onFloat }: {
@@ -59,15 +57,30 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
   onFloat?: (to: "line" | "card") => void;
 }) {
   const c = useConversation(id);
-  const { st, sess, conn, loaded, offline, status, queue, running, pendingPerm, plan, answer, cancel, switchAgent, compact, hasCompact, canCompact, options } = c;
+  const { st, sess, conn, loaded, offline, lost, status, queue, running, pendingPerm, plan, answer, cancel, switchAgent, compact, hasCompact, canCompact, options } = c;
+  const line = float === "line";
   const { scroller, away, onScroll, toEnd } = useFollow();
   useEffect(() => {
     onPlan?.(plan);
     return () => onPlan?.(undefined);
   }, [onPlan, plan?.text, plan?.requestId, plan?.pending]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const broken = sess?.workspace_status === "error";
+  const stop = () => { if (!cancel.isPending && !lost) cancel.mutate(); };
+  useShortcut("stop", stop, running || status === "starting");
+  // The approval's height: the suggestions of the message box open above it.
+  const asks = useRef<HTMLDivElement>(null);
+  const [above, setAbove] = useState(0);
+  useEffect(() => {
+    const el = asks.current;
+    if (!el) return setAbove(0);
+    const o = new ResizeObserver(() => setAbove(el.offsetHeight + 8));
+    o.observe(el);
+    return () => o.disconnect();
+  }, [!!pendingPerm, line]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useCommands([
-    ...(running ? [{ id: "stop", label: "Stop the agent", group: "Message", run: () => cancel.mutate() }] : []),
+    ...(running ? [{ id: "stop", keys: "stop" as const, label: "Stop the agent", group: "Message", run: () => cancel.mutate() }] : []),
     ...(canCompact ? [{ id: "compact", label: "Compact the conversation", group: "Message", run: () => compact.mutate() }] : []),
   ]);
 
@@ -83,7 +96,6 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
     </>
   );
 
-  const line = float === "line";
   const now = line && nowText(c);
   return (
     <div data-testid={float && "floating-chat"} data-chat={float}
@@ -95,6 +107,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
         onFloat?.("line");
         document.querySelector<HTMLElement>("textarea[aria-label=Message]")?.focus();
       }}>
+      <Announcer c={c} />
       {details && usageSlot && createPortal(meters, usageSlot)}
       {float === "card" && (
         <div className="flex min-h-10 items-center pr-2 pl-4">
@@ -116,6 +129,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
         onScroll={onScroll}
       >
         <div className={cx("mx-auto flex max-w-3xl flex-col gap-3 pb-16", float ? "px-4 pt-2" : "px-5 pt-6")}>
+          {broken && sess && !line && <BrokenNotice s={sess} />}
           <Messages id={id} c={c} />
         </div>
       </div>
@@ -134,14 +148,15 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
       </div>
       </div>
 
-      {(pendingPerm || offline) && (
-        <div className={cx("mx-auto w-full max-w-3xl pt-1", line ? "*:data-[testid=permission]:glass-float" : float ? "px-3" : "px-5")}>
-          {offline && (
+      {/* An empty conversation says by itself that it loads. */}
+      {(pendingPerm || (offline && !lost && (loaded || conn === "error"))) && (
+        <div ref={asks} className={cx("mx-auto w-full max-w-3xl pt-1", line ? "*:data-[testid=permission]:glass-float" : float ? "px-3" : "px-5")}>
+          {offline && !lost && (
             <p className={cx("flex items-center gap-1.5 text-caption text-ink-soft", line ? cx(floatCls, "w-fit rounded-control! px-2.5 py-1") : "pb-2")}>
-              {conn === "error" ? "This session no longer exists." : <><Spinner className="size-3" /> {loaded ? "Reconnecting…" : "Loading the conversation…"}</>}
+              {conn === "error" ? "This session no longer exists." : <><Spinner className="size-3" /> Reconnecting…</>}
             </p>
           )}
-          {pendingPerm && <Approval item={pendingPerm} busy={answer.isPending} planShown={planShown} onShowPlan={onShowPlan} onAnswer={(o) => answer.mutate({ request_id: pendingPerm.requestId, option_id: o })} />}
+          {pendingPerm && <Approval id={id} item={pendingPerm} busy={answer.isPending || !!lost} planShown={planShown} onShowPlan={onShowPlan} onAnswer={(o) => answer.mutate({ request_id: pendingPerm.requestId, option_id: o })} />}
         </div>
       )}
       {sess?.moved ? <MovedBar s={sess} /> : <Composer
@@ -150,7 +165,12 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
         running={running}
         commands={st.commands}
         queue={queue}
-        onStop={() => cancel.mutate()}
+        onStop={stop}
+        asks={!!pendingPerm}
+        above={above}
+        lost={!!lost}
+        broken={broken}
+        news={line && !!sess?.unread}
         stopping={cancel.isPending}
         float={float}
         onOpen={() => onFloat?.("card")}

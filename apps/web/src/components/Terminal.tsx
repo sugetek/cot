@@ -5,7 +5,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { terminalURL, type TerminalKind } from "../lib/api";
 import { onThemeChange, terminalTheme } from "../lib/theme";
 import { Button, cx } from "./ui";
-import { AddToMessage } from "./Quotes";
+import { AddToMessage, type PickEnd } from "./Quotes";
 import { PanelBar } from "./SidePanel";
 import { forCot } from "../lib/keys";
 
@@ -39,6 +39,7 @@ export function Terminal({ kind, name, root, title, keys, onExit }: { kind: Term
   const tries = useRef(0); // to reconnect, since the last time it worked
   const type = useRef<(key: TermKey) => void>(() => {});
   const [pick, setPick] = useState(""); // what is selected
+  const [pickEnd, setPickEnd] = useState<PickEnd | null>(null);
   const [ctrl, setCtrl] = useState(false); // for the next key
   const ctrlRef = useRef(ctrl);
   ctrlRef.current = ctrl;
@@ -116,7 +117,19 @@ export function Terminal({ kind, name, root, title, keys, onExit }: { kind: Term
       if (ctrlRef.current) { setCtrl(false); send(k.arrow ? `\x1b[1;5${k.arrow}` : withCtrl(d)); } else send(d);
       term.scrollToBottom();
     };
-    const select = term.onSelectionChange(() => setPick(term.getSelection().split("\n").map((l) => l.trimEnd()).join("\n").trim()));
+    const select = term.onSelectionChange(() => {
+      setPick(term.getSelection().split("\n").map((l) => l.trimEnd()).join("\n").trim());
+      placePick();
+    });
+    const placePick = () => {
+      const end = term.getSelectionPosition()?.end;
+      const screen = el.current?.querySelector(".xterm-screen")?.getBoundingClientRect();
+      if (!end || !screen) return setPickEnd(null);
+      const line = screen.height / term.rows;
+      const top = screen.top + (end.y - term.buffer.active.viewportY) * line;
+      setPickEnd({ x: screen.left + end.x * (screen.width / term.cols), top, bottom: top + line });
+    };
+    const scroll = term.onScroll(placePick);
     const resize = term.onResize(({ cols, rows }) => {
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "resize", cols, rows }));
     });
@@ -137,6 +150,7 @@ export function Terminal({ kind, name, root, title, keys, onExit }: { kind: Term
       ro.disconnect();
       data.dispose();
       select.dispose();
+      scroll.dispose();
       setPick("");
       resize.dispose();
       ws.close();
@@ -165,7 +179,7 @@ export function Terminal({ kind, name, root, title, keys, onExit }: { kind: Term
       )}
       <div className="relative flex min-h-0 flex-1 flex-col">
       <div className="mx-1.5 mb-1.5 min-h-0 flex-1 overflow-hidden rounded-tile bg-terminal shadow-machine phone:m-0 phone:rounded-none phone:shadow-none" ref={el} data-testid="terminal" data-state={state} />
-      {pick && kind === "sessions" && !keys && <AddToMessage session={name} quote={{ label: `Terminal, ${n} line${n === 1 ? "" : "s"}`, where: "From the terminal:", text: pick }} />}
+      {pick && kind === "sessions" && !keys && <AddToMessage session={name} quote={{ label: `Terminal, ${n} line${n === 1 ? "" : "s"}`, where: "From the terminal:", text: pick }} at={pickEnd} />}
       </div>
       {keys && (
         <div className="flex shrink-0 border-t border-line bg-canvas px-1 py-1" role="toolbar" aria-label="Keys">

@@ -3,6 +3,7 @@ import type { Session } from "../lib/api";
 import { useStorageWarning } from "../lib/storage";
 import { settingsLink } from "../pages/Settings";
 import { PanelBar } from "./SidePanel";
+import { cx, textLinkCls } from "./ui";
 
 // Above the sessions while a machine runs out of storage.
 export function StorageNote() {
@@ -16,6 +17,12 @@ export function StorageNote() {
   );
 }
 
+// Where a session is started, before the message is written.
+export function StorageFull({ className }: { className?: string }) {
+  if (useStorageWarning()?.state !== "full") return null;
+  return <p className={cx("text-warning-text", className)}>Storage is full, so no new sessions can start. <Link className={textLinkCls} to={settingsLink("storage")}>Free up space</Link></p>;
+}
+
 export const filesFreed = (s: Session) => s.workspace_status === "destroyed";
 
 // In place of what shows a session's files, once Cot removed them.
@@ -24,7 +31,7 @@ export function FreedPanel({ title }: { title: string }) {
     <div className="flex h-full flex-col" data-testid="freed">
       <PanelBar title={title} />
       <div className="flex min-h-0 flex-1 items-center justify-center p-6">
-        <p className="max-w-sm">Cot removed this session's files to free storage. <span className="text-ink-soft">All its Git work is pushed. Send a message to go on: Cot then clones the repositories again.</span></p>
+        <p className="max-w-sm">Cot removed this session's files to free storage. <span className="text-ink-soft">All its Git work is pushed. Send a message to go on: Cot then clones the repositories again. What Git ignores, such as .env files and local databases, is lost.</span></p>
       </div>
     </div>
   );

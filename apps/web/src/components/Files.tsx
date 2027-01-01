@@ -184,7 +184,7 @@ export function OpenFile({ s, path, onBack }: { s: Session; path: string; onBack
                 setEdit(key, t === q.data?.content && (!e || e.version === q.data.version) ? null : { text: t, version: e?.version ?? q.data?.version ?? "" });
               }} />
           </Suspense>
-          {pick && <AddToMessage session={s.id} quote={{ label: `${base(path)}:${lines}`, where: `${path}:${lines}${edit ? " (with edits that are not saved yet)" : ""}`, text: pick.text }} />}
+          {pick && <AddToMessage session={s.id} quote={{ label: `${base(path)}:${lines}`, where: `${path}:${lines}${edit ? " (with edits that are not saved yet)" : ""}`, text: pick.text }} at={pick.at} />}
         </div>
       )}
     </div>

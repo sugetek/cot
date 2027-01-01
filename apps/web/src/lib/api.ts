@@ -1,6 +1,8 @@
 // Thin client for cotd's /api/v1. Identity comes from the connection
 // (the browser's local uid); dev builds can impersonate users for testing.
 
+import { answered, unanswered } from "./connection";
+
 export type User = {
   id: string;
   unix_uid?: number;
@@ -122,6 +124,7 @@ export type AutomationRun = {
   session_id?: string;
   session_status?: Session["status"]; // missing once the session is deleted
   session_title?: string;
+  session_failure?: string; // why it did not start, or why its last turn failed
   unread?: boolean; // finished since the user last looked
   trigger: "schedule" | "manual" | "github" | "slack";
   detail?: string; // the event, such as "Pull request #12 opened by octocat"
@@ -273,6 +276,7 @@ export type Session = {
   follows?: { repo: string; number: number }[]; // pull requests whose failed checks it is told about; missing in lists
   unread?: boolean; // finished since the user last looked
   step?: string; // what the agent does or asks for right now
+  failure?: string; // why it did not start, or why its last turn failed, in a line
   created_at: string;
   active_at: string; // when something last happened in the conversation
   forked_from?: string; // the session this one was forked from; it may be deleted
@@ -335,13 +339,22 @@ function mark(path: string, data: any): any {
 }
 
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(addressOf(path), {
-    method,
-    headers: headers(body !== undefined ? { "Content-Type": "application/json" } : undefined),
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let res: Response;
+  let data: any = null;
+  try {
+    res = await fetch(addressOf(path), {
+      method,
+      headers: headers(body !== undefined ? { "Content-Type": "application/json" } : undefined),
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    // No answer, or one of something in between, such as a proxy's error page.
+    unanswered();
+    throw new ApiError(0, "unreachable", "Cot is not reachable.");
+  }
+  answered();
   if (!res.ok) {
     throw new ApiError(res.status, data?.code ?? "error", data?.error ?? res.statusText, data?.findings);
   }
@@ -411,6 +424,7 @@ export function streamSession(
           const { value, done } = await reader.read();
           if (done) break;
           heard = Date.now();
+          answered();
           buf += value;
           let i;
           while ((i = buf.indexOf("\n\n")) >= 0) {
