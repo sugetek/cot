@@ -500,6 +500,28 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("DELETE "+v+"/automations/{id}", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return nil, svc.DeleteAutomation(r.Context(), u, r.PathValue("id"))
 	}))
+	m.HandleFunc("GET "+v+"/automations/{id}/memory", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return svc.GetAutomationMemory(r.Context(), u, r.PathValue("id"))
+	}))
+	m.HandleFunc("PUT "+v+"/automations/{id}/memory", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		var req struct {
+			Learning bool `json:"learning"`
+		}
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return nil, svc.SetAutomationLearns(r.Context(), u, r.PathValue("id"), req.Learning)
+	}))
+	m.HandleFunc("PUT "+v+"/automations/{id}/memory/text", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		var req struct {
+			Text    string `json:"text"`
+			BasedOn string `json:"based_on"` // the updated_at that was edited
+		}
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return nil, svc.SetAutomationMemory(r.Context(), u, r.PathValue("id"), req.Text, req.BasedOn)
+	}))
 	m.HandleFunc("GET "+v+"/automations/{id}/hook-secret", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return svc.GetHookSecret(r.Context(), u, r.PathValue("id"), false)
 	}))

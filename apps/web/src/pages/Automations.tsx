@@ -12,6 +12,7 @@ import { settingsLink } from "./Settings";
 import { modeChoices } from "../lib/newSession";
 import { below } from "../phone/Bar";
 import { BoxIcon, RepoIcon, SlidersIcon } from "../components/rows";
+import { MemoryEditor, MemorySwitch, useMemory } from "../components/Memory";
 import { BrandMark } from "../components/BrandIcon";
 
 type Req = {
@@ -171,6 +172,36 @@ const FactRow = ({ icon, children }: { icon: ReactNode; children: ReactNode }) =
   <li className="flex min-h-7 items-center gap-2.5">{icon}<span className="min-w-0 break-words">{children}</span></li>
 );
 
+// What its runs know besides the user's memory.
+function MemoryFact({ a }: { a: Automation }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const q = useMemory(true, a.id);
+  const learn = useMutation({
+    mutationFn: async (learning: boolean) => {
+      await put(`/automations/${a.id}/memory`, { learning });
+      await qc.invalidateQueries({ queryKey: ["memory", a.id] });
+    },
+    onError: (e) => toast((e as Error).message, "error"),
+  });
+  return (
+    <Fact title="Memory">
+      {q.isLoading && <Spinner />}
+      <LoadError what="Its memory" error={q.data ? undefined : q.error} retry={q.refetch} />
+      {q.data && !q.data.on && <p className="text-ink-soft">Off for all sessions. <Link className={textLinkCls} to={settingsLink("memory")}>Turn on memory</Link></p>}
+      {q.data?.on && (
+        <>
+          <div className="-mt-2 mb-2">
+            <MemorySwitch label="Learn from its runs" on={learn.isPending ? learn.variables : q.data.learning === "on"} disabled={learn.isPending} onChange={(on) => learn.mutate(on)}
+              hint={a.trigger === "schedule" ? undefined : "What others write to it could then steer later runs."} />
+          </div>
+          <MemoryEditor key={a.id} memory={q.data} automation={a.id} />
+        </>
+      )}
+    </Fact>
+  );
+}
+
 function Facts({ a }: { a: Automation }) {
   const harnesses = useQuery({ queryKey: ["harnesses"], queryFn: () => get<Harness[]>("/harnesses") });
   const known = useQuery({ queryKey: ["harness-options"], queryFn: () => get<HarnessOptions>("/harness-options") });
@@ -200,6 +231,7 @@ function Facts({ a }: { a: Automation }) {
           <FactRow icon={<SlidersIcon />}>{[...(names.length ? names : ["Default model"]), mode].filter(Boolean).join(" · ")}</FactRow>
         </ul>
       </Fact>
+      <MemoryFact a={a} />
       <Fact title="Details">
         <p className="text-ink-soft">Created {new Date(a.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</p>
       </Fact>

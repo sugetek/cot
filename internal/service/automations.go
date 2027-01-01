@@ -206,7 +206,7 @@ func (s *Service) CreateAutomation(ctx context.Context, actor *store.User, req A
 	if len(all) >= maxAutomations {
 		return nil, invalid("you have %d automations already; delete one first", maxAutomations)
 	}
-	a := &store.Automation{ID: "a" + ident.Random(8), OwnerID: actor.ID}
+	a := &store.Automation{ID: "a" + ident.Random(8), OwnerID: actor.ID, Learns: req.Trigger == TriggerSchedule}
 	return s.saveAutomation(ctx, actor, a, req, "automation.create")
 }
 
@@ -219,6 +219,14 @@ func (s *Service) UpdateAutomation(ctx context.Context, actor *store.User, id st
 	}
 	if err := s.checkAutomation(ctx, actor, &req); err != nil {
 		return nil, err
+	}
+	// Strangers may start it from now on: whether their words may reach later
+	// runs is the owner's choice again.
+	if a.Learns && a.Trigger == TriggerSchedule && req.Trigger != TriggerSchedule {
+		if err := s.Store.SetAutomationLearns(ctx, id, false); err != nil {
+			return nil, err
+		}
+		a.Learns = false
 	}
 	return s.saveAutomation(ctx, actor, a, req, "automation.update")
 }

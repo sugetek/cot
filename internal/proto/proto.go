@@ -105,12 +105,15 @@ type MemoryAnswer struct {
 	Error     string `json:"error,omitempty"`
 }
 
-// MemoryPayload tells the thread how the user's memory changed: New took the
-// place of Old. One of them is "" if something was only added or deleted.
+// MemoryPayload tells the thread how the user's memory, or that of their
+// automation, changed: New took the place of Old. One of them is "" if
+// something was only added or deleted.
 type MemoryPayload struct {
-	Old     string `json:"old,omitempty"`
-	New     string `json:"new,omitempty"`
-	Learned bool   `json:"learned,omitempty"` // by Cot itself, from the conversation
+	// AutomationID is the automation whose memory changed; "" for the user's.
+	AutomationID string `json:"automation_id,omitempty"`
+	Old          string `json:"old,omitempty"`
+	New          string `json:"new,omitempty"`
+	Learned      bool   `json:"learned,omitempty"` // by Cot itself, from the conversation
 }
 
 // AskReq asks a harness one question in a conversation of its own, which

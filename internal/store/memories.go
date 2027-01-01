@@ -16,24 +16,36 @@ const (
 	MemoryAutomation = "automation"
 )
 
-// GetUserMemory returns a user's memory and when it changed: "" and "" if
-// they have none.
-func (s *Store) GetUserMemory(ctx context.Context, userID string) (text, updatedAt string, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT text, updated_at FROM memories WHERE tier=? AND owner_id=? AND automation_id=''`, MemoryUser, userID).Scan(&text, &updatedAt)
+// MemoryOf names a memory: a user's own, or that of one of their automations.
+type MemoryOf struct {
+	OwnerID      string
+	AutomationID string // "" for the user's own
+}
+
+func (m MemoryOf) tier() string {
+	if m.AutomationID != "" {
+		return MemoryAutomation
+	}
+	return MemoryUser
+}
+
+// GetMemory returns a memory and when it changed: "" and "" if there is none.
+func (s *Store) GetMemory(ctx context.Context, m MemoryOf) (text, updatedAt string, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT text, updated_at FROM memories WHERE tier=? AND owner_id=? AND automation_id=?`, m.tier(), m.OwnerID, m.AutomationID).Scan(&text, &updatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", "", nil
 	}
 	return text, updatedAt, err
 }
 
-// SwapUserMemory replaces a user's memory if it still is before, and reports
-// whether it was.
-func (s *Store) SwapUserMemory(ctx context.Context, userID, before, after string) (bool, error) {
-	q, args := `UPDATE memories SET text=?, updated_at=? WHERE tier=? AND owner_id=? AND automation_id='' AND text=?`, []any{after, now(), MemoryUser, userID, before}
+// SwapMemory replaces a memory if it still is before, and reports whether it
+// was.
+func (s *Store) SwapMemory(ctx context.Context, m MemoryOf, before, after string) (bool, error) {
+	q, args := `UPDATE memories SET text=?, updated_at=? WHERE tier=? AND owner_id=? AND automation_id=? AND text=?`, []any{after, now(), m.tier(), m.OwnerID, m.AutomationID, before}
 	if before == "" {
 		// There may be no row yet.
-		q, args = `INSERT INTO memories (text, updated_at, tier, owner_id) VALUES (?,?,?,?)
-			ON CONFLICT (tier, owner_id, automation_id) DO UPDATE SET text=excluded.text, updated_at=excluded.updated_at WHERE memories.text=''`, args[:4]
+		q, args = `INSERT INTO memories (text, updated_at, tier, owner_id, automation_id) VALUES (?,?,?,?,?)
+			ON CONFLICT (tier, owner_id, automation_id) DO UPDATE SET text=excluded.text, updated_at=excluded.updated_at WHERE memories.text=''`, args[:5]
 	}
 	r, err := s.db.ExecContext(ctx, q, args...)
 	if err != nil {
@@ -80,14 +92,16 @@ func (s *Store) SetMemoryDue(ctx context.Context, sessionID string, due bool) er
 	return err
 }
 
-// MemoryReadOnly reports whether a session's agent may only read the memory.
+// MemoryReadOnly reports whether a session's agent may only read its user's
+// memory.
 func (s *Store) MemoryReadOnly(ctx context.Context, sessionID string) (bool, error) {
 	var ro bool
 	err := s.db.QueryRowContext(ctx, `SELECT memory_read_only FROM sessions WHERE id=?`, sessionID).Scan(&ro)
 	return ro, mapErr(err)
 }
 
-// SetMemoryReadOnly keeps a session's agent from changing the memory, for good.
+// SetMemoryReadOnly keeps a session's agent from changing its user's memory,
+// for good.
 func (s *Store) SetMemoryReadOnly(ctx context.Context, sessionID string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET memory_read_only=? WHERE id=?`, true, sessionID)
 	return err
@@ -102,17 +116,17 @@ func forgottenSince() string {
 
 // ForgetMemory keeps what Cot learned and the user undid, so that Cot does not
 // learn it again.
-func (s *Store) ForgetMemory(ctx context.Context, userID, text string) error {
+func (s *Store) ForgetMemory(ctx context.Context, m MemoryOf, text string) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM forgotten_memories WHERE deleted_at < ?`, forgottenSince()); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO forgotten_memories (owner_id, text, deleted_at) VALUES (?,?,?)`, userID, text, now())
+	_, err := s.db.ExecContext(ctx, `INSERT INTO forgotten_memories (owner_id, automation_id, text, deleted_at) VALUES (?,?,?,?)`, m.OwnerID, m.AutomationID, text, now())
 	return err
 }
 
 // ListForgotten lists what Cot should not learn again, the latest first.
-func (s *Store) ListForgotten(ctx context.Context, userID string, limit int) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT text FROM forgotten_memories WHERE owner_id=? AND deleted_at >= ? ORDER BY deleted_at DESC LIMIT ?`, userID, forgottenSince(), limit)
+func (s *Store) ListForgotten(ctx context.Context, m MemoryOf, limit int) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT text FROM forgotten_memories WHERE owner_id=? AND automation_id=? AND deleted_at >= ? ORDER BY deleted_at DESC LIMIT ?`, m.OwnerID, m.AutomationID, forgottenSince(), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -158,12 +172,23 @@ func (s *Store) SetNoLearning(ctx context.Context, sessionID string, no bool) er
 	return err
 }
 
+// SetAutomationLearns says whether an automation's runs may add to its memory.
+// What they said until then stays out.
+func (s *Store) SetAutomationLearns(ctx context.Context, id string, on bool) error {
+	if _, err := s.db.ExecContext(ctx, `UPDATE automations SET learns=? WHERE id=?`, on, id); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET learned_after=coalesce((SELECT max(v.id) FROM session_events v WHERE v.session_id = sessions.id), 0) WHERE automation_id=?`, id)
+	return err
+}
+
 // ListLearnable lists sessions with messages that Cot has not learned from
-// and no activity since quiet. Their sandboxes run, and no automation started
-// them.
+// and no activity since quiet. Their sandboxes run. Those of an automation's
+// runs count only while that learns.
 func (s *Store) ListLearnable(ctx context.Context, quiet time.Time) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT e.id FROM sessions e JOIN sandboxes x ON x.id = e.sandbox_id JOIN users u ON u.id = e.owner_user_id
-		WHERE e.status IN (?, ?) AND e.active_at < ? AND e.moved_json = '' AND NOT e.no_learning AND NOT e.memory_read_only
+		LEFT JOIN automations a ON a.id = e.automation_id
+		WHERE e.status IN (?, ?) AND e.active_at < ? AND e.moved_json = '' AND NOT e.no_learning AND (NOT e.memory_read_only OR a.learns)
 		AND NOT u.memory_off AND NOT u.learning_off AND x.status = ? AND x.folder = ''
 		AND EXISTS (SELECT 1 FROM session_events v WHERE v.session_id = e.id AND v.id > e.learned_after AND v.kind = ?)
 		ORDER BY e.active_at`, SessionIdle, SessionEnded, quiet.UTC().Format(time.RFC3339Nano), SandboxRunning, proto.KindUserMessage)
