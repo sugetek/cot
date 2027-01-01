@@ -54,7 +54,7 @@ function DesktopSignIn() {
   if (h) {
     return (
       <>
-        <p className="mt-4">Finish signing in in your browser. When it asks, check that it shows this code:</p>
+        <p className="mt-4">Finish signing in in your browser. Check that it shows this code:</p>
         <div className="mt-4 font-mono text-display tracking-wider">{h.code}</div>
         <p className="mt-4 text-ink-soft">
           The browser did not open? <a className={textLinkCls} href={h.url} target="_blank" rel="noreferrer">Open the sign-in page</a>.
@@ -64,7 +64,7 @@ function DesktopSignIn() {
   }
   return (
     <>
-      <p className="mt-4">Sign in with your Google account. Cot opens your browser for it.</p>
+      <p className="mt-4">Cot opens your browser to sign in.</p>
       <ErrorText error={error} />
       <Button className="mt-5" variant="primary" busy={busy} onClick={start}>Sign in with Google</Button>
     </>

@@ -17,7 +17,7 @@ function AddUserModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Add user" onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (signsIn) add.mutate(); else setMissing(true); }}>
-        <Field label="User id" hint="Short and lasting, such as alice. Cot shows it beside what they do."><input className={inputCls} required value={f.id} onChange={set("id")} placeholder="alice" autoCapitalize="off" spellCheck={false} autoFocus /></Field>
+        <Field label="User id" hint="Short and lasting, such as alice."><input className={inputCls} required value={f.id} onChange={set("id")} placeholder="alice" autoCapitalize="off" spellCheck={false} autoFocus /></Field>
         <fieldset className="space-y-3 rounded-tile p-3 shadow-hairline">
           <legend className="sr-only">Signs in with</legend>
           <div aria-hidden className="text-label">Signs in with</div>
@@ -51,9 +51,9 @@ function AddUserModal({ onClose }: { onClose: () => void }) {
 
 const identities = {
   tailscale: { title: "Tailscale login", path: "tailscale", key: "login", field: "tailscale_login", saved: "Tailscale login saved",
-    hint: (id: string) => `Devices signed in to Tailscale with it open Cot as ${id}. Leave it empty to stop that.` },
+    hint: (id: string) => `Opens Cot as ${id} over Tailscale; leave empty to remove it.` },
   google: { title: "Google account", path: "signin-email", key: "email", field: "signin_email", saved: "Google account saved",
-    hint: (id: string) => `Where Cot is open outside the tailnet, signing in with Google as this email opens Cot as ${id}. Leave it empty to stop that. A change signs ${id} out of their browsers.` },
+    hint: (id: string) => `Opens Cot as ${id} outside the tailnet; leave empty to remove it. A change signs them out.` },
 } as const;
 
 function IdentityModal({ user, kind, onClose }: { user: User; kind: keyof typeof identities; onClose: () => void }) {
@@ -92,7 +92,7 @@ function CapModal({ user, onClose }: { user: User; onClose: () => void }) {
   return (
     <Modal title={`Running sessions of ${user.id}`} onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-        <Field label="At most" hint="When they start another, Cot pauses their longest-idle session. Lowering it pauses nothing now.">
+        <Field label="At most" hint="At the limit, Cot pauses their longest-idle session.">
           <input className={inputCls} type="number" min={1} max={64} value={n} onChange={(e) => setN(e.target.value)} />
         </Field>
         <ErrorText error={save.error} />

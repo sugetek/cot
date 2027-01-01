@@ -59,12 +59,12 @@ export function ContinueModal({ s, onClose }: { s: Session; onClose: () => void 
       <div className="space-y-4">
         {cloud.isLoading ? <Spinner /> : !ready ? (
           <>
-            <p>{cloud.data?.state === "error" ? cloud.data.error : cloud.data?.state === "signin" ? "Your sign-in to the server has ended." : "Connect your Cot server first. The session then goes on there, also while this computer is off."}</p>
+            <p>{cloud.data?.state === "error" ? cloud.data.error : cloud.data?.state === "signin" ? "Your sign-in to the server has ended." : "Connect your Cot server first."}</p>
             <div className="flex justify-end"><Link className="link" to={settingsLink("cloud")} onClick={onClose}>Open the cloud settings</Link></div>
           </>
         ) : (
           <>
-            <p>The session goes on at {hostOf(cloud.data!.url!)}, on a new branch. Nothing is pushed to GitHub, and your folder stays as it is.</p>
+            <p>The session goes on at {hostOf(cloud.data!.url!)}, on a new branch. Your folder stays as it is.</p>
             {out.isLoading && <p className="flex items-center gap-2 text-ink-soft"><Spinner className="size-3.5" /> Looking at your work…</p>}
             {o && (
               <div className="space-y-1.5" data-testid="outgoing">
@@ -77,7 +77,7 @@ export function ContinueModal({ s, onClose }: { s: Session; onClose: () => void 
             )}
             {o && (o.ignored.length > 0 || o.nested.length > 0) && (
               <Caution>
-                <p>These stay on this computer. Add what the project needs, such as secrets, on the server.</p>
+                <p>These stay on this computer. Add secrets on the server.</p>
                 <div className="mt-1 space-y-1">
                   <Files one="ignored file or folder" many="ignored files and folders" names={o.ignored} />
                   <Files one="repository inside this one" many="repositories inside this one" names={o.nested} />
@@ -133,7 +133,7 @@ export function ArriveModal({ s, onClose }: { s: Session; onClose: () => void })
   return (
     <Modal title="Move to this computer" onClose={onClose}>
       <div className="space-y-4">
-        <p>The session goes on here with its work, in your own checkout{l && l.repos.length > 1 && "s"}. Cot switches {l && l.repos.length > 1 ? "them" : "it"} to the session's branch. The agent then works without isolation{l?.back ? "." : " and asks for approval as in a new session."}</p>
+        <p>Cot switches your checkout{l && l.repos.length > 1 && "s"} to the session's branch. The agent then works without isolation.</p>
         {check.isLoading && <p className="flex items-center gap-2 text-ink-soft"><Spinner className="size-3.5" /> Looking for your checkouts…</p>}
         {l?.repos.map((r) => (
           <div key={r.path} className="space-y-1.5" data-testid="landing">
@@ -143,7 +143,7 @@ export function ArriveModal({ s, onClose }: { s: Session; onClose: () => void })
                 <p>{r.problem[0].toUpperCase() + r.problem.slice(1)}.</p>
                 {r.changed.length > 0 && <div className="mt-1"><Files one="changed file" many="changed files" names={r.changed} /></div>}
               </Caution>
-            ) : <p className="text-caption text-ink-soft">{r.sent ? "Its uncommitted changes are the ones that this session took along. They go to the session's branch with it." : r.branch ? `On ${r.branch} now, which stays as it is.` : "No branch is checked out now."}</p>}
+            ) : <p className="text-caption text-ink-soft">{r.sent ? "Its uncommitted changes move along, as part of this session." : r.branch ? `On ${r.branch} now, which stays as it is.` : "No branch is checked out now."}</p>}
           </div>
         ))}
         {l && ignored.length + l.left.length > 0 && (
@@ -155,7 +155,7 @@ export function ArriveModal({ s, onClose }: { s: Session; onClose: () => void })
             </div>
           </Caution>
         )}
-        {busy && <p className="text-ink-soft">The agent is working. Wait until it is done, or stop it.</p>}
+        {busy && <p className="text-ink-soft">The agent is working. Wait, or stop it first.</p>}
         <ErrorText error={check.error ?? (l?.ready ? move.error : null)} />
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>

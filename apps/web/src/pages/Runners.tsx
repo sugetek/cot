@@ -48,13 +48,12 @@ function AddRunnerModal({ onClose }: { onClose: () => void }) {
     return (
       <Modal title={`Join ${inv.name}`} onClose={onClose}>
         <div className="space-y-4">
-          <p>On the new machine (Debian 12+ or Ubuntu 24.04+), run this within an hour. It installs Incus and Cot, joins, and starts the runner:</p>
+          <p>Run this on the new machine (Debian 12+ or Ubuntu 24.04+) within an hour:</p>
           <div className="flex items-start gap-2 rounded-tile bg-fill p-3">
             <code className="min-w-0 flex-1 font-mono text-code-small break-all">{join}</code>
             <CopyButton text={() => join} />
           </div>
-          <p className="text-ink-soft">The runner connects to Cot at this address and keeps the connection open, so it needs no open port of its own.</p>
-          {!inv.server && <p className="text-caption text-warning-text">Cot has no address that other machines reach, so this one may not work there. Start cotd with --tailscale-hostname or --public-url, or put in an address that the runner reaches.</p>}
+          {!inv.server && <p className="text-caption text-warning-text">Other machines may not reach this address. Change it, or start cotd with --tailscale-hostname or --public-url.</p>}
           <p className="text-ink-soft">The token works once, and Cot does not show it again.</p>
           <div className="flex justify-end"><Button variant="primary" onClick={onClose}>Done</Button></div>
         </div>
@@ -64,7 +63,7 @@ function AddRunnerModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Add runner" onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
-        <p className="text-ink-soft">A runner is another Linux machine that runs sessions, such as one with more memory. Any environment can run there.</p>
+        <p className="text-ink-soft">Another Linux machine that runs sessions, such as one with more memory.</p>
         <Field label="Name"><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="gpu-box" autoFocus autoCapitalize="off" spellCheck={false} /></Field>
         <UsersChoice value={users} onChange={setUsers} />
         <ErrorText error={add.error} />
@@ -163,7 +162,7 @@ export function RunnersPage() {
       {q.data && remote.length === 0 && !pending.data?.length && (
         <div className="mt-4">
           <Empty title="No other machines yet">
-            Add a runner to run sessions on another Linux machine in your tailnet, such as one with more memory or a GPU.
+            Add a Linux machine with more memory or a GPU, for example.
           </Empty>
         </div>
       )}
@@ -173,9 +172,8 @@ export function RunnersPage() {
         <ConfirmModal title={`Remove ${removing.name}?`} action="Remove" onClose={() => setRemoving(null)}
           run={() => del(`/runners/${removing.name}`).then(() => { qc.invalidateQueries({ queryKey: ["runners"] }); toast(`${removing.name} removed`); })}>
           {removing.status === "online"
-            ? "Cot stops using it. Delete its environments first, so that nothing is left on the machine."
-            : "It is offline, so Cot forgets its environments and their sessions too, and leaves what is on the machine there."}
-          {" "}To use the machine again, add it again and run the new join command there.
+            ? "Cot stops using it. Delete its environments first, or they stay on the machine."
+            : "Cot forgets its environments and sessions. Their files stay on the machine."}
         </ConfirmModal>
       )}
     </Page>

@@ -43,11 +43,11 @@ function SkillModal({ scope, skill, onClose }: { scope: Skill["scope"]; skill?: 
               value={name} onChange={(e) => setName(e.target.value.toLowerCase().replace(/[\s_]/g, "-"))} />
           </Field>
         )}
-        <Field label="When to use it" hint="One line. The agent reads it to decide whether a task needs this skill.">
+        <Field label="When to use it" hint="One line that tells the agent when to use the skill.">
           <input data-autofocus={skill ? "" : undefined} className={inputCls} autoComplete="off" placeholder="Write release notes from the merged pull requests"
             value={description} onChange={(e) => setDescription(e.target.value.replace(/[\r\n]/g, " "))} />
         </Field>
-        <Field label="Instructions" hint="Markdown. The agent reads them only when it uses the skill, so they can be long.">
+        <Field label="Instructions" hint="Markdown, read only when the agent uses the skill.">
           <textarea className={cx(textareaCls, "min-h-56 font-mono text-code")} spellCheck={false}
             placeholder={"1. List the pull requests merged since the last tag.\n2. Group them by area.\n3. …"}
             value={body} onChange={(e) => setBody(e.target.value)} />
@@ -60,7 +60,7 @@ function SkillModal({ scope, skill, onClose }: { scope: Skill["scope"]; skill?: 
                 <li key={f.path} className="flex gap-3"><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{f.path}</span><span className="text-ink-soft">{size(f.size)}</span></li>
               ))}
             </ul>
-            <p className="mt-1 text-caption text-ink-soft">Saving keeps them. To change them, upload the skill again as a .zip.</p>
+            <p className="mt-1 text-caption text-ink-soft">To change them, upload the skill again as a .zip.</p>
           </div>
         )}
         <p className="text-caption text-ink-soft">Running sessions get the change when their agent next starts.</p>
@@ -146,7 +146,7 @@ export function SkillsPage() {
   const agents = (harnesses.data ?? []).filter((h) => h.skills_dir && installable(h)).map((h) => h.display_name);
   return (
     <Page title="Skills" subtitle={<>
-      Playbooks the agent loads when a task calls for one, such as how to write release notes.
+      Instructions that agents load when a task needs them.
       {agents.length > 0 && <span className="mt-1 block text-caption">Used by {list(agents)}.</span>}
     </>}>
       <div className="space-y-6">
@@ -154,7 +154,7 @@ export function SkillsPage() {
         <LoadError what="The skills" error={q.error ?? harnesses.error} retry={() => Promise.all([q.refetch(), harnesses.refetch()])} />
         {q.data && (
           <>
-            <Group title="Yours" hint="Only in your sessions. One with the same name as a shared skill replaces it." scope="personal"
+            <Group title="Yours" hint="Only in your sessions, ahead of shared ones with the same name." scope="personal"
               skills={of("personal")} editable empty="None yet." />
             {(admin || of("global").length > 0) && (
               <Group title="Everyone" hint="In every session of every user." scope="global" skills={of("global")} editable={admin}

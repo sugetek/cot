@@ -161,11 +161,11 @@ function NotifySelect() {
   const [blocked, setBlocked] = useState(notifications.blocked);
   const [closed, setClosed] = useState(false); // also while Cot is closed
   useEffect(() => { if (choice !== "off") syncPush().then(setClosed); }, []); // eslint-disable-line
-  const hint = notifications.needsInstall ? "First add Cot to the Home Screen: tap Share, then Add to Home Screen. Then open it from there."
-    : blocked ? "Your browser blocks them. Allow notifications for this page in its settings."
+  const hint = notifications.needsInstall ? "Tap Share, then Add to Home Screen, and open Cot from there."
+    : blocked ? "Your browser blocks them. Allow them in its settings."
     : choice !== "off" && closed ? "In this browser, also while Cot is closed."
     : choice !== "off" ? "In this browser, while Cot is open in it."
-    : "When a session finishes, fails or needs approval. This browser only.";
+    : "In this browser, when a session finishes, fails or needs approval.";
   return (
     <Row label="Notifications" hint={hint}>
       <select aria-label="Notifications" className={pillSelectCls} value={choice} disabled={blocked}
@@ -241,7 +241,7 @@ function VersionRow() {
   }, [done]);
   if (!st) return null;
   const source = !/^v\d+\.\d+\.\d+$/.test(st.version);
-  const hint = st.updating ? `Updating to ${st.updating}. Cot restarts when it is done, in a minute or two.`
+  const hint = st.updating ? `Updating to ${st.updating}. Cot restarts in a minute or two.`
     : source ? "Built from source: update it with git."
     : st.error ? st.error
     : st.available ? <>{st.latest} is out{st.url && <>: <a className={textLinkCls} href={st.url} target="_blank" rel="noreferrer">what's new</a></>}.{!st.can_update && " On the machine that runs Cot, run:"}</>
@@ -261,7 +261,7 @@ function VersionRow() {
       {confirm && (
         <Modal title={`Update Cot to ${st.latest}?`} onClose={() => setConfirm(false)}>
           <div className="space-y-4">
-            <p>Cot restarts when the update is installed, which takes a minute or two. Sessions keep running, and this page reconnects. Runners on other machines update with the installer there.</p>
+            <p>Cot restarts in a minute or two. Sessions keep running.</p>
             <ErrorText error={start.error} />
             <div className="flex justify-end gap-2">
               <Button variant="ghost" data-autofocus onClick={() => setConfirm(false)}>Cancel</Button>
@@ -279,7 +279,7 @@ function RunningRow() {
   if (!q.data) return null;
   const { running, max_running: max } = q.data;
   return (
-    <Row label="Running sessions" hint={max ? "When you start another, Cot pauses your longest-idle one. An admin sets the limit." : "No limit."}>
+    <Row label="Running sessions" hint={max ? "At the limit, Cot pauses your longest-idle session." : "No limit."}>
       <span className="text-ink-soft">{max ? `${running} of ${max}` : running}</span>
     </Row>
   );
@@ -293,10 +293,10 @@ export function GeneralSettings() {
     <Page title="General">
       <div className="space-y-6">
         <Card className="divide-y divide-line">
-          <Row label="Theme" hint="In this browser. System follows your device's light or dark mode."><ThemeSelect /></Row>
+          <Row label="Theme" hint="Only in this browser."><ThemeSelect /></Row>
           <NotifySelect />
           {u?.role === "admin" && <VersionRow />}
-          {!phone && <Row label="Keyboard shortcuts" hint={<>Most actions have a key; hover over a button to see it. <Kbd keys={shortcuts.palette.keys} /> finds the rest.</>}>
+          {!phone && <Row label="Keyboard shortcuts" hint={<>Hover over a button to see its key, or press <Kbd keys={shortcuts.palette.keys} />.</>}>
             <Button size="sm" onClick={() => runCommand("help")}>Show all</Button>
           </Row>}
         </Card>
@@ -307,12 +307,12 @@ export function GeneralSettings() {
               <Row label="Signed in as" hint={u.role === "admin" ? "Admin: you manage users and see the audit log." : "Member."}>
                 <span className="text-ink-soft">{u.display_name && u.display_name !== u.id ? `${u.display_name} (${u.id})` : u.id}</span>
               </Row>
-              <Row label="Git identity" hint={u.git_name || u.git_email ? "Commits in your sessions use it." : "Commits in your sessions use it. Cot takes it from your GitHub account once you connect GitHub."}>
+              <Row label="Git identity" hint={u.git_name || u.git_email ? "Commits in your sessions use it." : "Connect GitHub to set the name on your commits."}>
                 <span className="text-ink-soft">{u.git_name || u.git_email ? `${u.git_name ?? ""} ${u.git_email ? `<${u.git_email}>` : ""}`.trim() : "Not set"}</span>
               </Row>
               <RunningRow />
               {u.signed_in && (
-                <Row label="Sign out" hint="Of this browser. Your sessions keep running.">
+                <Row label="Sign out" hint="Only in this browser; your sessions keep running.">
                   <Button size="sm" onClick={() => signOut()}>Sign out</Button>
                 </Row>
               )}

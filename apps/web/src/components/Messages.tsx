@@ -348,7 +348,7 @@ function SandboxImage({ session, src, alt }: { session: string; src?: string; al
   if (failed) {
     return (
       <span className="my-1 block rounded-tile px-3 py-2 text-caption text-ink-soft shadow-hairline" data-testid="image-missing">
-        Could not show <code>{path}</code>. The file may be gone, or it is not a PNG, JPEG, GIF or WebP image of up to 10 MB.
+        Could not show <code>{path}</code>. It may be gone, over 10 MB, or not a PNG, JPEG, GIF or WebP.
       </span>
     );
   }
@@ -498,7 +498,7 @@ export function Announcer({ c }: { c: Conversation }) {
 function Loading() {
   const [slow, setSlow] = useState(false);
   useEffect(() => { const t = setTimeout(() => setSlow(true), 5000); return () => clearTimeout(t); }, []);
-  return <p className="flex items-center gap-2 py-4 text-ink-soft"><Spinner className="size-3.5" /> {slow ? "The conversation takes long to load. Cot may be busy, or the connection slow." : "Loading the conversation…"}</p>;
+  return <p className="flex items-center gap-2 py-4 text-ink-soft"><Spinner className="size-3.5" /> {slow ? "Still loading. Cot may be busy, or the connection slow." : "Loading the conversation…"}</p>;
 }
 
 // Everything said and done so far, and what happens right now.

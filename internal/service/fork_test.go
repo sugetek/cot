@@ -153,7 +153,7 @@ func TestForkFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	alice, _ := g.svc.Store.GetUser(ctx, "alice")
-	if _, err := g.svc.ForkSession(ctx, alice, s.ID, ForkReq{}); !errors.Is(err, store.ErrQuota) || !strings.Contains(err.Error(), "no room for both") {
+	if _, err := g.svc.ForkSession(ctx, alice, s.ID, ForkReq{}); !errors.Is(err, store.ErrQuota) || !strings.Contains(err.Error(), "no room for another") {
 		t.Fatalf("over the limit: %v", err)
 	}
 	xs, _ := g.svc.ListMySessions(ctx, g.alice)

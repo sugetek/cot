@@ -108,7 +108,7 @@ export function FileList({ s, current, onOpen }: { s: Session; current: string; 
             {found.length === FOUND && <p className="px-1.5 py-1 text-caption text-ink-soft">Only the first {FOUND} matches are shown.</p>}
           </>
         ) : <Tree f={tree} depth={0} open={open} toggle={toggle} {...row} />}
-        {!needle && entries.length >= LISTED && <p className="px-1.5 py-1 text-caption text-ink-soft">Cot lists the first {LISTED} files of a repository. Open others in the terminal.</p>}
+        {!needle && entries.length >= LISTED && <p className="px-1.5 py-1 text-caption text-ink-soft">Only the first {LISTED} files are listed. Open others in the terminal.</p>}
       </div>
     </div>
   );
