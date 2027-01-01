@@ -1,8 +1,8 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { cloudID, get, isCloud, post, type Environment, type Session } from "../lib/api";
-import { hostOf, useCloud, useLocal, type Outgoing } from "../lib/cloud";
+import { cloudID, get, isCloud, post, serverID, type Environment, type Session } from "../lib/api";
+import { canPickFolder, hostOf, pickFolder, useCloud, useLocal, type Landing, type Outgoing } from "../lib/cloud";
 import { moveDraft } from "../lib/draft";
 import { settingsLink } from "../pages/Settings";
 import { Button, Caution, ErrorText, Field, inputCls, Modal, Spinner } from "./ui";
@@ -104,33 +104,85 @@ export function ContinueModal({ s, onClose }: { s: Session; onClose: () => void 
   );
 }
 
-// Fetches a session that was sent from this computer, with the work done there.
-export function BringBackModal({ s, original, onClose }: { s: Session; original: Session; onClose: () => void }) {
+// Moves a session of the server into checkouts that are on this computer
+// already.
+export function ArriveModal({ s, onClose }: { s: Session; onClose: () => void }) {
   const qc = useQueryClient();
   const nav = useNavigate();
+  const at = `/local/cloud/sessions/${serverID(s.id)}`;
   const busy = s.status === "running" || s.status === "waiting_permission" || s.status === "starting";
-  const back = useMutation({
-    mutationFn: () => post<Session>(`/sessions/${original.id}/bring-back`),
+  const [folders, setFolders] = useState<Record<string, string>>({}); // that the user named, by the path on the server
+  // Again when the window gets the focus: the user may have been in a terminal.
+  const check = useQuery({
+    queryKey: ["landing", s.id, folders], queryFn: () => post<Landing>(`${at}/check`, { folders }),
+    enabled: s.status !== "starting", gcTime: 0, staleTime: 0, retry: false, refetchOnWindowFocus: true, placeholderData: keepPreviousData,
+  });
+  const move = useMutation({
+    mutationFn: () => post<Session>(`${at}/arrive`, { folders }),
     onSuccess: (n) => {
-      arrived(qc, n.id);
-      qc.setQueryData(["session", n.id], n);
       moveDraft(s.id, n.id);
+      qc.setQueryData(["session", n.id], n);
+      arrived(qc, n.id); // it may be one that was sent from here
       onClose();
       nav(`/sessions/${n.id}`, { replace: true });
     },
+    onError: () => check.refetch(),
   });
+  const l = check.data;
+  const ignored = l?.repos.flatMap((r) => r.ignored.map((f) => (l.repos.length > 1 ? `${r.name}: ${f}` : f))) ?? [];
   return (
-    <Modal title="Bring back to this computer" onClose={onClose}>
+    <Modal title="Move to this computer" onClose={onClose}>
       <div className="space-y-4">
-        <p>The session goes on here, with the work done in the cloud. It goes into <span className="font-mono text-code-small break-all">{original.folder}</span> if nothing changed there since. Otherwise it goes into a new working copy, and the chat says where.</p>
+        <p>The session goes on here with its work, in your own checkout{l && l.repos.length > 1 && "s"}. Cot switches {l && l.repos.length > 1 ? "them" : "it"} to the session's branch. The agent then works without isolation{l?.back ? "." : " and asks for approval as in a new session."}</p>
+        {check.isLoading && <p className="flex items-center gap-2 text-ink-soft"><Spinner className="size-3.5" /> Looking for your checkouts…</p>}
+        {l?.repos.map((r) => (
+          <div key={r.path} className="space-y-1.5" data-testid="landing">
+            <Checkout name={r.name} folder={folders[r.path] ?? r.folder ?? ""} onFolder={(f) => setFolders({ ...folders, [r.path]: f })} />
+            {r.problem ? (
+              <Caution role="alert">
+                <p>{r.problem[0].toUpperCase() + r.problem.slice(1)}.</p>
+                {r.changed.length > 0 && <div className="mt-1"><Files one="changed file" many="changed files" names={r.changed} /></div>}
+              </Caution>
+            ) : <p className="text-caption text-ink-soft">{r.sent ? "Its uncommitted changes are the ones that this session took along. They go to the session's branch with it." : r.branch ? `On ${r.branch} now, which stays as it is.` : "No branch is checked out now."}</p>}
+          </div>
+        ))}
+        {l && ignored.length + l.left.length > 0 && (
+          <Caution>
+            <p>These stay on the server:</p>
+            <div className="mt-1 space-y-1">
+              <Files one="ignored file or folder" many="ignored files and folders" names={ignored} />
+              <Files one="repository without a remote" many="repositories without a remote" names={l.left} />
+            </div>
+          </Caution>
+        )}
         {busy && <p className="text-ink-soft">The agent is working. Wait until it is done, or stop it.</p>}
-        <ErrorText error={back.error} />
+        <ErrorText error={check.error ?? (l?.ready ? move.error : null)} />
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" busy={back.isPending} disabled={busy} onClick={() => back.mutate()}>Bring back</Button>
+          {(check.error || (l && !l.ready)) && <Button busy={check.isFetching} onClick={() => check.refetch()}>Check again</Button>}
+          <Button variant="primary" busy={move.isPending} disabled={busy || !l?.ready || check.isPlaceholderData} onClick={() => move.mutate()}>Move here</Button>
         </div>
       </div>
     </Modal>
+  );
+}
+
+// The folder counts once it is typed in full: when the field is left, or with
+// Enter.
+function Checkout({ name, folder, onFolder }: { name: string; folder: string; onFolder: (f: string) => void }) {
+  const [typed, setTyped] = useState<string>();
+  const done = () => {
+    if (typed !== undefined && typed.trim() !== folder) onFolder(typed.trim());
+    setTyped(undefined);
+  };
+  return (
+    <Field label={name}>
+      <div className="flex items-center gap-2">
+        <input className={inputCls} aria-label={`Folder of ${name}`} value={typed ?? folder} onChange={(e) => setTyped(e.target.value)} onBlur={done}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); done(); } }} placeholder="~/code/myapp" spellCheck={false} autoCapitalize="off" autoCorrect="off" />
+        {canPickFolder() && <Button type="button" size="sm" className="shrink-0" onClick={async () => { const f = await pickFolder(); if (f) { setTyped(undefined); onFolder(f); } }}>Browse…</Button>}
+      </div>
+    </Field>
   );
 }
 
@@ -145,19 +197,16 @@ function arrived(qc: QueryClient, id: string) {
 export function MovedBar({ s }: { s: Session }) {
   const qc = useQueryClient();
   const local = useLocal() && !isCloud(s.id);
-  const back = useMutation({ mutationFn: () => post<Session>(`/sessions/${s.id}/bring-back`), onSuccess: () => arrived(qc, s.id) });
   const reopen = useMutation({ mutationFn: () => post(`/sessions/${s.id}/reopen`), onSuccess: () => arrived(qc, s.id) });
-  const busy = back.isPending || reopen.isPending;
   return (
     <div className="mx-auto w-full max-w-3xl space-y-2 px-5 pb-5" data-testid="moved">
-      <ErrorText error={back.error ?? reopen.error} />
+      <ErrorText error={reopen.error} />
       <div className="glass flex flex-wrap items-center gap-2 p-3">
         <p className="min-w-0 flex-1 basis-60">
           This session continued on <span className="font-medium">{s.moved!.name}</span>.
-          <span className="block text-caption text-ink-soft">{back.isPending ? "Fetching the work…" : local ? "Bring it back to go on here with what happened there." : "To go on here again, continue it in the cloud from there."}</span>
+          <span className="block text-caption text-ink-soft">{local ? "To go on here with what happened there, move it to this computer once the server answers." : "To go on here again, continue it in the cloud from there."}</span>
         </p>
-        {!isCloud(s.id) && <Button size="sm" variant="ghost" busy={reopen.isPending} disabled={busy} data-tip="Go on from here, without what happened there" onClick={() => reopen.mutate()}>Use this copy again</Button>}
-        {local && <Button size="sm" variant="primary" busy={back.isPending} disabled={busy} onClick={() => back.mutate()}>Bring back</Button>}
+        {!isCloud(s.id) && <Button size="sm" variant="ghost" busy={reopen.isPending} data-tip="Go on from here, without what happened there" onClick={() => reopen.mutate()}>Use this copy again</Button>}
       </div>
     </div>
   );

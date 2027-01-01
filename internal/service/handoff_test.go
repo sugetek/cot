@@ -199,22 +199,35 @@ func TestHandoffRoundTrip(t *testing.T) {
 	p.server.Sh("rm -f echo-*.txt; echo cloud >>mine.txt; git commit -qam cloud; echo more >>draft.txt", "app")
 
 	// Back in the folder, which nobody touched.
-	s, err = p.local.Svc().BringBack(ctx, p.local.Alice(), s.ID)
+	if l := p.check(c.ID, nil); !l.Ready || l.Repos[0].Folder != p.folder || !l.Repos[0].Sent {
+		t.Errorf("landing: %+v", l)
+	}
+	sent := s.ID
+	s, err = p.local.Svc().Arrive(ctx, p.local.Alice(), c.ID, service.ArriveReq{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Moved != nil || s.Folder != p.folder {
+	if s.ID != sent || s.Moved != nil || s.Folder != p.folder {
 		t.Errorf("back: %+v", s)
 	}
-	if got := p.sh("git log --format=%s -1; git branch --show-current; cat mine.txt draft.txt .env; git status --porcelain"); got != "cloud\nfeature\nmine\ncloud\ndraft\nmore\nSECRET\n?? draft.txt" {
+	if got := p.sh("git log --format=%s -1; git log --format=%s -1 feature; git branch --show-current | cut -c1-14; cat mine.txt draft.txt .env; git status --porcelain"); got != "cloud\nmine\ncot/remember-t\nmine\ncloud\ndraft\nmore\nSECRET\n?? draft.txt" {
 		t.Errorf("the folder:\n%s", got)
 	}
 	evs, _ := p.local.Svc().Store.ListSessionEvents(ctx, s.ID, 0, 0)
-	if n := string(evs[len(evs)-1].Payload); !strings.Contains(n, "Back from") || !strings.Contains(n, `"level":"note"`) { // info would vanish from the thread
+	if n := string(evs[len(evs)-1].Payload); !strings.Contains(n, "Moved here from") || !strings.Contains(n, `"level":"note"`) { // info would vanish from the thread
 		t.Errorf("where the work went: %s", n)
 	}
 	if got := texts(t, p.local.Svc(), s.ID); strings.Count(got, "blue door") != 1 || !strings.Contains(got, "go on") || strings.Contains(got, "Cloning") {
 		t.Errorf("conversation back here: %s", got)
+	}
+	for i := 0; ; i++ { // shown before the next message
+		if s, _ = p.local.Svc().GetSession(ctx, p.local.Alice(), sent); strings.Contains(string(s.Changes), `"files":2`) {
+			break
+		}
+		if i == 100 {
+			t.Fatalf("change totals: %s", s.Changes)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 	c, _ = p.server.Svc().GetSession(ctx, p.server.Alice(), c.ID)
 	if c.Moved == nil || c.WorkspaceStatus != store.SandboxStopped {
@@ -244,7 +257,9 @@ func lastEvent(t *testing.T, svc *service.Service, id string) int64 {
 	return evs[len(evs)-1].ID
 }
 
-func TestBringBackToChangedFolder(t *testing.T) {
+// A folder that changed since the session was sent stays as it is. The session
+// can go into another checkout instead.
+func TestReturnToChangedFolder(t *testing.T) {
 	p := newPair(t)
 	p.sh("mkdir sub; echo s >sub/s; git add sub; git commit -qm sub")
 	s := p.start(service.StartSessionReq{Folder: p.folder + "/sub"})
@@ -255,28 +270,34 @@ func TestBringBackToChangedFolder(t *testing.T) {
 	p.server.Sh("echo cloud >mine.txt", "app")
 	p.sh("echo meanwhile >mine.txt")
 
-	s, err := p.local.Svc().BringBack(ctx, p.local.Alice(), s.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(s.Folder, p.local.Svc().Worktrees) || !strings.HasSuffix(s.Folder, "/sub") || s.Cwd != s.Folder {
-		t.Errorf("works in %s", s.Folder)
+	if _, err := p.local.Svc().Arrive(ctx, p.local.Alice(), c.ID, service.ArriveReq{}); err == nil || !strings.Contains(err.Error(), "local changes") {
+		t.Errorf("a changed folder: %v", err)
 	}
 	if got := p.sh("cat mine.txt; git branch --show-current"); got != "meanwhile\nfeature" {
 		t.Errorf("the folder: %s", got)
 	}
-	if got := p.sh("cat ../mine.txt; git branch --show-current", s.Folder); !strings.HasPrefix(got, "cloud\ncot/") {
-		t.Errorf("the working copy: %s", got)
+	if s, _ = p.local.Svc().GetSession(ctx, p.local.Alice(), s.ID); s.Moved == nil {
+		t.Error("open here although it did not move")
 	}
-	if err := p.local.Svc().Prompt(ctx, p.local.Alice(), s.ID, "hi"); err != nil {
+
+	other := filepath.Join(filepath.Dir(p.folder), "other")
+	p.sh(`git clone -q https://github.com/acme/app.git other`, filepath.Dir(p.folder))
+	l := p.check(c.ID, nil)
+	s, err := p.local.Svc().Arrive(ctx, p.local.Alice(), c.ID, service.ArriveReq{Folders: map[string]string{l.Repos[0].Path: other}})
+	if err != nil {
 		t.Fatal(err)
 	}
-	service.WaitEvent(t, p.local.Svc(), p.local.Alice(), s.ID, 0, proto.KindTurnCompleted)
+	if s.Folder != other+"/sub" || s.Cwd != s.Folder {
+		t.Errorf("works in %s", s.Folder)
+	}
+	if got := p.sh("cat ../mine.txt; git branch --show-current", s.Folder); !strings.HasPrefix(got, "cloud\ncot/") {
+		t.Errorf("the other checkout: %s", got)
+	}
+	p.say(s.ID, "hi")
 	ch, err := p.local.Svc().SessionChanges(ctx, p.local.Alice(), s.ID, "all")
 	if err != nil || len(ch.Repos) != 1 || !strings.Contains(ch.Repos[0].Patch, "+cloud") {
 		t.Errorf("changes: %+v %v", ch, err)
 	}
-	p.idle(s.ID)
 	p.local.Svc().PauseLocal(ctx)
 	if err := p.local.Svc().Reconcile(ctx); err != nil {
 		t.Fatal(err)
@@ -313,7 +334,7 @@ func TestHandoffRefusals(t *testing.T) {
 	s, c := p.send(s.ID)
 	for name, err := range map[string]error{
 		"export": func() error {
-			_, err := p.server.Svc().ExportSession(ctx, p.server.Bob(), c.ID, service.ExportReq{Have: s.Moved.Head})
+			_, err := p.server.Svc().ExportSession(ctx, p.server.Bob(), c.ID, service.ExportReq{})
 			return err
 		}(),
 		"moved":  p.server.Svc().SetMoved(ctx, p.server.Bob(), c.ID, "x"),
@@ -328,8 +349,8 @@ func TestHandoffRefusals(t *testing.T) {
 	if err := p.server.Svc().DeleteSession(ctx, p.server.Alice(), c.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	_, err := svc.BringBack(ctx, alice, s.ID)
-	refused("a session that is gone", "Use this copy again", err)
+	_, err := svc.Arrive(ctx, alice, c.ID, service.ArriveReq{})
+	refused("a session that is gone", "does not have that", err)
 	if err := svc.ReopenSession(ctx, alice, s.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -352,14 +373,7 @@ func TestHandoffRefusals(t *testing.T) {
 
 func TestImportDropsPermissionEvents(t *testing.T) {
 	p := newPair(t)
-	head := p.sh("git rev-parse HEAD")
-	s := p.start(service.StartSessionReq{})
-	_, c := p.send(s.ID)
-	x, err := p.server.Svc().ExportSession(ctx, p.server.Alice(), c.ID, service.ExportReq{Have: head})
-	if err != nil {
-		t.Fatal(err)
-	}
-	x.Environment, x.Bundle = "myapp", []byte("junk")
+	x := &service.Transfer{Environment: "myapp", Harness: "echo", Repo: "https://github.com/acme/app.git", Bundle: []byte("junk")}
 	x.Images = []service.TransferImage{{ID: "i1", MimeType: "image/png", Data: []byte("x")}}
 	x.Events = []*store.SessionEvent{
 		{TS: "2026-01-02T03:04:05Z", Kind: proto.KindPermissionReq, Payload: json.RawMessage(`{"request_id":"r","environment":{}}`)},

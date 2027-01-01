@@ -120,22 +120,44 @@ func TestRoundTrip(t *testing.T) {
 		}
 	}
 
-	// The cloud commits, and leaves something uncommitted.
+	// The cloud commits, and leaves something uncommitted. The folder is as it
+	// was sent, so that its own uncommitted files are part of that work.
 	do(t, cloud, `git add -A; git commit -qm three; echo later >>kept; git rm -q --cached edited; rm edited; echo c >cloud-new`)
-	back, err := Pack(ctx, sh, cloud, w.Head)
+	c, err := Inspect(ctx, sh, local, *w)
+	if err != nil || c.Sent != w.Tree || len(c.Changed) != 0 {
+		t.Fatalf("an unchanged folder: %+v %v", c, err)
+	}
+	back, err := Pack(ctx, sh, cloud, strings.Join(c.Have, "\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	wt := filepath.Join(filepath.Dir(local), "wt", "x-1")
-	r, err := Return(ctx, sh, local, *w, "cot/x-1", wt, back.Bundle)
-	if err != nil || r != (Returned{}) {
-		t.Fatalf("an unchanged folder: %+v %v", r, err)
+	a, err := Receive(ctx, sh, c, "cot/x-1", back.Bundle)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := do(t, local, "git log --format=%s; git branch --show-current; cat kept cloud-new .env ignored/f nested/r; ls"); !strings.HasPrefix(got, "three\ntwo\none\nfeature\none\nlater\nc\nSECRET=1\ni\nr\n") || strings.Contains(got, "edited") {
+	const files = `git log --format=%s; git branch --show-current; git status --porcelain -uall | cut -c4- | sort; cat kept edited binary .env`
+	before = do(t, local, files)
+	if err := Settle(ctx, sh, a); err != nil {
+		t.Fatal(err)
+	}
+	const after = "git log --format=%s; git branch --show-current; cat kept cloud-new .env ignored/f nested/r; ls"
+	if got := do(t, local, after); !strings.HasPrefix(got, "three\ntwo\none\ncot/x-1\none\nlater\nc\nSECRET=1\ni\nr\n") || strings.Contains(got, "edited") {
 		t.Errorf("after the return:\n%s", got)
 	}
-	if got := do(t, local, "git status --porcelain"); got != "D edited\n M kept\n?? cloud-new\n?? nested/" {
+	if got := do(t, local, "git status --porcelain; git log -1 --format=%s feature"); got != "D edited\n M kept\n?? cloud-new\n?? nested/\ntwo" {
 		t.Errorf("uncommitted after the return:\n%s", got)
+	}
+	if err := Unsettle(ctx, sh, a); err != nil {
+		t.Fatal(err)
+	}
+	if got := do(t, local, files); got != before {
+		t.Errorf("after undoing:\n%s\n--- was\n%s", got, before)
+	}
+
+	// One more edit, and it is no longer what was sent.
+	do(t, local, "echo mine >>edited")
+	if c, err = Inspect(ctx, sh, local, *w); err != nil || c.Sent != "" || len(c.Changed) == 0 {
+		t.Errorf("a changed folder: %+v %v", c, err)
 	}
 }
 
@@ -157,61 +179,6 @@ func back(t *testing.T, origin, local, change string) (*Work, *Work) {
 		t.Fatal(err)
 	}
 	return w, b
-}
-
-func TestReturnOverwritesNothing(t *testing.T) {
-	for name, c := range map[string]struct{ before, cloud, meanwhile string }{
-		"an edited file":           {cloud: "echo cloud >kept", meanwhile: "echo mine >kept"},
-		"a new file":               {cloud: "echo cloud >kept", meanwhile: "echo mine >mine"},
-		"a new commit":             {cloud: "echo cloud >kept", meanwhile: "git commit -qam mine"},
-		"another branch":           {cloud: "git commit -qam c", meanwhile: "git switch -qc other; git commit -qam mine"},
-		"an ignored file":          {cloud: "echo cloud >.env; git add -f .env; git commit -qm env"},
-		"an ignored file's folder": {cloud: "rm -rf .env; mkdir .env; echo c >.env/f; git add -f .env; git commit -qm env"},
-		"the default branch":       {before: "git stash -qu; git switch -q main; echo e >edited", cloud: "git commit -qam c"},
-		"no branch":                {before: "git switch -q --detach", cloud: "git commit -qam c"},
-		"rewritten history":        {cloud: "git commit -q --amend -m rewritten"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			origin, local := repos(t)
-			if c.before != "" {
-				do(t, local, c.before)
-			}
-			w, b := back(t, origin, local, c.cloud)
-			if c.meanwhile != "" {
-				do(t, local, c.meanwhile)
-			}
-			files := func() string {
-				return do(t, local, `git symbolic-ref HEAD || true; git rev-parse HEAD; git status --porcelain --ignored; cat .env kept edited; ls -A`)
-			}
-			before := files()
-			wt := filepath.Join(filepath.Dir(local), "wt", "x-1")
-			r, err := Return(ctx, sh, local, *w, "cot/x-1", wt, b.Bundle)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if after := files(); after != before {
-				t.Errorf("the folder changed:\n%s\n--- was\n%s", after, before)
-			}
-			if r.Worktree != wt || r.Branch != "cot/x-1" {
-				t.Fatalf("%+v", r)
-			}
-			cloud := filepath.Join(filepath.Dir(origin), "cloud")
-			look := "git rev-parse HEAD; git status --porcelain; cat kept edited; git branch --show-current"
-			if got, want := do(t, wt, look), do(t, cloud, look); got != want {
-				t.Errorf("the working copy:\n%s\n--- want\n%s", got, want)
-			}
-		})
-	}
-}
-
-func TestReturnUncommittedToDefaultBranch(t *testing.T) {
-	origin, local := repos(t)
-	do(t, local, "git stash -qu; git switch -q main; echo e >edited")
-	w, b := back(t, origin, local, "echo cloud >>edited")
-	r, err := Return(ctx, sh, local, *w, "cot/x-1", local+"-wt", b.Bundle)
-	if err != nil || r.Worktree != "" || do(t, local, "cat edited") != "e\ncloud" {
-		t.Errorf("%+v %v", r, err)
-	}
 }
 
 func TestPackAsksTheRemote(t *testing.T) {
