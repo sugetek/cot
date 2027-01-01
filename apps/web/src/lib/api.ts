@@ -329,6 +329,8 @@ export const post = <T,>(p: string, b?: unknown) => api<T>("POST", p, b ?? {});
 export const put = <T,>(p: string, b?: unknown) => api<T>("PUT", p, b ?? {});
 export const del = <T,>(p: string) => api<T>("DELETE", p);
 
+const SILENCE = 20_000;
+
 // Reads a session's Server-Sent Events with fetch (so dev identities work),
 // after stored id `after`, reconnecting from the last one it handed over.
 // The stored backlog arrives as one batch, so a long session renders once
@@ -342,11 +344,25 @@ export function streamSession(
   let stopped = false;
   let last = after;
   let ctrl: AbortController | null = null;
+  let delay = 500;
+  let heard = Date.now(); // the server says something at least every 15 s
+  let hurry: (() => void) | undefined; // ends the wait before the next try
+  // A phone that slept, or changed networks, may have lost the connection
+  // without being told. What arrived meanwhile is read first, so ask a moment
+  // later whether anything did.
+  const wake = () => {
+    if (document.hidden) return;
+    delay = 500;
+    hurry?.();
+    setTimeout(() => { if (!stopped && Date.now() - heard > SILENCE) ctrl?.abort(); }, 500);
+  };
+  document.addEventListener("visibilitychange", wake);
+  window.addEventListener("online", wake);
   const run = async () => {
-    let delay = 500;
     while (!stopped) {
       ctrl = new AbortController();
       onState("connecting");
+      heard = Date.now();
       try {
         const res = await fetch(addressOf(`/sessions/${id}/events?after=${last}`), {
           headers: headers({ Accept: "text/event-stream" }),
@@ -370,6 +386,7 @@ export function streamSession(
         for (;;) {
           const { value, done } = await reader.read();
           if (done) break;
+          heard = Date.now();
           buf += value;
           let i;
           while ((i = buf.indexOf("\n\n")) >= 0) {
@@ -398,13 +415,15 @@ export function streamSession(
       }
       if (stopped) return;
       onState("connecting");
-      await new Promise((r) => setTimeout(r, delay));
+      await new Promise<void>((r) => { hurry = r; setTimeout(r, delay); });
       delay = Math.min(delay * 2, 5000);
     }
   };
   run();
   return () => {
     stopped = true;
+    document.removeEventListener("visibilitychange", wake);
+    window.removeEventListener("online", wake);
     ctrl?.abort();
   };
 }

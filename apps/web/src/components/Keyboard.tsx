@@ -4,7 +4,7 @@ import { shortcuts, useCommands, useDesktopCommand, usePaletteCommands, useShort
 import { canPickFolder, pickFolder, useLocal } from "../lib/cloud";
 import { useMe } from "../lib/hooks";
 import { setThemeChoice } from "../lib/theme";
-import { ordered, useSessions } from "../pages/Session";
+import { ordered, useSessions } from "../lib/sessions";
 import { settingsLink, settingsSections } from "../pages/Settings";
 import { cx, floatCls, Kbd, Modal } from "./ui";
 

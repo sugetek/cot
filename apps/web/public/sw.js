@@ -20,3 +20,16 @@ self.addEventListener("fetch", (e) => {
   if (e.request.mode !== "navigate") return;
   e.respondWith(fetch(e.request).catch(() => caches.match(OFFLINE)));
 });
+
+// A tap on a notification shows its page, in the open app if there is one.
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const path = e.notification.data?.path ?? "/";
+  e.waitUntil(
+    self.clients.matchAll({ type: "window" }).then(async ([app]) => {
+      if (!app) return self.clients.openWindow(path);
+      await app.focus();
+      app.postMessage({ open: path });
+    }),
+  );
+});

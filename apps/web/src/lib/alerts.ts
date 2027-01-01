@@ -30,6 +30,30 @@ export const notifications = {
   },
 };
 
+// Phones only show a page's notifications through its service worker, and
+// throw at the usual way. A tap then comes back as a message (see sw.js).
+function notify(title: string, body: string, tag: string, open: () => void, path: string) {
+  const options = { body, tag, icon: "/favicon.svg" };
+  try {
+    const note = new Notification(title, options);
+    note.onclick = () => { window.focus(); open(); note.close(); };
+  } catch {
+    navigator.serviceWorker?.getRegistration()
+      .then((r) => r?.showNotification(title, { ...options, icon: "/icon-192.png", data: { path } }))
+      .catch(() => {});
+  }
+}
+
+// Opens what a tapped notification of the service worker is about.
+export function useNotificationTaps() {
+  const nav = useNavigate();
+  useEffect(() => {
+    const f = (e: MessageEvent) => { if (typeof e.data?.open === "string") nav(e.data.open); };
+    navigator.serviceWorker?.addEventListener("message", f);
+    return () => navigator.serviceWorker?.removeEventListener("message", f);
+  }, [nav]);
+}
+
 const needs = (s: Session) => (s.status === "waiting_permission" ? "Needs your approval" : s.unread ? "Finished" : "");
 
 export function useAlerts(sessions: Session[] | undefined, active?: string) {
@@ -52,8 +76,8 @@ export function useAlerts(sessions: Session[] | undefined, active?: string) {
       const what = now.get(s.id);
       // One that is new here, such as all of a server that just answered, is no news.
       if (!what || !before.has(s.id) || what === before.get(s.id) || looking(s)) continue;
-      const note = new Notification(s.title || "New session", { body: s.status === "waiting_permission" && s.step ? `${what}: ${s.step}` : what, tag: s.id, icon: "/favicon.svg" });
-      note.onclick = () => { window.focus(); nav(`/sessions/${s.id}`); note.close(); };
+      const path = `/sessions/${s.id}`;
+      notify(s.title || "New session", s.status === "waiting_permission" && s.step ? `${what}: ${s.step}` : what, s.id, () => nav(path), path);
     }
   }, [sessions]); // eslint-disable-line
 }
@@ -75,8 +99,7 @@ export function useCredentialAlerts() {
     for (const a of q.data) {
       if (!now.has(a.id) || before.has(a.id)) continue;
       const body = a.connection?.status === "expired" ? (a.login_cmd ? "The login expired. Sign in again." : "The key expired. Replace it.") : "It was rejected. Replace it in Settings → Credentials.";
-      const note = new Notification(`${a.display_name} stopped working`, { body, tag: `auth-${a.id}`, icon: "/favicon.svg" });
-      note.onclick = () => { window.focus(); nav("/settings/credentials"); note.close(); };
+      notify(`${a.display_name} stopped working`, body, `auth-${a.id}`, () => nav("/settings/credentials"), "/settings/credentials");
     }
   }, [q.data]); // eslint-disable-line
 }
