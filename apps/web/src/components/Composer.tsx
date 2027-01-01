@@ -2,8 +2,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { del, post, type Command, type QueuedMessage } from "../lib/api";
 import { useComposer } from "../lib/composer";
+import { useGrow } from "../phone/field";
 import { AttachButton, Attachments } from "./Attachments";
-import { Button, cx, ErrorText, floatCls, sendCls, SendIcon, Spinner, StopIcon, useToast } from "./ui";
+import { Quotes } from "./Quotes";
+import { Button, Chevron, cx, ErrorText, floatCls, IconButton, sendCls, SendIcon, Spinner, StopIcon, useToast } from "./ui";
 import { ariaKeys, tip, useCommands, useShortcut } from "../lib/keys";
 
 // Messages that wait for the agent, or that a stopped turn left behind.
@@ -35,7 +37,9 @@ export function Queue({ id, queue, running, onEdit }: { id: string; queue: Queue
   );
 }
 
-export function Composer({ id, status, running, commands, queue, onStop, stopping, left, children }: {
+// float: over a side panel that takes the chat's space, in a card with the
+// conversation, or as one line, which leaves out everything but the text.
+export function Composer({ id, status, running, commands, queue, onStop, stopping, left, children, float, onOpen }: {
   id: string;
   status?: string;
   running: boolean;
@@ -45,17 +49,21 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
   stopping: boolean;
   left?: ReactNode; // beside the attach button
   children?: ReactNode; // options, left of the send button
+  float?: "line" | "card";
+  onOpen?: () => void; // from the line to the card
 }) {
-  const { box, text, img, send, starting, submit, edit, empty, canStop, options, sel, accept, change, setAt, suggestKey } = useComposer({ id, status, running, commands });
+  const line = float === "line";
+  const { box, text, img, quotes, unquote, send, starting, submit, edit, empty, canStop, options, sel, accept, change, setAt, suggestKey } = useComposer({ id, status, running, commands });
   const write = () => box.current?.focus();
+  useGrow(box, 192, line);
   useShortcut("compose", write);
   useCommands([{ id: "compose", label: "Write a message", group: "Message", keys: "compose", run: write }]);
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-5 pt-2 pb-4">
+    <div className={cx("mx-auto w-full max-w-3xl", line ? "pt-2 pb-2.5" : float ? "px-3 pt-2 pb-3" : "px-5 pt-2 pb-4")}>
       <div className="relative">
         {(send.error || img.error) && <div className="mb-2"><ErrorText error={send.error ?? img.error} /></div>}
-        {queue.length > 0 && !starting && <Queue id={id} queue={queue} running={running} onEdit={edit} />}
+        {queue.length > 0 && !starting && !line && <Queue id={id} queue={queue} running={running} onEdit={edit} />}
         {options.length > 0 && (
           <ul role="listbox" aria-label="Suggestions" className={cx(floatCls, "absolute bottom-full left-0 z-20 mb-1.5 w-full max-w-xl overflow-hidden p-1.5")}>
             {options.map((o, i) => (
@@ -67,13 +75,15 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
             ))}
           </ul>
         )}
-        <div className="glass p-2 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft" {...img.drop}>
+        <div className={cx("glass has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft", line ? "glass-float flex flex-wrap items-end p-1.5" : "p-2")} {...img.drop}>
           <Attachments images={img.images} onRemove={img.remove} />
+          <Quotes quotes={quotes} onRemove={unquote} />
+          {line && <IconButton label="Open the chat" className="mb-0.5" aria-expanded={false} onClick={() => { onOpen?.(); write(); }}><Chevron open={false} className="-rotate-90" /></IconButton>}
           <textarea
             ref={box}
             aria-label="Message"
             aria-keyshortcuts={ariaKeys("compose")}
-            className="max-h-60 min-h-14 w-full resize-none px-2 py-1.5 text-prose outline-none"
+            className={cx("resize-none px-2 text-prose outline-none", line ? "min-w-0 flex-1 py-1" : "max-h-60 min-h-14 w-full py-1.5")}
             rows={Math.min(8, Math.max(1, text.split("\n").length))}
             placeholder={starting ? "Setting up…" : status === "ended" ? "Send a message to continue…" : running ? "Add a message for when the agent is done" : "Message the agent (@ file, / command)"}
             value={text}
@@ -89,8 +99,9 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
               if (e.key === "Escape") e.currentTarget.blur();
             }}
           />
-          <div className="flex items-end gap-1">
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1"><AttachButton onFiles={img.add} />{left}<span className="ml-auto" />{children}</div>
+          <div className={cx("flex gap-1", line ? "items-center" : "items-end")}>
+            {line ? queue.length > 0 && !starting && <Button size="sm" variant="ghost" onClick={onOpen}>{queue.length} waiting</Button>
+              : <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1"><AttachButton onFiles={img.add} />{left}<span className="ml-auto" />{children}</div>}
             {canStop ? (
               // The second click of a double click on Send must not stop the turn.
               <button key="stop" type="button" {...(running && tip("Stop the agent"))} aria-label="Stop" onClick={(e) => { if (e.detail < 2) onStop(); }} disabled={stopping}

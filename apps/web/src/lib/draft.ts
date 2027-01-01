@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { moveQuotes } from "./quotes";
 
 // What was typed for a session goes along when the session moves.
 export function moveDraft(from: string, to: string) {
   const v = sessionStorage.getItem(`cot.draft.${from}`);
   if (v) sessionStorage.setItem(`cot.draft.${to}`, v);
   sessionStorage.removeItem(`cot.draft.${from}`);
+  moveQuotes(from, to);
 }
 
 // State that survives leaving the page, until the browser tab is closed.

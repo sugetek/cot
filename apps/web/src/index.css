@@ -255,6 +255,10 @@
   /* Over text, glass is opaque, so that the text does not show through. */
   .glass-float { background: var(--glass), var(--color-raised); box-shadow: var(--glass-gloss), var(--shadow-float); }
 
+  /* In the card of the floating chat, what is glass elsewhere lies flat. */
+  [data-chat="card"] .glass:not(.glass-float) { background: none; box-shadow: var(--shadow-edge); }
+  [data-chat="card"] .glass:not(.glass-float)::before { display: none; }
+
   .link { color: var(--color-ink); text-decoration: underline; text-underline-offset: 2px; }
 
   .markdown { overflow-wrap: anywhere; text-wrap: pretty; }

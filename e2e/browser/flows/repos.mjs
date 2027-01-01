@@ -62,6 +62,28 @@ export default async function ({ page, url, shot, step }) {
   if (Math.abs((await side.boundingBox()).x - (at.x - 120)) > 4) throw new Error("the side panel was not resized");
   step("side panel resized");
 
+  // In full view the chat floats over the panel, as one line or opened.
+  const chat = page.getByTestId("floating-chat");
+  const box = page.getByLabel("Message", { exact: true });
+  await box.fill("half a message");
+  await page.getByRole("button", { name: "Full view" }).click();
+  await chat.waitFor();
+  const [panel, bar] = [await page.getByTestId("changes").boundingBox(), await chat.boundingBox()];
+  if (panel.y + panel.height > bar.y + 8) throw new Error("the chat's line covers the panel");
+  if (Math.abs(panel.x + panel.width / 2 - bar.x - bar.width / 2) > 4) throw new Error("the chat is not centered");
+  await shot("12-full-view");
+  await chat.getByRole("button", { name: "Open the chat" }).click();
+  await chat.getByTestId("user-message").first().waitFor();
+  await shot("12-full-view-chat");
+  await page.keyboard.press("Escape");
+  await chat.getByTestId("user-message").first().waitFor({ state: "hidden" });
+  if ((await box.inputValue()) !== "half a message") throw new Error("the draft was lost");
+  await box.fill("");
+  await page.keyboard.press("Control+Shift+F");
+  await chat.waitFor({ state: "detached" });
+  await side.waitFor();
+  step("full view, with the chat floating over the panel, and back");
+
   await line.getByRole("link", { name: "Edit echo-1.txt" }).click();
   const editor = page.getByRole("textbox", { name: "Contents of /home/dev/app/echo-1.txt" });
   const save = page.getByTestId("files").getByRole("button", { name: "Save" });
@@ -72,6 +94,13 @@ export default async function ({ page, url, shot, step }) {
   await shot("12-editor");
   await page.keyboard.press("Control+s");
   await page.getByTestId("files").getByText("Unsaved", { exact: true }).waitFor({ state: "detached", timeout: 20000 });
+  await page.keyboard.press("Control+a");
+  await page.getByRole("button", { name: "Add to message" }).click();
+  const added = page.getByRole("list", { name: "Added lines" });
+  await added.getByText(/^echo-1\.txt:1-\d+$/).waitFor();
+  await shot("12-added-lines");
+  await added.getByRole("button", { name: /^Remove/ }).click();
+  await added.waitFor({ state: "detached" });
   // Meanwhile something else writes the file. Both versions are kept.
   await editor.click();
   await page.keyboard.press("Control+End");

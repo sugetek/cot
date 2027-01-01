@@ -1,10 +1,11 @@
 import { useLayoutEffect, type KeyboardEvent, type RefObject } from "react";
 
-// A message box that grows with its text.
-export function useGrow(box: RefObject<HTMLTextAreaElement | null>, max: number) {
+// A message box that grows with its text, up to max.
+export function useGrow(box: RefObject<HTMLTextAreaElement | null>, max: number, on = true) {
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
+    if (!on) { el.style.height = ""; return; }
     el.style.height = "0";
     el.style.height = `${Math.min(max, el.scrollHeight)}px`;
   });
