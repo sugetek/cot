@@ -10,7 +10,8 @@ export default async function ({ page, url, shot, step }) {
   await page.getByRole("button", { name: "Search" }).first().click();
   await page.getByRole("combobox", { name: "Command" }).fill(name);
   await page.waitForTimeout(300);
-  if (await page.getByRole("option", { name }).count()) throw new Error("the search finds the run");
+  const found = await page.getByRole("option", { name }).allInnerTexts();
+  if (found.length !== 2 || !found.every((t) => t.includes("Automation"))) throw new Error("the search finds more than the automation and Run now: " + found.join(" | "));
   await page.keyboard.press("Escape");
   step("the session list and the search leave the run out");
 

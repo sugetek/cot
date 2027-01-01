@@ -66,7 +66,7 @@ export default async function ({ page, url, shot, step }) {
   await roomy("an approval");
   await shot("52-phone-approval");
   await page.getByRole("link", { name: "Back" }).tap();
-  await page.getByRole("heading", { name: "Waiting on you" }).waitFor();
+  await page.getByRole("heading", { name: "Needs approval" }).waitFor();
   await shot("53-phone-waiting");
   // From opening Cot: the session, then Allow.
   await page.goto(url);

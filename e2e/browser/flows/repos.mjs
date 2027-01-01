@@ -181,4 +181,26 @@ export default async function ({ page, url, shot, step }) {
   await page.getByRole("heading", { name: "What should the agent work on?" }).waitFor({ timeout: 60000 });
   if ((await page.getByTestId("picked-repo").count()) !== 2) throw new Error("repositories not remembered");
   step("nothing left to lose: deleted");
+
+  // A repository that is not there: the list and the thread say that it failed.
+  for (const b of await page.getByTestId("picked-repo").getByRole("button", { name: /^Remove/ }).all().then((l) => l.reverse())) await b.click();
+  await page.getByRole("button", { name: "+ Add repositories" }).click();
+  await picker.getByLabel("Search repositories").fill("acme/nope");
+  await picker.getByLabel("Search repositories").press("Enter");
+  await page.keyboard.press("Escape");
+  await page.getByLabel("First message").fill("This cannot start");
+  await page.getByLabel("First message").press("Enter");
+  await page.waitForURL(/\/sessions\//, { timeout: 120000 });
+  await page.getByTestId("session-list").getByRole("link", { name: /failed/i }).waitFor({ timeout: 90000 });
+  await page.getByText("acme/nope could not be cloned.").waitFor();
+  await shot("16-failed-start");
+  await page.getByRole("button", { name: "Start again with other repositories" }).click();
+  await page.getByTestId("picked-repo").getByText("acme/nope").waitFor();
+  if ((await page.getByLabel("First message").inputValue()) !== "This cannot start") throw new Error("the message was not kept");
+  await page.getByLabel("First message").fill("");
+  await page.getByTestId("session-list").getByRole("link", { name: /failed/i }).click();
+  await sessionMenu(page, "Delete…");
+  await page.getByRole("button", { name: /^Delete (session|anyway)$/ }).click();
+  await page.getByRole("heading", { name: "What should the agent work on?" }).waitFor({ timeout: 60000 });
+  step("a session that could not start is marked, and starts again with its message");
 }
