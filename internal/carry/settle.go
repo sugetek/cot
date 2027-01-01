@@ -22,6 +22,10 @@ type Checkout struct {
 	Busy    string   // what git is in the middle of, such as "a rebase"
 	Loose   bool     // commits are checked out that are on no branch
 	Have    []string // commits that the other side need not send
+	// Sent is the tree of files that are not committed but went along when the
+	// session was sent from here, so that they are part of its work; "" if
+	// there are none. Changed is empty then.
+	Sent string
 }
 
 // maxHave is how many commits a Checkout names.
@@ -53,8 +57,11 @@ files=$(changes)
 printf 'have\t%s\n' "$head"
 git for-each-ref --count="$3" --sort=-committerdate --format='have	%(objectname)' refs/remotes refs/heads`
 
-// Inspect reads the state of the checkout around dir.
-func Inspect(ctx context.Context, run Run, dir string) (*Checkout, error) {
+const treeScript = snapshot + `printf '%s\t%s\n' "$head" "$tree"`
+
+// Inspect reads the state of the checkout around dir. sent is what Pack said
+// when the session was sent from a checkout here, if it was.
+func Inspect(ctx context.Context, run Run, dir string, sent Work) (*Checkout, error) {
 	out, err := run(ctx, "", inspectScript, dir, strconv.Itoa(maxNames), strconv.Itoa(maxHave))
 	if err != nil {
 		return nil, err
@@ -81,6 +88,15 @@ func Inspect(ctx context.Context, run Run, dir string) (*Checkout, error) {
 	}
 	if c.Top == "" || c.Head == "" {
 		return nil, errOutput
+	}
+	if len(c.Changed) > 0 && sent.Tree != "" && c.Head == sent.Head {
+		now, err := run(ctx, "", treeScript, c.Top)
+		if err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(now) == sent.Head+"\t"+sent.Tree {
+			c.Sent, c.Changed = sent.Tree, []string{}
+		}
 	}
 	return c, nil
 }
@@ -117,18 +133,37 @@ type Arrival struct {
 	Old    string // that branch's commit before; "" if it is new
 	On     string // the branch that was checked out; "" if detached
 	Head   string // and its commit
+	Base   string // the tree of the files before
 }
 
+// whole defines now, the tree of all files as they are, through an index of
+// its own. Its objects go into the repository, where git later drops them.
+const whole = `tmp=$(mktemp -d "${TMPDIR:-/tmp}/cot-work.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+index=$(git rev-parse --git-path index)
+[ ! -f "$index" ] || cp -p "$index" "$tmp/index"
+mine() { GIT_INDEX_FILE="$tmp/index" git "$@"; }
+now() {
+  # Repositories inside this one stay out.
+  git -c core.quotePath=false ls-files --others --exclude-standard | sed -n 's#/$##p' >"$tmp/nested"
+  set -- .
+  while IFS= read -r n; do set -- "$@" ":(exclude,literal)$n"; done <"$tmp/nested"
+  mine add -A -- "$@"
+  mine write-tree
+}
+meanwhile() { echo "something changed in this folder meanwhile; try again" >&2; exit 1; }
+`
+
 // receiveScript adds the bundle on stdin to the objects of checkout $1, whose
-// HEAD is $2, and chooses the work's branch: $3, or another name if the user
+// HEAD is $2 and whose files are the tree $4, or those of HEAD, and chooses the work's branch: $3, or another name if the user
 // has something else there.
 const receiveScript = `set -e
 cd "$1"
 head=$2 branch=$3
 git check-ref-format --branch "$branch" >/dev/null 2>&1 || { echo "the session's branch has an invalid name" >&2; exit 1; }
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/cot-work.XXXXXX")
-trap 'rm -rf "$tmp"' EXIT
-` + receive + taken + `if taken "$head"; then echo "the session has a new file where this checkout has one that Git ignores: $hit. Move it away first" >&2; exit 1; fi
+` + whole + `base=${4:-$(git rev-parse "$head^{tree}")}
+[ "$(now)" = "$base" ] || meanwhile
+` + receive + taken + `if taken "$base"; then echo "the session has a new file where this checkout has one that Git ignores: $hit. Move it away first" >&2; exit 1; fi
 on=$(git symbolic-ref -q --short HEAD) || on=
 # A branch of that name is used if the work only adds to it, and if no other
 # working copy has it checked out.
@@ -139,33 +174,32 @@ free() {
 }
 n=1 name=$branch
 until free "$branch"; do n=$((n + 1)); branch=$name-$n; done
-printf 'ok\t%s\t%s\t%s\t%s\t%s\n' "$work" "$new" "$branch" "$old" "$on"`
+printf 'ok\t%s\t%s\t%s\t%s\t%s\t%s\n' "$work" "$new" "$branch" "$old" "$on" "$base"`
 
 // Receive brings a bundle into the repository of checkout c, for branch. The
 // checkout itself does not change.
 func Receive(ctx context.Context, run Run, c *Checkout, branch string, bundle []byte) (*Arrival, error) {
-	out, err := run(ctx, base64.StdEncoding.EncodeToString(bundle), receiveScript, c.Top, c.Head, branch)
+	out, err := run(ctx, base64.StdEncoding.EncodeToString(bundle), receiveScript, c.Top, c.Head, branch, c.Sent)
 	if err != nil {
 		return nil, err
 	}
 	f := strings.Split(strings.TrimSuffix(out, "\n"), "\t")
-	if len(f) != 6 || f[0] != "ok" {
+	if len(f) != 7 || f[0] != "ok" {
 		return nil, errOutput
 	}
-	return &Arrival{Top: c.Top, Head: c.Head, Work: f[1], New: f[2], Branch: f[3], Old: f[4], On: f[5]}, nil
+	return &Arrival{Top: c.Top, Head: c.Head, Work: f[1], New: f[2], Branch: f[3], Old: f[4], On: f[5], Base: f[6]}, nil
 }
 
 // settleScript checks the work out in $1: work $2, commit $3, branch $4, from
-// commit $5 on branch $6. $7 is what branch $4 was before.
+// commit $5 on branch $6 with the files of tree $8. $7 is what branch $4 was
+// before.
 const settleScript = `set -e
 cd "$1"
-work=$2 new=$3 branch=$4 head=$5 on=$6 old=$7
-` + clean + `files=$(changes)
-[ "$(git rev-parse HEAD)" = "$head" ] && [ "$(git symbolic-ref -q --short HEAD)" = "$on" ] && [ -z "$files" ] || { echo "something changed in this folder meanwhile; try again" >&2; exit 1; }
-git update-index -q --refresh || true
+work=$2 new=$3 branch=$4 head=$5 on=$6 old=$7 base=$8
+` + whole + `[ "$(git rev-parse HEAD)" = "$head" ] && [ "$(git symbolic-ref -q --short HEAD)" = "$on" ] && [ "$(now)" = "$base" ] || meanwhile
 # Changes nothing if it would overwrite something.
-git read-tree -m -u "$head" "$work"
-back() { git read-tree -m -u "$work" "$head"; }
+mine read-tree -m -u "$base" "$work"
+back() { mine read-tree -m -u "$work" "$base"; }
 git update-ref -m "cot: work from the cloud" "refs/heads/$branch" "$new" "$old" || { back; exit 1; }
 git symbolic-ref -m "cot: work from the cloud" HEAD "refs/heads/$branch" || { back; exit 1; }
 git reset -q`
@@ -177,22 +211,21 @@ func Settle(ctx context.Context, run Run, a *Arrival) error {
 	if old == "" { // git's way to say that there must be none
 		old = strings.Repeat("0", len(a.New))
 	}
-	_, err := run(ctx, "", settleScript, a.Top, a.Work, a.New, a.Branch, a.Head, a.On, old)
+	_, err := run(ctx, "", settleScript, a.Top, a.Work, a.New, a.Branch, a.Head, a.On, old, a.Base)
 	return err
 }
 
 const unsettleScript = `set -e
 cd "$1"
-work=$2 new=$3 branch=$4 head=$5 on=$6 old=$7
-git read-tree "$work"
-git update-index -q --refresh || true
-git read-tree -m -u "$work" "$head"
+work=$2 new=$3 branch=$4 head=$5 on=$6 old=$7 base=$8
+` + whole + `[ "$(now)" = "$(git rev-parse "$work^{tree}")" ] || meanwhile
+mine read-tree -m -u "$work" "$base"
 if [ -n "$on" ]; then git symbolic-ref HEAD "refs/heads/$on"; else git update-ref --no-deref HEAD "$head"; fi
 if [ -n "$old" ]; then git update-ref "refs/heads/$branch" "$old" "$new"; else git update-ref -d "refs/heads/$branch" "$new"; fi
 git reset -q`
 
 // Unsettle undoes Settle, right after it.
 func Unsettle(ctx context.Context, run Run, a *Arrival) error {
-	_, err := run(ctx, "", unsettleScript, a.Top, a.Work, a.New, a.Branch, a.Head, a.On, a.Old)
+	_, err := run(ctx, "", unsettleScript, a.Top, a.Work, a.New, a.Branch, a.Head, a.On, a.Old, a.Base)
 	return err
 }

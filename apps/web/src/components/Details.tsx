@@ -84,7 +84,7 @@ function ForkRow({ s, label }: { s: Session; label: string }) {
 
 // A card beside the chat: where the agent works, what it used, and what
 // became of its work. The thread knows the usage and fills usageRef with it.
-export function Details({ s, related, usageRef, onContinue, bring }: { s: Session; related: Related; usageRef: Ref<HTMLDivElement>; onContinue?: () => void; bring?: { label: string; run: () => void } }) {
+export function Details({ s, related, usageRef, onContinue, onArrive }: { s: Session; related: Related; usageRef: Ref<HTMLDivElement>; onContinue?: () => void; onArrive?: () => void }) {
   const { cloud } = useShared();
   const copy = useCopyBranch();
   const branch = s.changes?.branch;
@@ -116,9 +116,9 @@ export function Details({ s, related, usageRef, onContinue, bring }: { s: Sessio
           <button type="button" className={rowCls} onClick={onContinue}><CloudIcon />Continue in the cloud…</button>
         </div>
       )}
-      {bring && (
+      {onArrive && (
         <div className="border-t border-line p-1.5">
-          <button type="button" className={rowCls} onClick={bring.run}><LaptopIcon />{bring.label}</button>
+          <button type="button" className={rowCls} onClick={onArrive}><LaptopIcon />Move to this computer…</button>
         </div>
       )}
       <div ref={usageRef} className="border-t border-line p-1.5 empty:hidden" />

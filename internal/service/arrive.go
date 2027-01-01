@@ -20,10 +20,10 @@ import (
 	"github.com/sugetek/cot/internal/store"
 )
 
-// Moving a session that began on the server to this computer. Unlike one that
-// comes back (BringBack), it has no folder here yet: it goes into the checkouts
+// Moving a session of the server to this computer. It goes into the checkouts
 // that the user already has of its repositories. If one is missing, or has
-// changes that are not committed, nothing moves and nothing changes.
+// changes that are not committed, nothing moves and nothing changes. A session
+// that was sent from here (ContinueInCloud) goes on in the one it was before.
 
 // ---------------------------------------------------------------------------
 // On the server
@@ -178,6 +178,7 @@ type ArriveReq struct {
 // Landing is where a session of the server would go on here.
 type Landing struct {
 	Ready bool          `json:"ready"`
+	Back  bool          `json:"back"` // it was sent from here, and goes on as it was
 	Repos []LandingRepo `json:"repos"`
 	Left  []string      `json:"left"` // repositories that stay on the server
 }
@@ -190,7 +191,10 @@ type LandingRepo struct {
 	Folder  string   `json:"folder,omitempty"` // "" if there is no checkout
 	Branch  string   `json:"branch,omitempty"` // checked out now
 	Changed []string `json:"changed"`          // files that are not committed
-	Problem string   `json:"problem,omitempty"`
+	// Sent: it has changes that are not committed, but the session took them
+	// along when it was sent from here, and nothing changed since.
+	Sent    bool   `json:"sent"`
+	Problem string `json:"problem,omitempty"`
 
 	url string
 	at  *carry.Checkout
@@ -281,19 +285,34 @@ func (s *Service) checkouts(ctx context.Context, actor *store.User) (map[string]
 }
 
 // landing finds the checkouts for d and says what is in the way.
-func (s *Service) landing(ctx context.Context, actor *store.User, d *Departure, req ArriveReq) (*Landing, error) {
+// from is the session here that was sent to the server, or nil.
+func (s *Service) landing(ctx context.Context, actor *store.User, d *Departure, from *store.Session, req ArriveReq) (*Landing, error) {
 	known, err := s.checkouts(ctx, actor)
 	if err != nil {
 		return nil, err
 	}
-	l := &Landing{Ready: true, Repos: []LandingRepo{}, Left: d.Left}
+	sent := carry.Work{}
+	if from != nil {
+		sent = carry.Work{Head: from.Moved.Head, Tree: from.Moved.Tree}
+		// Where it was before comes first.
+		if st, err := os.Stat(from.Folder); err == nil && st.IsDir() {
+			at, err := carry.Origins(ctx, s.localRun(from.Folder), []string{from.Folder})
+			if err != nil {
+				return nil, err
+			}
+			for _, o := range at {
+				known[remoteKey(o.Remote)] = o.Top
+			}
+		}
+	}
+	l := &Landing{Ready: true, Back: from != nil, Repos: []LandingRepo{}, Left: d.Left}
 	used := map[string]bool{}
 	for _, r := range d.Repos {
 		n := LandingRepo{Path: r.Path, Name: r.Name, Ignored: r.Ignored, Folder: strings.TrimSpace(req.Folders[r.Path]), Changed: []string{}, url: r.URL}
 		if n.Folder == "" {
 			n.Folder = known[remoteKey(r.URL)]
 		}
-		if err := s.checkLanding(ctx, actor, &n); err != nil {
+		if err := s.checkLanding(ctx, actor, &n, sent); err != nil {
 			if !errors.Is(err, ErrInvalid) {
 				return nil, err
 			}
@@ -310,7 +329,7 @@ func (s *Service) landing(ctx context.Context, actor *store.User, d *Departure, 
 
 // checkLanding fills in what the checkout at n.Folder is like. What is in the
 // way is an ErrInvalid.
-func (s *Service) checkLanding(ctx context.Context, actor *store.User, n *LandingRepo) error {
+func (s *Service) checkLanding(ctx context.Context, actor *store.User, n *LandingRepo, sent carry.Work) error {
 	if n.Folder == "" {
 		return invalid("no checkout of %s was found on this computer. Clone it first, or choose its folder", n.Name)
 	}
@@ -332,11 +351,11 @@ func (s *Service) checkLanding(ctx context.Context, actor *store.User, n *Landin
 		}
 		return invalid("%s is a checkout of %s, not of %s", n.Folder, of, n.Name)
 	}
-	c, err := carry.Inspect(ctx, s.localRun(dir), dir)
+	c, err := carry.Inspect(ctx, s.localRun(dir), dir, sent)
 	if err != nil {
 		return err
 	}
-	n.at, n.Folder, n.Branch, n.Changed = c, c.Top, c.Branch, c.Changed
+	n.at, n.Folder, n.Branch, n.Changed, n.Sent = c, c.Top, c.Branch, c.Changed, c.Sent != ""
 	switch {
 	case len(c.Changed) > 0:
 		return invalid("this checkout has local changes. Commit or stash them first")
@@ -357,30 +376,34 @@ func (s *Service) checkLanding(ctx context.Context, actor *store.User, n *Landin
 	return nil
 }
 
-// departure asks the server what session id needs here. The session must not
-// have come from this computer.
-func (s *Service) departure(ctx context.Context, actor *store.User, id string) (*cloud.Client, *Departure, error) {
+// departure asks the server what session id needs here. It also returns the
+// session here that was sent there as id, or nil.
+func (s *Service) departure(ctx context.Context, actor *store.User, id string) (*cloud.Client, *Departure, *store.Session, error) {
 	c, err := s.CloudClient(ctx, actor)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	es, err := s.Store.ListSessionsOfOwner(ctx, actor.ID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
+	var from *store.Session
 	for _, e := range es {
-		if e.Moved != nil && e.Moved.Session == id && e.Moved.URL == c.URL+sessionPath(id) {
-			return nil, nil, invalid("this session came from this computer; bring it back instead")
+		if e.Moved != nil && e.Folder != "" && e.Moved.Session == id && e.Moved.URL == c.URL+sessionPath(id) {
+			from = e
 		}
 	}
 	var d Departure
 	if err := c.Do(ctx, http.MethodGet, sessionPath(id)+"/departure", nil, &d); err != nil {
-		return nil, nil, cloudErr(err)
+		return nil, nil, nil, cloudErr(err)
+	}
+	if from != nil {
+		return c, &d, from, nil // it goes on with the agent that it had here
 	}
 	if h, err := s.Harnesses.Get(d.Harness); err != nil || !h.Agent() {
-		return nil, nil, invalid("sessions on this computer work with %s. Switch the session to one of them first", agentNames(s.Harnesses))
+		return nil, nil, nil, invalid("sessions on this computer work with %s. Switch the session to one of them first", agentNames(s.Harnesses))
 	}
-	return c, &d, nil
+	return c, &d, nil, nil
 }
 
 func agentNames(all harness.Registry) string {
@@ -397,23 +420,23 @@ func agentNames(all harness.Registry) string {
 // CheckArrival says where a session of the server would go on here, and what
 // is in the way. It changes nothing.
 func (s *Service) CheckArrival(ctx context.Context, actor *store.User, id string, req ArriveReq) (*Landing, error) {
-	_, d, err := s.departure(ctx, actor, id)
+	_, d, from, err := s.departure(ctx, actor, id)
 	if err != nil {
 		return nil, err
 	}
-	return s.landing(ctx, actor, d, req)
+	return s.landing(ctx, actor, d, from, req)
 }
 
 // Arrive continues a session of the server here, in the checkouts of its
 // repositories, each on the session's branch. It changes all of them or none.
 func (s *Service) Arrive(ctx context.Context, actor *store.User, id string, req ArriveReq) (*store.Session, error) {
-	c, d, err := s.departure(ctx, actor, id)
+	s.arriving.Lock()
+	defer s.arriving.Unlock()
+	c, d, from, err := s.departure(ctx, actor, id)
 	if err != nil {
 		return nil, err
 	}
-	s.arriving.Lock()
-	defer s.arriving.Unlock()
-	l, err := s.landing(ctx, actor, d, req)
+	l, err := s.landing(ctx, actor, d, from, req)
 	if err != nil {
 		return nil, err
 	}
@@ -424,8 +447,19 @@ func (s *Service) Arrive(ctx context.Context, actor *store.User, id string, req 
 		}
 		have[r.Path] = r.at.Have
 	}
+	ask := ExportReq{Repos: have}
+	if from != nil {
+		defer s.lockWorkspace(from.SandboxID)()
+		if from, err = s.Store.GetSession(ctx, from.ID); err != nil {
+			return nil, err
+		}
+		if from.Moved == nil || from.Moved.Session != id {
+			return nil, invalid("this session goes on on this computer already")
+		}
+		ask.After = from.Moved.Event
+	}
 	var t Transfer
-	if err := c.Do(ctx, http.MethodPost, sessionPath(id)+"/export", ExportReq{Repos: have}, &t); err != nil {
+	if err := c.Do(ctx, http.MethodPost, sessionPath(id)+"/export", ask, &t); err != nil {
 		return nil, cloudErr(err)
 	}
 	im, err := received(&t)
@@ -476,19 +510,25 @@ func (s *Service) Arrive(ctx context.Context, actor *store.User, id string, req 
 		folder = l.Repos[0].Folder
 	}
 	name := strings.TrimPrefix(strings.TrimPrefix(c.URL, "https://"), "http://")
-	e, err := s.StartSession(ctx, actor, StartSessionReq{Harness: t.Harness, Title: t.Title, Config: t.Config, Folder: folder,
-		imported: func(id string) error {
-			for _, r := range repos {
-				if err := s.Store.PutSessionRepo(ctx, id, r); err != nil {
+	note := proto.TextPayload{Text: arrivedNote(name, work), Level: "note"}
+	var e *store.Session
+	if from != nil {
+		e, err = s.resettle(ctx, actor, from, folder, repos, im, note)
+	} else {
+		e, err = s.StartSession(ctx, actor, StartSessionReq{Harness: t.Harness, Title: t.Title, Config: t.Config, Folder: folder,
+			imported: func(id string) error {
+				for _, r := range repos {
+					if err := s.Store.PutSessionRepo(ctx, id, r); err != nil {
+						return err
+					}
+				}
+				if _, err := s.Store.ImportIntoSession(ctx, id, im); err != nil {
 					return err
 				}
-			}
-			if _, err := s.Store.ImportIntoSession(ctx, id, im); err != nil {
-				return err
-			}
-			s.record(ctx, id, proto.KindSystemNotice, proto.TextPayload{Text: arrivedNote(name, work), Level: "note"})
-			return nil
-		}})
+				s.record(ctx, id, proto.KindSystemNotice, note)
+				return nil
+			}})
+	}
 	if err != nil {
 		undo()
 		return nil, err
@@ -496,6 +536,63 @@ func (s *Service) Arrive(ctx context.Context, actor *store.User, id string, req 
 	s.Audit.Record(ctx, actor.ID, "session.arrive", "session", e.ID, map[string]any{"from": name, "session": id, "repos": len(repos)})
 	s.closeThere(ctx, c, id, e.ID, name)
 	return e, nil
+}
+
+// resettle goes on with session e, which was sent from here, in folder. Its
+// agent starts with the next message. The caller holds the workspace lock.
+func (s *Service) resettle(ctx context.Context, actor *store.User, e *store.Session, folder string, repos []store.SessionRepo, im store.Import, note proto.TextPayload) (*store.Session, error) {
+	x, err := s.Store.GetSandboxByID(ctx, e.SandboxID)
+	if err != nil {
+		return nil, err
+	}
+	old, err := s.Store.ListSessionRepos(ctx, e.ID)
+	if err != nil {
+		return nil, err
+	}
+	if x.Status == store.SandboxRunning {
+		if err := s.pause(ctx, x, "The session moves to its checkout."); err != nil {
+			return nil, err
+		}
+	}
+	before := x.Folder
+	back := func(err error) (*store.Session, error) {
+		bg := context.WithoutCancel(ctx)
+		_ = s.Store.MoveFolder(bg, e.ID, x.ID, before)
+		for _, r := range old {
+			_ = s.Store.PutSessionRepo(bg, e.ID, r)
+		}
+		return nil, err
+	}
+	if err := s.Store.MoveFolder(ctx, e.ID, x.ID, folder); err != nil {
+		return nil, err
+	}
+	for _, r := range repos {
+		for _, o := range old { // its changes still begin where they did
+			if o.BaseSHA != "" && (o.Path == r.Path || remoteKey(o.URL) == remoteKey(r.URL)) {
+				r.BaseSHA = o.BaseSHA
+			}
+		}
+		if err := s.Store.PutSessionRepo(ctx, e.ID, r); err != nil {
+			return back(err)
+		}
+	}
+	x.Folder = folder
+	if err := s.openFolder(ctx, actor, x); err != nil {
+		return back(err)
+	}
+	if _, err := s.Store.ImportIntoSession(ctx, e.ID, im); err != nil {
+		return back(err)
+	}
+	for _, ev := range im.Events {
+		s.publish(e.ID, ev)
+	}
+	if err := s.Store.SetSessionMoved(ctx, e.ID, nil); err != nil {
+		return back(err)
+	}
+	s.record(ctx, e.ID, proto.KindSystemNotice, note)
+	s.publishQueue(e.ID)
+	go s.refreshTotals(e.ID)
+	return s.Store.GetSession(ctx, e.ID)
 }
 
 func in(repo string, err error) error {

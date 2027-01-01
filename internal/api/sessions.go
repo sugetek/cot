@@ -177,8 +177,6 @@ func (s *Server) sessionRoutes(m *http.ServeMux, v string) {
 				return nil, err
 			}
 			return svc.ContinueInCloud(context.WithoutCancel(ctx), u, id, req.Environment)
-		case "bring-back":
-			return svc.BringBack(context.WithoutCancel(ctx), u, id)
 		case "reopen":
 			return nil, svc.ReopenSession(context.WithoutCancel(ctx), u, id)
 		case "export":

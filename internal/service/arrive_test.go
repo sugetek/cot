@@ -179,12 +179,6 @@ func TestArriveRefusals(t *testing.T) {
 		t.Errorf("bob: %v", err)
 	}
 
-	// One that came from here is brought back instead.
-	s := p.start(service.StartSessionReq{})
-	_, sent := p.send(s.ID)
-	if _, err := p.local.Svc().CheckArrival(ctx, p.local.Alice(), sent.ID, service.ArriveReq{}); err == nil || !strings.Contains(err.Error(), "bring it back") {
-		t.Errorf("one from here: %v", err)
-	}
 	if _, err := os.Stat(other); err != nil {
 		t.Error(err)
 	}

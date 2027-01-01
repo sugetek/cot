@@ -7,7 +7,7 @@ import { ChangesPanel, PRMark } from "../components/Changes";
 import { BrokenNotice, SessionBadge } from "../components/Messages";
 import { PlanPanel, Thread } from "../components/Thread";
 import type { PlanDoc } from "../lib/conversation";
-import { canBring, canFork, failureOf, groups, inCloud, listed, place, repoNames, rowLabel, useOriginal, useRelated, useSeen, useSessions } from "../lib/sessions";
+import { canArrive, canFork, failureOf, groups, inCloud, listed, place, repoNames, rowLabel, useRelated, useSeen, useSessions } from "../lib/sessions";
 import { DeleteSessionModal, RenameModal } from "../components/SessionDialogs";
 import { FilesPanel } from "../components/Files";
 import { PreviewPanel } from "../components/Preview";
@@ -16,7 +16,7 @@ import { tip, useCommands, useShortcut, type ShortcutId } from "../lib/keys";
 import { Terminal } from "../components/Terminal";
 import { Details, useCopyBranch } from "../components/Details";
 import { ForkModal } from "../components/Fork";
-import { bringLabel, BringModal, ContinueModal } from "../components/Handoff";
+import { ArriveModal, ContinueModal } from "../components/Handoff";
 import { PlaceIcon } from "../components/rows";
 import { filesFreed, FreedPanel, StorageNote } from "../components/Storage";
 import { SharedLink } from "../components/SharedLink";
@@ -142,7 +142,6 @@ export function SessionPage() {
 
 function SessionView({ id }: { id: string }) {
   const shared = useShared();
-  const original = useOriginal(id);
   const there = useCloudSessions().data;
   const loc = useLocation();
   const terminal = loc.pathname.endsWith("/terminal");
@@ -154,7 +153,7 @@ function SessionView({ id }: { id: string }) {
   const known = useSessions().data?.find((s) => s.id === id);
   const q = useQuery({ queryKey: ["session", id], queryFn: () => get<Session>(`/sessions/${id}`), refetchInterval: 5000, placeholderData: known });
   const automation = useQuery({ queryKey: ["automations"], queryFn: () => get<Automation[]>("/automations"), enabled: !!q.data?.automation_id && !isCloud(id) }).data?.find((a) => a.id === q.data?.automation_id);
-  const [dialog, setDialog] = useState<"rename" | "delete" | "fork" | "continue" | "bring" | null>(null);
+  const [dialog, setDialog] = useState<"rename" | "delete" | "fork" | "continue" | "arrive" | null>(null);
   const nav = useNavigate();
   const related = useRelated(q.data);
 
@@ -245,7 +244,7 @@ function SessionView({ id }: { id: string }) {
     ...(panelOpen && wide ? [{ id: "full", label: full ? "Show the chat beside the panel" : "Full view of the panel", group: "Session", keys: "full" as const, run: () => view.toggle?.() }] : []),
     ...(canDetail ? [{ id: "details", label: `${details ? "Hide" : "Show"} the details`, group: "Session", run: () => setWantDetails(!details) }] : []),
     ...(q.data.folder && !q.data.moved ? [{ id: "continue", label: "Continue in the cloud…", group: "Session", run: () => setDialog("continue") }] : []),
-    ...(canBring(q.data) ? [{ id: "bring", label: bringLabel(original), group: "Session", run: () => setDialog("bring") }] : []),
+    ...(canArrive(q.data) ? [{ id: "arrive", label: "Move to this computer…", group: "Session", run: () => setDialog("arrive") }] : []),
     ...(canFork(q.data) ? [{ id: "fork", label: "Fork session…", group: "Session", run: () => setDialog("fork") }] : []),
     { id: "rename", label: "Rename session…", group: "Session", run: () => setDialog("rename") },
     { id: "delete", label: "Delete session…", group: "Session", run: () => setDialog("delete") },
@@ -306,7 +305,7 @@ function SessionView({ id }: { id: string }) {
               {(close) => (
                 <>
                   {s.folder && !s.moved && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("continue"); }}>Continue in the cloud…</button>}
-                  {canBring(s) && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("bring"); }}>{bringLabel(original)}</button>}
+                  {canArrive(s) && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("arrive"); }}>Move to this computer…</button>}
                   {canFork(s) && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("fork"); }}>Fork…</button>}
                   <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("rename"); }}>Rename…</button>
                   <button type="button" className={cx(menuItemCls, "text-danger-text")} onClick={() => { close(); setDialog("delete"); }}>Delete…</button>
@@ -340,7 +339,7 @@ function SessionView({ id }: { id: string }) {
       <div ref={floatRef} className={cx("col-start-1 row-start-2 min-h-0", full ? "pointer-events-none @container/float z-20 flex items-end justify-center" : "flex flex-col")}>
         <div className={full ? "contents" : "min-h-0 flex-1"}><Thread key={id} id={id} onPlan={setPlan} details={details} usageSlot={usageSlot} panelOpen={panelOpen} planShown={planOpen} float={full ? chat : undefined} onFloat={setChat} onShowPlan={() => nav(`/sessions/${id}/plan`)} /></div>
       </div>
-      {details && <div className="col-start-2 row-start-2 min-h-0 overflow-y-auto pt-1 pr-3 pb-6 pl-2"><Details s={s} related={related} usageRef={setUsageSlot} onContinue={s.folder && !s.moved ? () => setDialog("continue") : undefined} bring={canBring(s) ? { label: bringLabel(original), run: () => setDialog("bring") } : undefined} /></div>}
+      {details && <div className="col-start-2 row-start-2 min-h-0 overflow-y-auto pt-1 pr-3 pb-6 pl-2"><Details s={s} related={related} usageRef={setUsageSlot} onContinue={s.folder && !s.moved ? () => setDialog("continue") : undefined} onArrive={canArrive(s) ? () => setDialog("arrive") : undefined} /></div>}
       {panelOpen && (
         <PanelView.Provider value={view}>
         <SidePanel width={side.width} change={side.change} full={full} className={full ? "col-start-1 row-start-2" : "col-start-2 row-span-2 row-start-1"}>
@@ -353,7 +352,7 @@ function SessionView({ id }: { id: string }) {
       {dialog === "delete" && <DeleteSessionModal s={s} onClose={() => setDialog(null)} />}
       {dialog === "fork" && <ForkModal s={s} onClose={() => setDialog(null)} />}
       {dialog === "continue" && <ContinueModal s={s} onClose={() => setDialog(null)} />}
-      {dialog === "bring" && <BringModal s={s} original={original} onClose={() => setDialog(null)} />}
+      {dialog === "arrive" && <ArriveModal s={s} onClose={() => setDialog(null)} />}
       {dialog === "rename" && <RenameModal s={s} onClose={() => setDialog(null)} />}
     </div>
   );

@@ -11,12 +11,11 @@ import (
 type Moved struct {
 	Name string `json:"name"`          // for people
 	URL  string `json:"url,omitempty"` // of the session there, if a browser can open it
-	// What a local cotd needs to bring the session back.
+	// What a local cotd needs when the session moves back.
 	Session string `json:"session,omitempty"`
 	Event   int64  `json:"event,omitempty"` // the last one that both have
 	Head    string `json:"head,omitempty"`  // the folder as it was sent
 	Tree    string `json:"tree,omitempty"`
-	Base    string `json:"base,omitempty"`
 }
 
 // SetSessionMoved records where a session went on; nil: it goes on here.

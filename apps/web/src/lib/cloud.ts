@@ -30,8 +30,9 @@ export type Outgoing = {
 // repositories, and what is in the way.
 export type Landing = {
   ready: boolean;
+  back: boolean; // it was sent from here
   left: string[]; // repositories that stay on the server
-  repos: { path: string; name: string; ignored: string[]; folder?: string; branch?: string; changed: string[]; problem?: string }[];
+  repos: { path: string; name: string; ignored: string[]; folder?: string; branch?: string; changed: string[]; sent: boolean; problem?: string }[];
 };
 
 export const useLocal = () => !!useUIConfig().data?.local;

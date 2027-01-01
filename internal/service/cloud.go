@@ -18,7 +18,6 @@ import (
 	"github.com/sugetek/cot/internal/carry"
 	"github.com/sugetek/cot/internal/cloud"
 	"github.com/sugetek/cot/internal/ident"
-	"github.com/sugetek/cot/internal/proto"
 	"github.com/sugetek/cot/internal/runner"
 	"github.com/sugetek/cot/internal/store"
 )
@@ -384,7 +383,7 @@ func computerName() string {
 
 // ContinueInCloud sends a local session to the server, which goes on with it.
 // The folder stays as it is, and the session here is only for reading until it
-// is brought back.
+// moves back (see arrive.go).
 func (s *Service) ContinueInCloud(ctx context.Context, actor *store.User, id, environment string) (*store.Session, error) {
 	_, x, err := s.localSession(ctx, actor, id)
 	if err != nil {
@@ -423,126 +422,11 @@ func (s *Service) ContinueInCloud(ctx context.Context, actor *store.User, id, en
 		return nil, cloudErr(err)
 	}
 	m := store.Moved{Name: strings.TrimPrefix(strings.TrimPrefix(c.URL, "https://"), "http://"), URL: c.URL + sessionPath(res.Session),
-		Session: res.Session, Event: res.Event, Head: work.Head, Tree: work.Tree, Base: work.Base}
+		Session: res.Session, Event: res.Event, Head: work.Head, Tree: work.Tree}
 	if err := s.moved(ctx, actor, x, e, m); err != nil {
 		return nil, err
 	}
 	return s.Store.GetSession(ctx, id)
-}
-
-// BringBack continues a session here that was sent to the server. If its
-// folder is as it was, the work goes there. Otherwise it goes into a new
-// working copy, and the folder stays as it is.
-func (s *Service) BringBack(ctx context.Context, actor *store.User, id string) (*store.Session, error) {
-	_, x, err := s.localSession(ctx, actor, id)
-	if err != nil {
-		return nil, err
-	}
-	c, err := s.cloudClient(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer s.lockWorkspace(x.ID)()
-	e, err := s.Store.GetSession(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	m := e.Moved
-	if m == nil || m.Session == "" {
-		return nil, invalid("this session is on this computer already")
-	}
-	if m.URL != c.URL+sessionPath(m.Session) {
-		return nil, invalid("this session continued on %s; connect that server in Settings → Cloud first", m.Name)
-	}
-	if st, err := os.Stat(x.Folder); err != nil || !st.IsDir() {
-		return nil, invalid("the folder %s is not there; put it back first", x.Folder)
-	}
-	var t Transfer
-	err = c.Do(ctx, http.MethodPost, sessionPath(m.Session)+"/export", ExportReq{After: m.Event, Have: m.Head}, &t)
-	var ce *cloud.Error
-	if errors.As(err, &ce) && ce.Status == http.StatusNotFound {
-		return nil, invalid("the session is not on %s any more. Use this copy again to go on without what happened there", m.Name)
-	}
-	if err != nil {
-		return nil, cloudErr(err)
-	}
-	im, err := received(&t)
-	if err != nil {
-		return nil, err
-	}
-	branch := t.Branch
-	if !strings.HasPrefix(branch, "cot/") || !validBranch(branch) {
-		branch = e.Branch
-	}
-	dir, err := s.worktreeDir(x.Folder, branch)
-	if err != nil {
-		return nil, err
-	}
-	back, err := carry.Return(ctx, s.localRun(x.Folder), x.Folder, carry.Work{Head: m.Head, Tree: m.Tree, Base: m.Base}, branch, dir, t.Bundle)
-	if err != nil {
-		return nil, err
-	}
-	note := "Back from " + m.Name + ". The changes are in " + x.Folder + "."
-	if back.Worktree != "" {
-		old := x.Folder
-		if err := s.changeFolder(ctx, actor, x, e, back.Worktree); err != nil {
-			return nil, err
-		}
-		note = "Back from " + m.Name + ". The work could not go into " + old + " without changing something there, so it is in a new working copy: " + back.Worktree + ", on branch " + back.Branch + "."
-	}
-	if _, err := s.Store.ImportIntoSession(ctx, id, im); err != nil {
-		return nil, err
-	}
-	for _, ev := range im.Events {
-		s.publish(id, ev)
-	}
-	if err := s.Store.SetSessionMoved(ctx, id, nil); err != nil {
-		return nil, err
-	}
-	s.Audit.Record(ctx, actor.ID, "session.bring_back", "session", id, map[string]any{"from": m.Name, "worktree": back.Worktree})
-	s.record(ctx, id, proto.KindSystemNotice, proto.TextPayload{Text: note, Level: "note"})
-	s.closeThere(ctx, c, m.Session, id, m.Name)
-	s.publishQueue(id)
-	return s.Store.GetSession(ctx, id)
-}
-
-// changeFolder makes a local session work in the working copy at root. The
-// caller holds the workspace lock.
-func (s *Service) changeFolder(ctx context.Context, owner *store.User, x *store.Sandbox, e *store.Session, root string) error {
-	old, err := s.Store.ListSessionRepos(ctx, e.ID)
-	if err != nil {
-		return err
-	}
-	folder := root
-	var repo *store.SessionRepo
-	for _, r := range old {
-		rel, err := filepath.Rel(r.Path, x.Folder)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
-			continue
-		}
-		repo = &r
-		if st, err := os.Stat(filepath.Join(root, rel)); err == nil && st.IsDir() {
-			folder = filepath.Join(root, rel)
-		}
-		break
-	}
-	if cur, err := s.Store.GetSandboxByID(ctx, x.ID); err == nil && cur.Status == store.SandboxRunning {
-		if err := s.pause(ctx, cur, "The session moves to another folder."); err != nil {
-			return err
-		}
-	}
-	if err := s.Store.MoveFolder(ctx, e.ID, x.ID, folder); err != nil {
-		return err
-	}
-	x.Folder = folder
-	if repo != nil {
-		// Its changes still begin where they did.
-		repo.Path, repo.Position = root, 0
-		if err := s.Store.PutSessionRepo(ctx, e.ID, *repo); err != nil {
-			return err
-		}
-	}
-	return s.openFolder(ctx, owner, x)
 }
 
 func (s *Service) worktreeRoot() (string, error) {

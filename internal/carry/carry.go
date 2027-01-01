@@ -197,54 +197,10 @@ taken() {
 }
 `
 
-// returnScript brings work back to the folder $1. If the folder is as it was
-// when it was packed, with commit $2 and tree $3, the files change there.
-// Otherwise the work goes into a new working copy at $5 on branch $4. $6 is the
-// remote's default branch, which gets no commits from here.
-const returnScript = snapshot + worktree + `
-sent_head=$2 sent_tree=$3 branch=$4 dir=$5 base=$6
-` + receive + taken + `here() {
-  [ "$head" = "$sent_head" ] && [ "$tree" = "$sent_tree" ] || return 1
-  if [ "$new" != "$head" ]; then
-    on=$(git symbolic-ref -q --short HEAD) || return 1
-    case $on in "$base" | main | master) return 1 ;; esac
-    git merge-base --is-ancestor "$head" "$new" || return 1
-  fi
-  ! GIT_ALTERNATE_OBJECT_DIRECTORIES="$tmp/objects" taken "$sent_tree" || return 1
-  # Refuses, before it changes anything, if a file was just edited.
-  snap read-tree -m -u "$tree" "$work" 2>/dev/null
-}
-if here; then
-  [ "$new" = "$head" ] || git update-ref -m "cot: work from the cloud" HEAD "$new" "$head"
-  git reset -q
-  printf 'here\t\t\n'
-else
-  add_worktree "$new"
-  cd "$dir"
-  git read-tree -u --reset "$work"
-  git reset -q
-  printf 'worktree\t%s\t%s\n' "$dir" "$branch"
-fi`
-
-// Returned says where Return put the work.
-type Returned struct {
-	Worktree string // the new working copy; "" if the folder itself changed
-	Branch   string // of the new working copy
-}
-
-// Return brings the bundle back to dir, whose state was sent when it was
-// packed. It overwrites nothing that changed since: then the work goes into a
-// new working copy at worktree, on branch.
-func Return(ctx context.Context, run Run, dir string, sent Work, branch, worktree string, bundle []byte) (Returned, error) {
-	out, err := run(ctx, base64.StdEncoding.EncodeToString(bundle), returnScript, dir, sent.Head, sent.Tree, branch, worktree, sent.Base)
-	if err != nil {
-		return Returned{}, err
-	}
-	f := strings.Split(strings.TrimSuffix(out, "\n"), "\t")
-	if len(f) != 3 || (f[0] != "here" && f[0] != "worktree") {
-		return Returned{}, errOutput
-	}
-	return Returned{Worktree: f[1], Branch: f[2]}, nil
+// Copy says where a new working copy is.
+type Copy struct {
+	Worktree string
+	Branch   string
 }
 
 const worktreeScript = `set -e
@@ -257,16 +213,16 @@ printf 'worktree\t%s\t%s\n' "$dir/$prefix" "$branch"`
 
 // Worktree makes a working copy of the repository around dir, from its last
 // commit. It returns the folder in it that corresponds to dir.
-func Worktree(ctx context.Context, run Run, dir, branch, worktree string) (Returned, error) {
+func Worktree(ctx context.Context, run Run, dir, branch, worktree string) (Copy, error) {
 	out, err := run(ctx, "", worktreeScript, dir, branch, worktree)
 	if err != nil {
-		return Returned{}, err
+		return Copy{}, err
 	}
 	f := strings.Split(strings.TrimSuffix(out, "\n"), "\t")
 	if len(f) != 3 || f[0] != "worktree" {
-		return Returned{}, errOutput
+		return Copy{}, errOutput
 	}
-	return Returned{Worktree: strings.TrimRight(f[1], "/"), Branch: f[2]}, nil
+	return Copy{Worktree: strings.TrimRight(f[1], "/"), Branch: f[2]}, nil
 }
 
 // Summary is what packing a repository would carry and leave.

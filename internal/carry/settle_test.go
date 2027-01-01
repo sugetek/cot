@@ -19,7 +19,7 @@ echo more >>edited; echo new >'new file'; rm staged; mkdir staged; echo d >stage
 
 func arrive(t *testing.T, sandbox, checkout string) (*Arrival, error) {
 	t.Helper()
-	c, err := Inspect(ctx, sh, checkout)
+	c, err := Inspect(ctx, sh, checkout, Work{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestInspect(t *testing.T) {
 	see := func(script string) *Checkout {
 		t.Helper()
 		do(t, checkout, script)
-		c, err := Inspect(ctx, sh, checkout)
+		c, err := Inspect(ctx, sh, checkout, Work{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -133,11 +133,12 @@ func TestSettleOverwritesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	do(t, checkout, `echo just now >edited`)
-	before := state(t, checkout)
+	const files = "git for-each-ref; git symbolic-ref HEAD; git status --porcelain --ignored; git ls-files -s; cat edited"
+	before := do(t, checkout, files)
 	if err := Settle(ctx, sh, a); err == nil || !strings.Contains(err.Error(), "meanwhile") {
 		t.Errorf("edited meanwhile: %v", err)
 	}
-	if got := state(t, checkout); got != before {
+	if got := do(t, checkout, files); got != before {
 		t.Errorf("a refusal changed the checkout:\n%s", got)
 	}
 }

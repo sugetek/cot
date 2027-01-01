@@ -104,15 +104,9 @@ export function ContinueModal({ s, onClose }: { s: Session; onClose: () => void 
   );
 }
 
-export const bringLabel = (original?: Session) => (original ? "Bring back to this computer…" : "Move to this computer…");
-
-// Moves a session of the server here: back to the copy that it was sent from,
-// or else into checkouts that are on this computer already.
-export function BringModal({ s, original, onClose }: { s: Session; original?: Session; onClose: () => void }) {
-  return original ? <BringBackModal s={s} original={original} onClose={onClose} /> : <ArriveModal s={s} onClose={onClose} />;
-}
-
-function ArriveModal({ s, onClose }: { s: Session; onClose: () => void }) {
+// Moves a session of the server into checkouts that are on this computer
+// already.
+export function ArriveModal({ s, onClose }: { s: Session; onClose: () => void }) {
   const qc = useQueryClient();
   const nav = useNavigate();
   const at = `/local/cloud/sessions/${serverID(s.id)}`;
@@ -128,7 +122,7 @@ function ArriveModal({ s, onClose }: { s: Session; onClose: () => void }) {
     onSuccess: (n) => {
       moveDraft(s.id, n.id);
       qc.setQueryData(["session", n.id], n);
-      qc.invalidateQueries({ queryKey: ["sessions"] });
+      arrived(qc, n.id); // it may be one that was sent from here
       onClose();
       nav(`/sessions/${n.id}`, { replace: true });
     },
@@ -139,7 +133,7 @@ function ArriveModal({ s, onClose }: { s: Session; onClose: () => void }) {
   return (
     <Modal title="Move to this computer" onClose={onClose}>
       <div className="space-y-4">
-        <p>The session goes on here with its work, in your own checkout{l && l.repos.length > 1 && "s"}. Cot switches {l && l.repos.length > 1 ? "them" : "it"} to the session's branch. The agent then works without isolation and asks for approval as in a new session.</p>
+        <p>The session goes on here with its work, in your own checkout{l && l.repos.length > 1 && "s"}. Cot switches {l && l.repos.length > 1 ? "them" : "it"} to the session's branch. The agent then works without isolation{l?.back ? "." : " and asks for approval as in a new session."}</p>
         {check.isLoading && <p className="flex items-center gap-2 text-ink-soft"><Spinner className="size-3.5" /> Looking for your checkouts…</p>}
         {l?.repos.map((r) => (
           <div key={r.path} className="space-y-1.5" data-testid="landing">
@@ -149,7 +143,7 @@ function ArriveModal({ s, onClose }: { s: Session; onClose: () => void }) {
                 <p>{r.problem[0].toUpperCase() + r.problem.slice(1)}.</p>
                 {r.changed.length > 0 && <div className="mt-1"><Files one="changed file" many="changed files" names={r.changed} /></div>}
               </Caution>
-            ) : <p className="text-caption text-ink-soft">{r.branch ? `On ${r.branch} now, which stays as it is.` : "No branch is checked out now."}</p>}
+            ) : <p className="text-caption text-ink-soft">{r.sent ? "Its uncommitted changes are the ones that this session took along. They go to the session's branch with it." : r.branch ? `On ${r.branch} now, which stays as it is.` : "No branch is checked out now."}</p>}
           </div>
         ))}
         {l && ignored.length + l.left.length > 0 && (
@@ -162,7 +156,7 @@ function ArriveModal({ s, onClose }: { s: Session; onClose: () => void }) {
           </Caution>
         )}
         {busy && <p className="text-ink-soft">The agent is working. Wait until it is done, or stop it.</p>}
-        <ErrorText error={move.error ?? check.error} />
+        <ErrorText error={check.error ?? (l?.ready ? move.error : null)} />
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           {(check.error || (l && !l.ready)) && <Button busy={check.isFetching} onClick={() => check.refetch()}>Check again</Button>}
@@ -192,36 +186,6 @@ function Checkout({ name, folder, onFolder }: { name: string; folder: string; on
   );
 }
 
-// Fetches a session that was sent from this computer, with the work done there.
-function BringBackModal({ s, original, onClose }: { s: Session; original: Session; onClose: () => void }) {
-  const qc = useQueryClient();
-  const nav = useNavigate();
-  const busy = s.status === "running" || s.status === "waiting_permission" || s.status === "starting";
-  const back = useMutation({
-    mutationFn: () => post<Session>(`/sessions/${original.id}/bring-back`),
-    onSuccess: (n) => {
-      arrived(qc, n.id);
-      qc.setQueryData(["session", n.id], n);
-      moveDraft(s.id, n.id);
-      onClose();
-      nav(`/sessions/${n.id}`, { replace: true });
-    },
-  });
-  return (
-    <Modal title="Bring back to this computer" onClose={onClose}>
-      <div className="space-y-4">
-        <p>The session goes on here, with the work done in the cloud. It goes into <span className="font-mono text-code-small break-all">{original.folder}</span> if nothing changed there since. Otherwise it goes into a new working copy, and the chat says where.</p>
-        {busy && <p className="text-ink-soft">The agent is working. Wait until it is done, or stop it.</p>}
-        <ErrorText error={back.error} />
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" busy={back.isPending} disabled={busy} onClick={() => back.mutate()}>Bring back</Button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
 // What was read of the session before is out of date.
 function arrived(qc: QueryClient, id: string) {
   for (const k of [["session", id], ["sessions"], ["changes", id], ["tree", id], ["file", id]]) qc.invalidateQueries({ queryKey: k });
@@ -233,19 +197,16 @@ function arrived(qc: QueryClient, id: string) {
 export function MovedBar({ s }: { s: Session }) {
   const qc = useQueryClient();
   const local = useLocal() && !isCloud(s.id);
-  const back = useMutation({ mutationFn: () => post<Session>(`/sessions/${s.id}/bring-back`), onSuccess: () => arrived(qc, s.id) });
   const reopen = useMutation({ mutationFn: () => post(`/sessions/${s.id}/reopen`), onSuccess: () => arrived(qc, s.id) });
-  const busy = back.isPending || reopen.isPending;
   return (
     <div className="mx-auto w-full max-w-3xl space-y-2 px-5 pb-5" data-testid="moved">
-      <ErrorText error={back.error ?? reopen.error} />
+      <ErrorText error={reopen.error} />
       <div className="glass flex flex-wrap items-center gap-2 p-3">
         <p className="min-w-0 flex-1 basis-60">
           This session continued on <span className="font-medium">{s.moved!.name}</span>.
-          <span className="block text-caption text-ink-soft">{back.isPending ? "Fetching the work…" : local ? "Bring it back to go on here with what happened there." : "To go on here again, continue it in the cloud from there."}</span>
+          <span className="block text-caption text-ink-soft">{local ? "To go on here with what happened there, move it to this computer once the server answers." : "To go on here again, continue it in the cloud from there."}</span>
         </p>
-        {!isCloud(s.id) && <Button size="sm" variant="ghost" busy={reopen.isPending} disabled={busy} data-tip="Go on from here, without what happened there" onClick={() => reopen.mutate()}>Use this copy again</Button>}
-        {local && <Button size="sm" variant="primary" busy={back.isPending} disabled={busy} onClick={() => back.mutate()}>Bring back</Button>}
+        {!isCloud(s.id) && <Button size="sm" variant="ghost" busy={reopen.isPending} data-tip="Go on from here, without what happened there" onClick={() => reopen.mutate()}>Use this copy again</Button>}
       </div>
     </div>
   );

@@ -38,19 +38,18 @@ Connect your Cot server once in **Settings → Cloud**. Its sessions then show i
 A local session can go on at your server, in a sandbox, while your computer is off. It stays one row in the list and the same chat, also when it comes back.
 
 - **Continue in the cloud…** sends the conversation, your unpushed commits and your uncommitted and new files. The dialog lists them first. Ignored files, such as `.env`, stay on your computer and are named. Nothing is pushed to GitHub, your folder stays as it is, and the session works on a new `cot/…` branch.
-- **Bring back** fetches the conversation and the work. It goes into your folder if nothing changed there since; otherwise into a new worktree, and the session says where.
-- **One copy at a time:** the copy that was left behind can only be read. If the server is gone, **Use this copy again** goes on with the local one, without what happened in the cloud. After you bring a session back, its closed copy stays on the server.
+- **One copy at a time:** the copy that was left behind can only be read. If the server is gone, **Use this copy again** goes on with the local one, without what happened in the cloud. To go on here with that, [move the session to your computer](#move-a-cloud-session-to-your-computer).
 - **Limits:** the folder must be in one Git repository whose `origin` is on GitHub or another https host, and the server needs access to it. At most 40 MB of work can move.
 
 ### Move a cloud session to your computer
 
-A session that started on the server can go on in the checkouts that you already have. Choose **Move to this computer…** in its menu or details.
+A session on the server can go on in the checkouts that you already have, wherever it started. Choose **Move to this computer…** in its menu or details.
 
 - **Every repository of the session must be checked out here.** Cot recognizes a checkout by its `origin`, and looks in the folders of earlier local sessions and beside them. You can also name a folder. It does not clone for you.
-- **Local changes stop the move.** If any of the checkouts has uncommitted or new files, the dialog names them, and nothing moves until you commit or stash them. So does an unfinished merge or rebase, and an agent that works there.
+- **Local changes stop the move.** If any of the checkouts has uncommitted or new files, the dialog names them, and nothing moves until you commit or stash them. An unfinished merge or rebase, or another agent that works there, stops it too. If the session was sent from here with uncommitted files and the folder has not changed since, those files do not count: they are part of its work.
 - **What happens:** each checkout switches to the session's branch, with its commits, and what was not committed is uncommitted here too. The branch you were on stays as it is, and the chat names it. Either all checkouts switch or none.
 - **What stays:** ignored files such as `.env`, and repositories without a remote. The dialog lists them. The copy on the server is closed.
-- **Permission mode:** it starts with the agent's default, not with the one it had in its sandbox.
+- **Permission mode:** a session that started on the server gets the agent's default, not the one it had in its sandbox. One that was sent from here keeps its own, and its place in the list.
 - **Agents:** only Claude Code and Codex work on your computer; switch a session of another agent first. A session in several repositories cannot go back to the cloud yet.
 
 ## Multi-Agent Thread UI (ACP)
