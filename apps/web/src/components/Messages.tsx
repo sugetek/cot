@@ -8,6 +8,7 @@ import { useShared } from "../lib/cloud";
 import { deniedCalls, lastIndex, plainError, type Conversation, type EnvChange, type Item, type PlanEntry, type Tool, type ToolContent } from "../lib/conversation";
 import { changedLines, diffTotals } from "../lib/diff";
 import { Totals } from "./Changes";
+import { MemoryLine } from "./Memory";
 import { useAgentName } from "./Options";
 import { againOf } from "../lib/newSession";
 import { quoteParts } from "../lib/quotes";
@@ -541,6 +542,8 @@ export function Messages({ id, c }: { id: string; c: Conversation }) {
             : it.level === "warn" ? <Warning key={it.key} text={it.text} old={st.items.filter((x, i) => i > row.at && x.t === "user").length > (running ? 1 : 0)} />
             : it.level === "note" ? <p key={it.key} className="text-caption break-words text-ink-soft" data-testid="note">{it.text}</p>
             : null; // progress: see below
+        case "memory":
+          return <MemoryLine key={it.key} item={it} />;
         case "switched":
           if (it.reason === "limit") {
             const what = it.limit ? it.limit.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()) : "plan limit";

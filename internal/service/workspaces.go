@@ -94,7 +94,8 @@ type StartSessionReq struct {
 	// imported adds the conversation of a session from elsewhere, before the
 	// new one is set up.
 	imported func(sessionID string) error
-	// automation is the id of the automation whose run this is.
+	// automation is the id of the automation whose run this is. Such a
+	// session cannot change the memory.
 	automation string
 }
 
@@ -184,6 +185,9 @@ func (s *Service) StartSession(ctx context.Context, actor *store.User, req Start
 	err = s.Store.CreateSession(ctx, e)
 	for i := 0; err == nil && i < len(repos); i++ {
 		err = s.Store.PutSessionRepo(ctx, e.ID, repos[i])
+	}
+	if err == nil && req.automation != "" {
+		err = s.Store.SetMemoryReadOnly(ctx, e.ID)
 	}
 	if err == nil && req.imported != nil {
 		err = req.imported(e.ID)
@@ -557,7 +561,7 @@ func (s *Service) PauseIdle(ctx context.Context) {
 	}
 	since := time.Now().Add(-s.Defaults.IdleTimeout)
 	for _, x := range xs {
-		if ok, last := s.pausable(ctx, x); !ok || last.After(since) {
+		if ok, last := s.pausable(ctx, x); !ok || last.After(since) || s.isLearning(x.ID) {
 			continue
 		}
 		paused, err := s.tryPause(ctx, x.ID, since, "Paused after inactivity. Send a message to continue.")

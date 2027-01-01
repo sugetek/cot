@@ -53,6 +53,7 @@ type live struct {
 	previewed map[string]time.Time          // session id -> when its preview last counted as activity
 	sendNext  map[string]string             // session id -> queued message to send when its turn stops
 	threads   map[string]chan struct{}      // Slack thread -> closed when its last mention is done
+	learning  map[string]bool               // sandbox ids where Cot learns from a session now
 }
 
 type pump struct {
@@ -63,7 +64,7 @@ type pump struct {
 func (s *Service) state() *live {
 	s.liveOnce.Do(func() {
 		s.live = &live{subs: map[string]map[chan *store.SessionEvent]struct{}{}, pumps: map[string]*pump{}, agents: map[string]*http.Client{},
-			locks: map[string]*sync.Mutex{}, shells: map[string]*shell{}, attached: map[string]int{}, envUsed: map[string]time.Time{}, setups: map[string]context.CancelFunc{}, sendNext: map[string]string{}, previewed: map[string]time.Time{}, threads: map[string]chan struct{}{}}
+			locks: map[string]*sync.Mutex{}, shells: map[string]*shell{}, attached: map[string]int{}, envUsed: map[string]time.Time{}, setups: map[string]context.CancelFunc{}, sendNext: map[string]string{}, previewed: map[string]time.Time{}, threads: map[string]chan struct{}{}, learning: map[string]bool{}}
 	})
 	return s.live
 }
@@ -391,6 +392,7 @@ func (s *Service) applyEvent(ctx context.Context, sessionID string, ev proto.Eve
 		}
 		_ = s.Store.UpdateSession(ctx, sessionID, u)
 		if !p.Resumed {
+			_ = s.Store.SetMemoryDue(ctx, sessionID, true)
 			_ = s.Store.BriefFromStart(ctx, sessionID)
 		}
 		s.rememberOptions(ctx, sessionID, p.DefaultModeID)
@@ -406,6 +408,8 @@ func (s *Service) applyEvent(ctx context.Context, sessionID string, ev proto.Eve
 		if json.Unmarshal(ev.Payload, &p) == nil {
 			s.agentTitle(ctx, sessionID, p.Title)
 		}
+	case proto.KindMemoryRequest:
+		s.onMemoryRequest(ctx, sessionID, ev.Payload)
 	case proto.KindUsage:
 		_ = s.Store.UpdateSession(ctx, sessionID, store.SessionUpdate{Usage: ev.Payload})
 	case proto.KindQuota:
@@ -686,18 +690,33 @@ func (s *Service) createSession(ctx context.Context, actor *store.User, x *store
 	return s.Store.GetSession(ctx, e.ID)
 }
 
-func (s *Service) startAgentSession(ctx context.Context, owner *store.User, x *store.Sandbox, e *store.Session, dirs []string) error {
-	h, err := s.Harnesses.Get(e.HarnessID)
+// harnessReq is what starting an agent of owner in x takes, whatever for.
+func (s *Service) harnessReq(ctx context.Context, owner *store.User, x *store.Sandbox, harnessID string) (proto.StartSessionReq, error) {
+	h, err := s.Harnesses.Get(harnessID)
 	if err != nil {
-		return err
+		return proto.StartSessionReq{}, err
 	}
-	req := proto.StartSessionReq{ID: e.AgentRef, Harness: h.ID, Command: h.ACPCommand, Env: s.sandboxEnv(ctx, owner, x),
-		Cwd: e.Cwd, UID: 1000, ProviderSessionID: e.ProviderSessionID,
-		AdditionalDirs: dirs, ModeID: e.ModeID, Config: e.Picks, MCPServers: s.sessionMCP(ctx, owner.ID),
-		Environment: s.environmentInfo(ctx, owner, x)}
+	req := proto.StartSessionReq{Harness: h.ID, Command: h.ACPCommand, Env: s.sandboxEnv(ctx, owner, x), UID: 1000, Memory: s.memoryOn(ctx, owner.ID, x)}
+	// Claude Code's own notes would stay in this sandbox, and go with it.
+	if _, set := req.Env[claudeMemoryOff]; req.Memory && !set {
+		req.Env[claudeMemoryOff] = "1"
+	}
 	if h.KeyEnv != "" && req.Env[h.KeyEnv] != "" {
 		req.AuthMethod = h.KeyMethod
 	}
+	return req, nil
+}
+
+const claudeMemoryOff = "CLAUDE_CODE_DISABLE_AUTO_MEMORY"
+
+func (s *Service) startAgentSession(ctx context.Context, owner *store.User, x *store.Sandbox, e *store.Session, dirs []string) error {
+	req, err := s.harnessReq(ctx, owner, x, e.HarnessID)
+	if err != nil {
+		return err
+	}
+	req.ID, req.Cwd, req.ProviderSessionID = e.AgentRef, e.Cwd, e.ProviderSessionID
+	req.AdditionalDirs, req.ModeID, req.Config, req.MCPServers = dirs, e.ModeID, e.Picks, s.sessionMCP(ctx, owner.ID)
+	req.Environment = s.environmentInfo(ctx, owner, x)
 	if err := s.agentDo(ctx, x, "POST", "/v1/sessions", req, nil); err != nil {
 		return err
 	}

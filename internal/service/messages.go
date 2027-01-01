@@ -71,7 +71,7 @@ func (s *Service) agentTitle(ctx context.Context, sessionID, title string) {
 // agents send that when they could not make a title.
 func repeatsPrompt(title, prompt string) bool {
 	title, prompt = strings.Join(strings.Fields(title), " "), strings.Join(strings.Fields(prompt), " ")
-	if title == prompt || strings.HasPrefix(title, handoverTag) {
+	if title == prompt || strings.HasPrefix(title, handoverTag) || strings.HasPrefix(title, memoryTag) {
 		return true
 	}
 	head := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(title, "…"), "..."))
@@ -254,6 +254,15 @@ func (s *Service) send(ctx context.Context, x *store.Sandbox, e *store.Session, 
 			req.Text = b + "\n\n" + req.Text
 		}
 	}
+	// A conversation begins with the user's memory, before all else.
+	remind := false
+	if !strings.HasPrefix(m.Text, "/") {
+		if remind, _ = s.Store.MemoryDue(ctx, e.ID); remind {
+			if b := s.memoryBlock(ctx, x, e); b != "" {
+				req.Text = b + "\n\n" + req.Text
+			}
+		}
+	}
 	if record {
 		s.record(ctx, e.ID, proto.KindUserMessage, userMessage{Text: m.Text, Images: m.Images})
 	}
@@ -263,6 +272,9 @@ func (s *Service) send(ctx context.Context, x *store.Sandbox, e *store.Session, 
 	if err == nil {
 		if briefed {
 			_ = s.Store.BriefSent(ctx, e.ID)
+		}
+		if remind {
+			_ = s.Store.SetMemoryDue(ctx, e.ID, false)
 		}
 		return nil
 	}

@@ -41,6 +41,8 @@ const (
 	KindTitle           = "session.title"  // the agent named the session (TitlePayload)
 	KindUsage           = "session.usage"  // context usage; also sent ephemerally
 	KindQuota           = "agent.quota"    // the account's plan limits (QuotaPayload)
+	KindMemoryRequest   = "memory.request" // the agent reads or edits the memory (MemoryRequest); answered with MemoryAnswer
+	KindMemory          = "memory.changed" // the user's memory changed (MemoryPayload); recorded by cotd
 	KindAgentSwitched   = "session.agent"  // another agent took over (AgentSwitchedPayload); recorded by cotd
 )
 
@@ -78,6 +80,50 @@ type StartSessionReq struct {
 	// Environment is the session's environment. With it, the agent gets cot's
 	// own MCP server, whose tools read it and propose changes to it.
 	Environment *EnvironmentInfo `json:"environment,omitempty"`
+	// Memory gives the agent cot's tools for the user's notes.
+	Memory bool `json:"memory,omitempty"`
+}
+
+// What an agent can ask of the user's memory.
+const (
+	MemoryRead = "read"
+	MemoryEdit = "edit"
+)
+
+// MemoryRequest is a call of one of cot's memory tools. cotd keeps it.
+type MemoryRequest struct {
+	RequestID string `json:"request_id"`
+	Op        string `json:"op"`
+	Old       string `json:"old,omitempty"` // the passage that New replaces; "" to add New at the end
+	New       string `json:"new,omitempty"`
+}
+
+// MemoryAnswer is what came of a MemoryRequest, in words for the agent.
+type MemoryAnswer struct {
+	RequestID string `json:"request_id"`
+	Message   string `json:"message,omitempty"`
+	Error     string `json:"error,omitempty"`
+}
+
+// MemoryPayload tells the thread how the user's memory changed: New took the
+// place of Old. One of them is "" if something was only added or deleted.
+type MemoryPayload struct {
+	Old     string `json:"old,omitempty"`
+	New     string `json:"new,omitempty"`
+	Learned bool   `json:"learned,omitempty"` // by Cot itself, from the conversation
+}
+
+// AskReq asks a harness one question in a conversation of its own, which
+// nobody sees and which has no MCP servers. What it would need permission for
+// is refused.
+type AskReq struct {
+	StartSessionReq
+	Text string `json:"text"`
+}
+
+// AskRes is its answer.
+type AskRes struct {
+	Text string `json:"text"`
 }
 
 // EnvironmentInfo is what an agent may know of its session's environment.
