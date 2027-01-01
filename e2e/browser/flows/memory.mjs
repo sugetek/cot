@@ -1,17 +1,20 @@
 // Memory: a note from the page, one that the agent saves in a session, undo,
-// and what the next session's agent gets. It leaves no notes behind.
-import { setTheme } from "../lib.mjs";
+// and what the next session's agent gets. It leaves no notes or sessions behind:
+// later checks count alice's sessions.
+import { sessionMenu, setTheme } from "../lib.mjs";
 
 const typed = "Show me a plan first";
 const said = "I like short commit messages";
 
 export default async function ({ page, url, shot, step }) {
+  const sessions = [];
   const start = async (message) => {
     await page.goto(url);
     await page.getByLabel("Agent").selectOption("echo");
     await page.getByLabel("First message").fill(message);
     await page.getByLabel("First message").press("Enter");
     await page.waitForURL(/\/sessions\//, { timeout: 120000 });
+    sessions.push(page.url());
   };
   const note = (text) => page.getByTestId("memory-note").filter({ hasText: text });
 
@@ -78,4 +81,12 @@ export default async function ({ page, url, shot, step }) {
   }
   await page.getByText("No notes yet.").waitFor();
   step("memory turned off and on, and every note deleted");
+
+  for (const s of sessions) {
+    await page.goto(s);
+    await page.getByLabel("Message", { exact: true }).waitFor();
+    await sessionMenu(page, "Delete…");
+    await page.getByRole("dialog").getByRole("button", { name: /^Delete/ }).click();
+    await page.getByRole("heading", { name: "What should the agent work on?" }).waitFor({ timeout: 60000 });
+  }
 }
