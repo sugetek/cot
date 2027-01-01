@@ -493,6 +493,14 @@ func (s *Service) startThread(ctx context.Context, owner *store.User, p *store.P
 	return s.StartSession(ctx, owner, req)
 }
 
+// showStart keeps the coordinator's conversation up to date about a thread that
+// it asked for. thread is "" while it did not start.
+func (s *Service) showStart(ctx context.Context, p *store.Project, t *store.ProjectStart, thread string, dismissed bool) {
+	if p.SessionID != "" {
+		s.record(ctx, p.SessionID, proto.KindProjectThread, map[string]any{"start": t.ID, "title": t.Title, "thread": thread, "dismissed": dismissed})
+	}
+}
+
 // startWaiting starts the threads of a project that waited for room, as far as
 // there is some.
 func (s *Service) startWaiting(ctx context.Context, projectID string) {
@@ -518,13 +526,15 @@ func (s *Service) startWaiting(ctx context.Context, projectID string) {
 		if t, err = s.Store.TakeProjectStart(ctx, projectID, t.ID); err != nil {
 			continue // someone else has it
 		}
-		_, err := s.startThread(ctx, owner, p, t)
+		e, err := s.startThread(ctx, owner, p, t)
 		switch {
 		case err == nil:
+			s.showStart(ctx, p, t, e.ID, false)
 		case errors.Is(err, store.ErrQuota):
 			s.waitForSlot(ctx, t, err)
 			return
 		default:
+			s.showStart(ctx, p, t, "", true)
 			u := &store.ProjectUpdate{ProjectID: p.ID, Title: t.Title, Kind: "start", Text: userError(err)}
 			if err := s.Store.AddProjectUpdate(ctx, u); err == nil {
 				s.tellSoon(p.ID)
@@ -557,23 +567,29 @@ func (s *Service) StartSuggested(ctx context.Context, actor *store.User, id, sta
 	if err != nil {
 		return err
 	}
-	_, err = s.startThread(ctx, owner, p, t)
+	e, err := s.startThread(ctx, owner, p, t)
 	if errors.Is(err, store.ErrQuota) {
 		s.waitForSlot(ctx, t, err)
 		return nil
 	}
 	if err != nil { // it stays, for another try
 		_ = s.Store.PutProjectStart(context.WithoutCancel(ctx), t)
+		return err
 	}
-	return err
+	s.showStart(ctx, p, t, e.ID, false)
+	return nil
 }
 
 // DismissStart drops a thread that did not start yet.
 func (s *Service) DismissStart(ctx context.Context, actor *store.User, id, startID string) error {
-	if _, err := s.project(ctx, actor, id, authz.ProjectUse); err != nil {
+	p, err := s.project(ctx, actor, id, authz.ProjectUse)
+	if err != nil {
 		return err
 	}
-	_, err := s.Store.TakeProjectStart(ctx, id, startID)
+	t, err := s.Store.TakeProjectStart(ctx, id, startID)
+	if err == nil {
+		s.showStart(ctx, p, t, "", true)
+	}
 	return err
 }
 
@@ -894,16 +910,19 @@ func (s *Service) agentStarts(ctx context.Context, owner *store.User, p *store.P
 		if err := s.Store.PutProjectStart(ctx, t); err != nil {
 			return "", err
 		}
+		s.showStart(ctx, p, t, "", false)
 		return "Suggested to the user, who starts it in the project's overview or dismisses it. Say so and end your turn.", nil
 	}
 	e, err := s.startThread(ctx, owner, p, t)
 	if errors.Is(err, store.ErrQuota) {
 		s.waitForSlot(ctx, t, err)
+		s.showStart(ctx, p, t, "", false)
 		return "It starts by itself once there is room: " + t.Why + ".", nil
 	}
 	if err != nil {
 		return "", err
 	}
+	s.showStart(ctx, p, t, e.ID, false)
 	return "Started the thread " + e.ID + ". Its report comes to you when it is done.", nil
 }
 

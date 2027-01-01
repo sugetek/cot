@@ -763,7 +763,7 @@ func (s *Service) GetSession(ctx context.Context, actor *store.User, id string) 
 	if err == nil {
 		s.refreshPRs(e)
 		if owner.ID != actor.ID {
-			e.Unread = false // that is about its owner
+			e.Unread, e.Member = false, true // what is unread is about its owner
 		}
 	}
 	return e, err

@@ -1,3 +1,4 @@
+import { NewProjectPage, ProjectPage, ProjectSettingsPage, ProjectsPage } from "./pages/Projects";
 import { AutomationEditor, AutomationPage, AutomationsPage } from "./pages/Automations";
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useMatch } from "react-router";
@@ -11,6 +12,7 @@ import { Button, cx, errorMessage, floatCls, Panel, Spinner, StateDot, Tooltips 
 import { Keyboard } from "./components/Keyboard";
 import { Lost } from "./components/Lost";
 import { NewSessionPage } from "./pages/NewSession";
+import { useProjects } from "./lib/projects";
 import { useRunWaits, useSessions } from "./lib/sessions";
 import { SessionList, SessionPage } from "./pages/Session";
 import { SignInPage } from "./pages/SignIn";
@@ -80,7 +82,10 @@ function Moved({ section }: { section: string }) {
 // Signed in: follow all sessions, whatever page is open.
 function Alerts() {
   const open = useMatch("/sessions/:id/*")?.params.id;
-  useAlerts(useSessions().data, open);
+  const project = useMatch("/projects/:id/*")?.params.id;
+  const beside = useMatch("/projects/:id/threads/:thread")?.params.thread;
+  const talk = useProjects().data?.find((p) => p.id === project)?.session_id;
+  useAlerts(useSessions().data, open ?? talk, beside);
   useCredentialAlerts();
   useNotificationTaps();
   useEffect(() => { if (notifications.choice !== "off") syncPush(); }, []);
@@ -227,6 +232,12 @@ function DesktopApp() {
           <Route path="/sessions/:id/terminal" element={<SessionPage />} />
           <Route path="/sessions/:id/preview" element={<SessionPage />} />
           <Route path="/sessions/:id/plan" element={<SessionPage />} />
+          <Route path="/projects" element={<ProjectsPage />} />
+          <Route path="/projects/new" element={<NewProjectPage />} />
+          <Route path="/projects/:id" element={<ProjectPage />} />
+          <Route path="/projects/:id/threads/:thread" element={<ProjectPage />} />
+          <Route path="/projects/:id/settings" element={<ProjectSettingsPage />} />
+          <Route path="/projects/:id/overview" element={<ProjectPage />} />
           <Route path="/automations" element={<AutomationsPage />} />
           <Route path="/automations/new" element={<AutomationEditor key="new" />} />
           <Route path="/automations/:id" element={<AutomationPage />} />

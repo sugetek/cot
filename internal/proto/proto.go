@@ -43,6 +43,7 @@ const (
 	KindQuota           = "agent.quota"     // the account's plan limits (QuotaPayload)
 	KindMemoryRequest   = "memory.request"  // the agent reads or edits the memory (MemoryRequest); answered with MemoryAnswer
 	KindMemory          = "memory.changed"  // the user's memory changed (MemoryPayload); recorded by cotd
+	KindProjectThread   = "project.thread"  // a thread was started or suggested in its coordinator's session
 	KindProjectRequest  = "project.request" // the agent uses a tool of its project (ProjectRequest); answered with ToolAnswer
 	KindAgentSwitched   = "session.agent"   // another agent took over (AgentSwitchedPayload); recorded by cotd
 )

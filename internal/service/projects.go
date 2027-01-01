@@ -70,6 +70,7 @@ type ProjectView struct {
 	Working int    `json:"working"` // threads that work
 	Status  string `json:"status"`  // of its conversation
 	Unread  bool   `json:"unread,omitempty"`
+	Mine    bool   `json:"mine"`
 	// Only for one project, not in a list.
 	Threads []*ThreadView         `json:"threads,omitempty"`
 	Starts  []*store.ProjectStart `json:"starts,omitempty"`
@@ -302,7 +303,7 @@ func (s *Service) projectView(ctx context.Context, actor *store.User, p *store.P
 	if err != nil {
 		return nil, err
 	}
-	v := &ProjectView{Project: p, Threads: []*ThreadView{}}
+	v := &ProjectView{Project: p, Mine: actor.ID == p.OwnerID, Threads: []*ThreadView{}}
 	for _, e := range es {
 		if e.ProjectRole == store.RoleCoordinator {
 			if e.ID == p.SessionID {

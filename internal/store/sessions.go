@@ -97,6 +97,8 @@ type Session struct {
 	ProjectRole string `json:"project_role,omitempty"`
 	// Needs is what a thread asks the user, in a line.
 	Needs string `json:"needs,omitempty"`
+	// Member is set for who works in its project without owning it.
+	Member bool `json:"member,omitempty"`
 	// DoneAt is when a thread's work was finished for good.
 	DoneAt string `json:"done_at,omitempty"`
 	// Learning says whether Cot may learn from it by itself: "on" or "off" as

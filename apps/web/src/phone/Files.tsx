@@ -28,7 +28,7 @@ export function FilesScreen({ s }: { s: Session }) {
       {listed && (
         <div inert={!!file} className="flex min-h-0 flex-1 flex-col">
           <Panel up={home} title="Files" sub={s.title || "New session"}>
-            <PanelBar title="Files"><Button size="sm" onClick={() => setCreating(true)}>New file…</Button></PanelBar>
+            <PanelBar title="Files">{!s.member && <Button size="sm" onClick={() => setCreating(true)}>New file…</Button>}</PanelBar>
             <FileList s={s} current="" onOpen={open} />
           </Panel>
         </div>

@@ -145,7 +145,7 @@ export function OpenFile({ s, path, onBack }: { s: Session; path: string; onBack
   const phone = useContext(PanelSlot) !== undefined;
   const [pick, setPick] = useState<Picked | null>(null);
   const lines = pick && (pick.from === pick.to ? `${pick.from}` : `${pick.from}-${pick.to}`);
-  const saving = (
+  const saving = s.member ? null : (
     <>
       {edit && <span className="text-caption text-ink-soft">Unsaved</span>}
       <Button size="sm" variant={edit ? "primary" : "secondary"} disabled={!edit || newer || (gone && !!edit)} busy={save.isPending} onClick={doSave} {...tip("Save the file", "save")}>Save</Button>
@@ -177,7 +177,7 @@ export function OpenFile({ s, path, onBack }: { s: Session; path: string; onBack
       ) : (
         <div className="on-machine relative mx-1.5 mb-1.5 min-h-0 flex-1 overflow-hidden rounded-tile bg-machine shadow-machine phone:m-0 phone:rounded-none phone:shadow-none">
           <Suspense fallback={<p className="flex items-center gap-2 p-3.5 text-machine-ink-soft"><Spinner /> Opening…</p>}>
-            <CodeEditor path={path} text={text} onSave={doSave} phone={phone} onPick={phone ? undefined : setPick}
+            <CodeEditor path={path} text={text} onSave={doSave} readOnly={s.member} phone={phone} onPick={phone ? undefined : setPick}
               onChange={(t) => {
                 const e = getEdit(key);
                 // Back at what is saved: nothing to save.
@@ -202,7 +202,7 @@ export function FilesPanel({ s }: { s: Session }) {
   return (
     <div className="@container flex h-full flex-col" data-testid="files">
       <PanelBar title="Files">
-        <Button size="sm" className="ml-auto" onClick={() => setCreating(true)}>New file…</Button>
+        {!s.member && <Button size="sm" className="ml-auto" onClick={() => setCreating(true)}>New file…</Button>}
       </PanelBar>
       {creating && <NewFileModal s={s} onClose={() => setCreating(false)} onMade={(p) => { qc.invalidateQueries({ queryKey: ["tree", s.id] }); open(p); }} />}
       <div className="flex min-h-0 flex-1">
