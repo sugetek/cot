@@ -7,7 +7,7 @@ import { Button, cx, ErrorText, floatCls, sendCls, SendIcon, Spinner, StopIcon, 
 import { ariaKeys, tip, useCommands, useShortcut } from "../lib/keys";
 
 // Messages that wait for the agent, or that a stopped turn left behind.
-function Queue({ id, queue, running, onEdit }: { id: string; queue: QueuedMessage[]; running: boolean; onEdit: (m: QueuedMessage) => Promise<void> }) {
+export function Queue({ id, queue, running, onEdit }: { id: string; queue: QueuedMessage[]; running: boolean; onEdit: (m: QueuedMessage) => Promise<void> }) {
   const qc = useQueryClient();
   const toast = useToast();
   const act = useMutation({

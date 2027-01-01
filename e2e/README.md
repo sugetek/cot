@@ -62,7 +62,8 @@ Run `scripts/dev-vm/dev-vm.sh sync` afterwards to restore the normal daemon.
   text identifies an element.
 - A new flow is a file in `browser/flows` that exports
   `async function ({ page, url, shot, step, ... })`; call it with
-  `browse <flow>` in `sessions.sh`.
+  `browse <flow>` in `sessions.sh`. Export `device` too for a phone: see
+  `phone.mjs`. The main steps need a flow in each layout.
 
 ## Behind an HTTP proxy
 

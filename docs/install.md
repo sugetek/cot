@@ -71,7 +71,7 @@ Then connect your credentials and optionally customize an environment:
 
 Install Tailscale on the phone and sign in with the same account (or one an admin added in step 3). Open `https://cot.<tailnet>.ts.net` in Safari or Chrome, then add it to the home screen: **Share → Add to Home Screen** on an iPhone, **⋮ → Add to home screen** (or **Install app**) on Android. It opens full screen, like an app.
 
-Sessions keep running while the phone is away. When you open one, its whole thread loads, and you can answer a permission request, send a message or look at the changes. If Tailscale is off, the app says so instead of showing a browser error.
+Sessions keep running while the phone is away. Cot has a layout for phones: it opens on your sessions, those that wait for you first, with a message box to start another. Tap one to answer its permission request, send a message or look at the changes; the rest is behind **⋯**. If Tailscale is off, the app says so instead of showing a browser error.
 
 ## Look after it
 

@@ -1,23 +1,15 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { post, type Session } from "../lib/api";
-import { gitActions, gitLabel, gitRequest, hasOpenPR, type GitAction } from "../lib/git";
+import type { Session } from "../lib/api";
+import { gitLabel } from "../lib/git";
+import { useGit } from "../lib/useGit";
 import { PRBadge } from "./Changes";
-import { Chevron, cx, floatCls, menuItemCls, Popover, useToast } from "./ui";
+import { Chevron, cx, floatCls, menuItemCls, Popover } from "./ui";
 import { tip, useCommands } from "../lib/keys";
 
 // Above the message box when there is work: asks the agent to commit, push or
 // open a pull request. details: they are shown, and list the pull requests.
 export function GitActions({ s, details }: { s: Session; details?: boolean }) {
-  const toast = useToast();
-  const qc = useQueryClient();
-  const repos = s.changes?.git ?? [];
-  const ask = useMutation({
-    mutationFn: (a: GitAction) => post(`/sessions/${s.id}/prompt`, { text: gitRequest(a, repos) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["session", s.id] }),
-    onError: (e) => toast((e as Error).message, "error"),
-  });
-  const [first, ...others] = gitActions(repos);
-  const prs = details ? [] : repos.filter(hasOpenPR);
+  const { repos, ask, actions: [first, ...others], prs: open } = useGit(s);
+  const prs = details ? [] : open;
   useCommands([first, ...others].filter(Boolean).map((a) => ({ id: `git-${a}`, label: gitLabel(a, repos), group: "Git", run: () => ask.mutate(a) })));
   if (!first && !prs.length) return null;
   const part = "inline-flex h-8 items-center text-label font-normal transition-colors duration-150 enabled:hover:bg-fill disabled:opacity-60";

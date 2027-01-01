@@ -104,6 +104,10 @@
 
   --ease-slide: cubic-bezier(0.32, 0.72, 0, 1);
   --animate-live: live 1200ms infinite;
+  --animate-rise: rise 280ms var(--ease-slide);
+  @keyframes rise {
+    from { translate: 0 100%; }
+  }
   @keyframes live {
     0%, 50%, 100% { opacity: 0.3; }
     25% { opacity: 0.85; }
@@ -187,10 +191,23 @@
 @custom-variant railless (&:where([data-rail="hidden"] *));
 @custom-variant titlebar (&:where([data-titlebar="overlay"] *));
 @custom-variant edge (&:where([data-titlebar="overlay"] [data-rail="hidden"] *));
+/* The phone layout (src/phone): shared parts grow for fingers there. */
+@custom-variant phone (&:where([data-layout="phone"] *));
 
 @layer base {
   html { background: var(--color-canvas); color: var(--color-ink); }
   body { @apply text-body; -webkit-font-smoothing: antialiased; font-optical-sizing: auto; }
+  /* The type of the phone layout: see DESIGN.md. */
+  :root[data-layout="phone"] {
+    --text-title: 16px; --text-title--line-height: 22px;
+    --text-prose: 16px; --text-prose--line-height: 25px;
+    --text-body: 15px; --text-body--line-height: 22px;
+    --text-label: 15px; --text-label--line-height: 22px;
+    --text-caption: 13px; --text-caption--line-height: 18px;
+    --text-code-small: 13px; --text-code-small--line-height: 19px;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
   :is(h1, h2, h3) { text-wrap: balance; }
   /* Scrollbars show only where the pointer or the keyboard is. */
   * { scrollbar-width: thin; scrollbar-color: transparent transparent; }
@@ -202,6 +219,8 @@
   .on-machine :focus-visible { outline-color: var(--color-machine-ink); outline-offset: -1px; }
   .on-machine .off-machine :focus-visible { outline-color: var(--color-ink-soft); outline-offset: 1px; }
   input:is([type="checkbox"], [type="radio"]) { accent-color: var(--color-action); }
+  /* Safari zooms in on fields with smaller text. */
+  [data-layout="phone"] :is(input:not([type="checkbox"], [type="radio"]), textarea, select) { font-size: 16px !important; }
   :root[data-switching] * { transition: none !important; }
   @media (prefers-reduced-motion: reduce) {
     *, ::before, ::after { animation: none !important; transition: none !important; }

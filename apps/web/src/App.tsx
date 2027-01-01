@@ -5,6 +5,8 @@ import { useAlerts, useCredentialAlerts, useNotificationTaps } from "./lib/alert
 import { runCommand, tip, useCommands, useShortcut } from "./lib/keys";
 import { useLocal } from "./lib/cloud";
 import { useMe } from "./lib/hooks";
+import { usePhone } from "./phone/layout";
+import { PhoneApp } from "./phone/App";
 import { Button, cx, Panel, Spinner, Tooltips } from "./components/ui";
 import { Keyboard } from "./components/Keyboard";
 import { NewSessionPage } from "./pages/NewSession";
@@ -88,22 +90,10 @@ const WIDE = "(min-width: 48rem)"; // md
 
 export function App() {
   const me = useMe();
-  const local = useLocal();
+  const phone = usePhone();
   const loc = useLocation();
   const inSettings = loc.pathname.startsWith("/settings");
   useEffect(() => { if (!inSettings) rememberPage(loc.pathname + loc.search); }, [inSettings, loc.pathname, loc.search]);
-  // Narrow windows show the rail or the page, not both.
-  const [rail, setRail] = useState(false);
-  const { key } = useLocation();
-  useEffect(() => setRail(false), [key]);
-  // Wide windows can hide it, and remember that.
-  const [hidden, setHidden] = useState(() => localStorage.getItem(RAIL) === "hidden");
-  useEffect(() => localStorage.setItem(RAIL, hidden ? "hidden" : "shown"), [hidden]);
-  const sidebar = () => (matchMedia(WIDE).matches ? setHidden(!hidden) : setRail(!rail));
-  const shown = matchMedia(WIDE).matches ? !hidden : rail;
-  useShortcut("sidebar", sidebar, !!me.data);
-  useCommands(me.data ? [{ id: "sidebar", label: shown ? "Hide the sidebar" : "Show the sidebar", group: "Appearance", keys: "sidebar", run: sidebar }] : []);
-
   if (me.isLoading) {
     return (
       <div data-tauri-drag-region className="flex h-full items-center justify-center text-ink-soft">
@@ -132,13 +122,38 @@ export function App() {
       </div>
     );
   }
-  const u = me.data!;
   return (
-    // Empty space moves the window in the Mac app.
-    <div data-tauri-drag-region data-rail={shown ? "shown" : "hidden"} className="flex h-full flex-col md:flex-row">
+    <>
       <Alerts />
       <Keyboard />
       <Tooltips />
+      {phone ? <PhoneApp /> : <DesktopApp />}
+    </>
+  );
+}
+
+// Wide windows: the sidebar beside the page. Phones have a layout of their
+// own, in src/phone.
+function DesktopApp() {
+  const u = useMe().data!;
+  const local = useLocal();
+  const loc = useLocation();
+  const inSettings = loc.pathname.startsWith("/settings");
+  // Narrow windows show the rail or the page, not both.
+  const [rail, setRail] = useState(false);
+  const { key } = useLocation();
+  useEffect(() => setRail(false), [key]);
+  // Wide windows can hide it, and remember that.
+  const [hidden, setHidden] = useState(() => localStorage.getItem(RAIL) === "hidden");
+  useEffect(() => localStorage.setItem(RAIL, hidden ? "hidden" : "shown"), [hidden]);
+  const sidebar = () => (matchMedia(WIDE).matches ? setHidden(!hidden) : setRail(!rail));
+  const shown = matchMedia(WIDE).matches ? !hidden : rail;
+  useShortcut("sidebar", sidebar);
+  useCommands([{ id: "sidebar", label: shown ? "Hide the sidebar" : "Show the sidebar", group: "Appearance", keys: "sidebar", run: sidebar }]);
+
+  return (
+    // Empty space moves the window in the Mac app.
+    <div data-tauri-drag-region data-rail={shown ? "shown" : "hidden"} className="flex h-full flex-col md:flex-row">
       {/* Stays in the corner whether the sidebar is shown or not; in the Mac
           app, beside the window buttons. */}
       <div data-tauri-drag-region className="fixed top-2.5 left-2.5 z-20 hidden md:flex titlebar:left-[84px]">

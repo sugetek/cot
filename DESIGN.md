@@ -294,7 +294,23 @@ A bit of shine on what comes forward; everything else stays flat. The values are
 - **Details:** where there is room beside the chat (1000px without the sidebar) and no side panel is open, a glass card on the right says where the agent works (environment, repositories, branch), what it used (each plan limit, context) and what became of it (changes). Changes are one row with the totals until there is a pull request. Then each pull request has a row: its icon and title, and in small type the repository, number, totals and checks (a green dot once they passed, else words); its "⋯" menu has the rest. Repositories with changes but no pull request follow. Its button in the header hides it, and Cot remembers that. Without it, the environment and the branch stand under the title, and plan and context usage in the composer.
 - In the rail, put sessions that wait on the user where they cannot be missed, grouped apart from those that are working. Order follows the conversation: looking at a session never moves it.
 - Inside a panel, separate sections with space first, then a single `line` hairline.
-- Below tablet width, show one place at a time and keep the composer reachable.
+- Narrow windows and phones get the phone layout (see Phone), not a squeezed version of this one.
+
+## Phone
+
+Phones have a layout of their own, in `apps/web/src/phone`. It shares colours, glass, messages, approvals and dialogs with the desktop layout, but none of its arrangement. A window narrower than 768px gets it, and so does a phone held sideways; tablets get the desktop layout. The addresses are the same.
+
+- **One screen at a time**, under one 56px bar: back on the left, the title with a quiet line under it, one "⋯" on the right. The list of sessions is the first screen. Back goes one level up, and the phone's own Back does the same.
+- **The conversation gets at least 80% of a session's screen.** The line under the title says the status when there is one, else the repository. Everything else waits in a sheet.
+- **Sheet:** rises from the bottom over the `scrim`, with a handle. Rows are 48px, with the current value in `ink-soft` on the right. It closes on a tap beside it, a pull down, Escape and Android's Back. Pickers in it are the phone's own.
+- **Message box:** one line that grows with the text, between "+" and the round button. Images, agent, model and mode are behind "+". Enter is a new line; the button sends and puts the keyboard away. On the list the same box starts a session: it opens a sheet with the repositories, the agent and the text.
+- **Session row:** as in the sidebar, 64px high, and a session that waits says what for in a third line, in `warning-text`.
+- **Next actions:** chips above the message box while the agent rests: Review with the totals, the furthest Git step, and "⋯" for the others. They make way while a message is written.
+- **Approval:** Deny and Allow side by side, 48px high, without their keys. Options with a longer name get a row of their own above.
+- **Size:** controls are at least 44px in both directions, 36px for the small ones inside the conversation. Text in fields is 16px, or Safari zooms in. Nothing depends on hovering, and there are no tooltips.
+- **Type:** `title` and `prose` are 16px, `body` and `label` 15px, `caption` and `code-small` 13px; weights and the other sizes stay.
+- Toasts come from the top, away from the message box.
+- Until they have screens of their own, Changes, Files, Terminal, Preview, Automations and the settings show their desktop content under the phone's bar.
 
 ## Elevation & Depth
 

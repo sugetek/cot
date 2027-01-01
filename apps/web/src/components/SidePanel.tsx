@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { cx } from "./ui";
 
 // The panel beside the chat. It is flat and takes the full height of the
@@ -57,7 +58,12 @@ export function SidePanel({ width, change, className, children }: {
 
 // The top row of a panel: its name, then its own controls. On wide screens it
 // leaves room on the right for the page's panel buttons, which sit over it.
+// On a phone the title is in the top bar already, and the controls go there.
+export const PanelSlot = createContext<HTMLElement | null | undefined>(undefined);
+
 export function PanelBar({ title, children }: { title: string; children?: ReactNode }) {
+  const slot = useContext(PanelSlot);
+  if (slot !== undefined) return slot && createPortal(children, slot);
   return (
     <div className="flex min-h-11 flex-nowrap items-center gap-2 py-1.5 pr-2 pl-4 whitespace-nowrap xl:pr-[calc(var(--panel-buttons,7rem)+1.25rem)]">
       <h2 className="min-w-0 truncate text-title">{title}</h2>

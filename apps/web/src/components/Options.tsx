@@ -94,7 +94,7 @@ export function modelChoices(config?: ConfigOption[]) {
 }
 
 // "Default (recommended)" does not say which model it is; its description does.
-function modelName({ name, value, choices }: { name: string; value: string; choices: Choice[] }) {
+export function modelName({ name, value, choices }: { name: string; value: string; choices: Choice[] }) {
   const about = choices.find((c) => c.value === value)?.description?.split(" · ")[0];
   return /^default/i.test(name) && about && about.length <= 24 ? about : name;
 }
@@ -102,6 +102,21 @@ function modelName({ name, value, choices }: { name: string; value: string; choi
 // Some descriptions begin with the name shown right above them.
 function aboutModel({ name, description }: Choice) {
   return description?.split(" · ").filter((part, i) => i > 0 || part.trim().toLowerCase() !== name.trim().toLowerCase()).join(" · ");
+}
+
+// What the agent offers and what is chosen, the model apart, and all of it in
+// a few words.
+export function optionList(config?: ConfigOption[], values?: Record<string, string>) {
+  const options = choosable(config).map((o) => {
+    const value = values?.[o.id] ?? o.currentValue;
+    const choices = flat(o);
+    return { o, value, choices, name: choices.find((c) => c.value === value)?.name ?? value };
+  });
+  const model = options.find((x) => x.o.category === "model");
+  const others = options.filter((x) => x !== model);
+  // Only what differs from the usual: "Default" and "Off" say nothing.
+  const summary = [model && modelName(model), ...others.filter((x) => !/^(default|off)$/i.test(x.name)).map((x) => (/^on$/i.test(x.name) ? x.o.name : x.name))].filter(Boolean).join(" · ") || "Options";
+  return { options, model, others, summary };
 }
 
 // One button for the model and everything else, then the permission mode.
@@ -117,15 +132,7 @@ export function OptionSelects({ config, values, modes, mode, disabled, boxed, pa
   onConfig: (id: string, value: string) => void;
   onMode: (id: string) => void;
 }) {
-  const options = choosable(config).map((o) => {
-    const value = values?.[o.id] ?? o.currentValue;
-    const choices = flat(o);
-    return { o, value, choices, name: choices.find((c) => c.value === value)?.name ?? value };
-  });
-  const model = options.find((x) => x.o.category === "model");
-  const others = options.filter((x) => x !== model);
-  // Only what differs from the usual: "Default" and "Off" say nothing.
-  const summary = [model && modelName(model), ...others.filter((x) => !/^(default|off)$/i.test(x.name)).map((x) => (/^on$/i.test(x.name) ? x.o.name : x.name))].filter(Boolean).join(" · ") || "Options";
+  const { options, model, others, summary } = optionList(config, values);
   // Every choice but the current one, model first.
   useCommands(disabled ? [] : [
     ...(part === "mode" ? [] : options).flatMap(({ o, value, choices }) => choices.filter((c) => c.value !== value).map((c) => ({

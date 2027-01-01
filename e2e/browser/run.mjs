@@ -22,10 +22,10 @@ if (!existsSync(file)) {
   console.error(`no flow "${name}" in e2e/browser/flows`);
   process.exit(2);
 }
-const flow = (await import(file)).default;
+const { default: flow, device } = await import(file); // device: a phone, for one
 
 const browser = await chromium.launch();
-const context = await browser.newContext({ viewport: { width: 1360, height: 860 }, deviceScaleFactor: 2 });
+const context = await browser.newContext({ viewport: { width: 1360, height: 860 }, deviceScaleFactor: 2, ...device });
 await context.tracing.start({ screenshots: true, snapshots: true });
 const page = await context.newPage();
 const errors = [];

@@ -101,7 +101,7 @@ export function Terminal({ kind, name, root, title, onExit }: { kind: TerminalKi
     <div className="flex h-full flex-col">
       {title ? (
         <PanelBar title={title}>
-          {status && <span className="text-caption text-ink-soft">{status}</span>}
+          {status && <span className="truncate text-caption text-ink-soft phone:max-w-28">{status}</span>}
           {again}
         </PanelBar>
       ) : (
