@@ -98,6 +98,8 @@ func forkable(e *store.Session, x *store.Sandbox) error {
 		return invalid("the session is still starting; fork it once it is ready")
 	case working(e.Status):
 		return invalid("the agent is still working; wait until it is done, or stop it, to fork the session")
+	case x.Status == store.SandboxFreed:
+		return errFreed()
 	case x.Status != store.SandboxRunning && x.Status != store.SandboxStopped:
 		return invalid("this session's sandbox is not usable (%s) %s", x.Status, x.Error)
 	case e.AgentRef == "":

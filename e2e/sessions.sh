@@ -120,6 +120,9 @@ http_is "bob cannot rename alice's session" 404 bob -X POST -H 'X-Cot-Request: 1
 http_is "bob cannot mark alice's session as seen" 404 bob -X POST -H 'X-Cot-Request: 1' "http://$WEB/api/v1/sessions/$SID/seen"
 http_is "bob cannot send alice's waiting messages" 404 bob -X POST -H 'X-Cot-Request: 1' "http://$WEB/api/v1/sessions/$SID/queue/q1/send"
 http_is "bob cannot remove alice's waiting messages" 404 bob -X DELETE -H 'X-Cot-Request: 1' "http://$WEB/api/v1/sessions/$SID/queue/q1"
+http_is "bob cannot remove the files of alice's session" 404 bob -X POST -H 'X-Cot-Request: 1' "http://$WEB/api/v1/sessions/$SID/free"
+http_is "a session in use keeps its files" 400 alice -X POST -H 'X-Cot-Request: 1' "http://$WEB/api/v1/sessions/$SID/free"
+check "the admin sees the size of alice's session, not which one it is" bash -c "curl -s http://$WEB/api/v1/storage | grep -q '\"others\": *1' && ! curl -s http://$WEB/api/v1/storage | grep -q $SID"
 IMG=$(runuser -u alice -- curl -sN --max-time 3 "http://$WEB/api/v1/sessions/$SID/events" | sed -n 's/.*"images": *\["\([^"]*\)".*/\1/p' | head -1 || true) # the stream never ends
 http_is "alice sees the image she sent" 200 alice "http://$WEB/api/v1/sessions/$SID/images/${IMG:-none}"
 http_is "bob cannot see alice's image" 404 bob "http://$WEB/api/v1/sessions/$SID/images/${IMG:-none}"

@@ -100,6 +100,10 @@ type Service struct {
 	pushKeyMu  sync.Mutex
 	prChecks   prChecks
 	following  sync.Map // store.Follow keys that are being checked
+	// For tests: replace roomWait and unusedFor.
+	RoomWait  time.Duration
+	UnusedFor time.Duration
+	storage   storageState
 
 	liveOnce    sync.Once
 	live        *live
@@ -219,6 +223,17 @@ func (s *Service) Reconcile(ctx context.Context) error {
 				s.discardSandbox(ctx, x)
 				continue
 			}
+		}
+		if x.Status == store.SandboxFreed {
+			if ok { // cotd stopped before it was deleted
+				s.unopen(ctx, x)
+			}
+			continue
+		}
+		if s.halfOpen(ctx, x) {
+			s.unopen(ctx, x)
+			s.endSessions(ctx, x, "Session ended: opening it again was interrupted")
+			continue
 		}
 		switch {
 		case !ok:
@@ -732,6 +747,7 @@ func (s *Service) placeSandbox(ctx context.Context, actor *store.User, t *store.
 		}
 		return best
 	}
+	// A machine without storage for another sandbox comes last.
 	pick, pickScore := "", -1
 	for _, r := range rs {
 		local := r.Mode != store.RunnerRemote
@@ -739,6 +755,9 @@ func (s *Service) placeSandbox(ctx context.Context, actor *store.User, t *store.
 			continue
 		}
 		sc := score(r.ID)
+		if !s.storageFull(r.ID) {
+			sc += 3
+		}
 		if pick == "" || sc > pickScore || sc == pickScore && busy[r.ID] < busy[pick] {
 			pick, pickScore = r.ID, sc
 		}
@@ -783,6 +802,9 @@ func (s *Service) SetSandboxRunning(ctx context.Context, actor *store.User, name
 	x, err := s.ownSandbox(ctx, actor, name)
 	if err != nil {
 		return nil, err
+	}
+	if x.Status == store.SandboxFreed {
+		return nil, errFreed()
 	}
 	if run {
 		if x.Status != store.SandboxRunning {

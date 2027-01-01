@@ -18,6 +18,7 @@ import { Details, useCopyBranch } from "../components/Details";
 import { ForkModal } from "../components/Fork";
 import { BringBackModal, ContinueModal } from "../components/Handoff";
 import { PlaceIcon } from "../components/rows";
+import { filesFreed, FreedPanel, StorageNote } from "../components/Storage";
 import { SharedLink } from "../components/SharedLink";
 import { hostOf, SideContext, useCloud, useCloudSessions, useCloudTrouble, useShared } from "../lib/cloud";
 import { useAgentName } from "../components/Options";
@@ -306,7 +307,7 @@ function SessionView({ id }: { id: string }) {
       {details && <div className="col-start-2 row-start-2 min-h-0 overflow-y-auto pt-1 pr-3 pb-3"><Details s={s} related={related} usageRef={setUsageSlot} onContinue={s.folder && !s.moved ? () => setDialog("continue") : undefined} onBring={original && !s.moved ? () => setDialog("bring") : undefined} /></div>}
       {panelOpen && (
         <SidePanel width={side.width} change={side.change} className="col-start-1 row-start-2 xl:col-start-2 xl:row-span-2 xl:row-start-1">
-          {changes ? <ChangesPanel key={id} s={s} /> : files ? <FilesPanel key={id} s={s} /> : preview ? <PreviewPanel key={id} s={s} /> : planOpen ? <PlanPanel plan={plan} /> : <SessionTerminal key={id} id={id} />}
+          {filesFreed(s) && !planOpen ? <FreedPanel title={changes ? "Changes" : files ? "Files" : preview ? "Preview" : "Terminal"} /> : changes ? <ChangesPanel key={id} s={s} /> : files ? <FilesPanel key={id} s={s} /> : preview ? <PreviewPanel key={id} s={s} /> : planOpen ? <PlanPanel plan={plan} /> : <SessionTerminal key={id} id={id} />}
         </SidePanel>
       )}
       {dialog === "delete" && <DeleteSessionModal s={s} onClose={() => setDialog(null)} />}
@@ -373,6 +374,7 @@ export function SessionList() {
       <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-1" data-testid="session-list">
         <ErrorText error={q.error} />
         <CloudNote />
+        <StorageNote />
         {q.data?.length === 0 && <p className="px-2 py-2 text-ink-soft">No sessions yet.</p>}
         {groups.map((g) => {
           const list = found.filter(g.has);

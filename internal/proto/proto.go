@@ -35,6 +35,7 @@ const (
 	KindSessionStarted  = "session.started"
 	KindSessionEnded    = "session.ended"
 	KindSystemNotice    = "system.notice"
+	KindFilesFreed      = "session.files_freed" // from cotd: a TextPayload
 	KindCommandsUpdated = "session.commands"
 	KindConfigUpdated   = "session.config" // model, effort, ... (ConfigPayload)
 	KindTitle           = "session.title"  // the agent named the session (TitlePayload)

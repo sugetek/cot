@@ -174,10 +174,23 @@ func (s *Service) prompt(ctx context.Context, actor *store.User, id, text string
 	if err != nil {
 		return false, err
 	}
-	if working(e.Status) {
+	if x, err = s.Store.GetSandboxByID(ctx, x.ID); err != nil {
+		s.dropMessage(ctx, id, m)
+		return false, err
+	}
+	// Making a sandbox can take minutes: the message waits in the queue.
+	freed := x.Status == store.SandboxFreed
+	if working(e.Status) || freed {
 		if err := s.Store.Enqueue(ctx, id, m); err != nil {
 			s.dropMessage(ctx, id, m)
 			return false, err
+		}
+		if freed {
+			if err := s.reopen(ctx, actor, x, e); err != nil {
+				_, _ = s.Store.TakeQueued(context.WithoutCancel(ctx), id, m.ID)
+				s.dropMessage(ctx, id, m)
+				return false, err
+			}
 		}
 		s.publishQueue(id)
 		return true, nil
@@ -364,6 +377,12 @@ func (s *Service) SendQueued(ctx context.Context, actor *store.User, id, message
 		l.sendNext[id] = messageID
 		l.mu.Unlock()
 		return s.agentDo(ctx, x, "POST", "/v1/sessions/"+e.AgentRef+"/cancel", nil, nil)
+	}
+	if x, err = s.Store.GetSandboxByID(ctx, x.ID); err != nil {
+		return err
+	}
+	if x.Status == store.SandboxFreed { // it failed to open again before
+		return s.reopen(ctx, actor, x, e)
 	}
 	m, err := s.Store.TakeQueued(ctx, id, messageID)
 	if err != nil {

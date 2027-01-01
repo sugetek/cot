@@ -182,6 +182,7 @@ function reduce(s: State, e: SessionEvent): State {
       push({ t: "memory", key, action: p.action, id: p.id, text: p.text, before: p.before, project: p.project });
       return next;
     case "system.notice":
+    case "session.files_freed":
       push({ t: "notice", key, text: p.text, level: p.level });
       return next;
     case "turn.completed":
