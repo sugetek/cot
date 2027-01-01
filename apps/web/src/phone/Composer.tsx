@@ -4,6 +4,7 @@ import { Quotes } from "../components/Quotes";
 import { Queue } from "../components/Composer";
 import { Chevron, cx, ErrorText, floatCls, quietStopCls, sendCls, SendIcon, Spinner, StopIcon } from "../components/ui";
 import type { QueuedMessage, Command } from "../lib/api";
+import { phoneAccept } from "../lib/attachments";
 import { useComposer } from "../lib/composer";
 import { useShortcut } from "../lib/keys";
 import { iconCls, PlusIcon } from "./Bar";
@@ -11,13 +12,13 @@ import { sends, useGrow } from "./field";
 import { Divider, Row, Sheet } from "./Sheet";
 
 // One line until there is more to write. What a message rarely needs, such as
-// images or another model, is behind "+".
+// files or another model, is behind "+".
 export function Composer({ id, status, running, commands, queue, onStop, stopping, asks, lost, broken, children }: {
   id: string; status?: string; running: boolean; commands: Command[]; queue: QueuedMessage[]; onStop: () => void; stopping: boolean;
   asks?: boolean; lost?: boolean; broken?: boolean; // as in the desktop's
   children?: ReactNode; // rows under "+"
 }) {
-  const { box, text, img, quotes, unquote, send, starting, submit, edit, empty, canStop, options, sel, accept, change, setAt, suggestKey } = useComposer({ id, status, running, commands });
+  const { box, text, att, quotes, unquote, send, starting, submit, edit, empty, canStop, options, sel, accept, change, setAt, suggestKey } = useComposer({ id, status, running, commands });
   const [more, setMore] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const files = useRef<HTMLInputElement>(null);
@@ -28,7 +29,7 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
   return (
     <div className="shrink-0 px-3 pt-1 pb-2.5">
       <div className="relative">
-        {(send.error || img.error) && <div className="mb-2"><ErrorText error={send.error ?? img.error} /></div>}
+        {(send.error || att.error) && <div className="mb-2"><ErrorText error={send.error ?? att.error} /></div>}
         {queue.length > 0 && !starting && (
           <button type="button" aria-haspopup="dialog" className="mb-1.5 flex min-h-11 w-full items-center rounded-tile px-3 text-left text-ink-soft shadow-hairline active:bg-fill-hover" onClick={() => setWaiting(true)}>
             <span className="min-w-0 flex-1 truncate">{queue.length === 1 ? "1 message waiting" : `${queue.length} messages waiting`}</span><Chevron open={false} />
@@ -46,11 +47,11 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
             ))}
           </ul>
         )}
-        <div className="glass p-1 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft" {...img.drop}>
-          <Attachments images={img.images} onRemove={img.remove} />
+        <div className="glass p-1 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft" {...att.drop}>
+          <Attachments list={att.list} onRemove={att.remove} />
           <Quotes quotes={quotes} onRemove={unquote} />
           <div className="flex items-end">
-            <button type="button" aria-label="Images and options" aria-haspopup="dialog" className={cx(iconCls, "rounded-pill!")} onClick={() => setMore(true)}><PlusIcon /></button>
+            <button type="button" aria-label="Files and options" aria-haspopup="dialog" className={cx(iconCls, "rounded-pill!")} onClick={() => setMore(true)}><PlusIcon /></button>
             <textarea ref={box} aria-label="Message" rows={1} enterKeyHint="enter" className="min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-prose leading-6 outline-none"
               disabled={broken} placeholder={broken ? "This session cannot run any more" : starting ? "Setting up…" : running ? "Add a message for later" : "Message the agent"}
               value={text} onChange={(e) => change(e.target.value, e.target.selectionStart)} onSelect={(e) => setAt(e.currentTarget.selectionStart)}
@@ -67,16 +68,16 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
           </div>
         </div>
       </div>
-      {/* Outside the sheet, which closes before the pictures come. */}
-      <ImageInput input={files} onFiles={img.add} />
+      {/* Outside the sheet, which closes before the files come. */}
+      <FileInput input={files} onFiles={att.add} />
       {waiting && queue.length > 0 && (
         <Sheet title="Waiting messages" onClose={() => setWaiting(false)}>
           <div className="px-1"><Queue id={id} queue={queue} running={running} onEdit={async (m) => { await edit(m); setWaiting(false); }} /></div>
         </Sheet>
       )}
       {more && (
-        <Sheet title="Images and options" onClose={() => setMore(false)}>
-          <Row label="Add images" onClick={() => { files.current?.click(); setMore(false); }} />
+        <Sheet title="Files and options" onClose={() => setMore(false)}>
+          <Row label="Add files" onClick={() => { files.current?.click(); setMore(false); }} />
           <Divider />
           {children}
         </Sheet>
@@ -85,7 +86,7 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
   );
 }
 
-export function ImageInput({ input, onFiles }: { input: React.RefObject<HTMLInputElement | null>; onFiles: (f: File[]) => void }) {
-  return <input ref={input} type="file" hidden multiple accept="image/png,image/jpeg,image/gif,image/webp" data-testid="image-input"
+export function FileInput({ input, onFiles }: { input: React.RefObject<HTMLInputElement | null>; onFiles: (f: File[]) => void }) {
+  return <input ref={input} type="file" hidden multiple accept={phoneAccept} data-testid="file-input"
     onChange={(e) => { onFiles([...(e.target.files ?? [])]); e.target.value = ""; }} />;
 }

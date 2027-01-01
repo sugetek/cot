@@ -16,7 +16,7 @@ var cloudRequests = []string{
 	"GET /sessions/{id}", "DELETE /sessions/{id}",
 	"GET /sessions/{id}/changes", "GET /sessions/{id}/files", "GET /sessions/{id}/work",
 	"GET /sessions/{id}/file", "PUT /sessions/{id}/file",
-	"GET /sessions/{id}/image", "GET /sessions/{id}/images/{image}",
+	"GET /sessions/{id}/image", "GET /sessions/{id}/images/{image}", "GET /sessions/{id}/attachments/{file}",
 	"GET /sessions/{id}/events", "GET /sessions/{id}/terminal",
 	"POST /sessions/{id}/queue/{message}/send", "DELETE /sessions/{id}/queue/{message}",
 	"GET /environments", "GET /environments/{name}",

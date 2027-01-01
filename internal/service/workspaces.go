@@ -90,6 +90,7 @@ type StartSessionReq struct {
 	// Prompt, if set, is sent as soon as the agent is ready.
 	Prompt string        `json:"prompt,omitempty"`
 	Images []proto.Image `json:"images,omitempty"`
+	Files  []NewFile     `json:"files,omitempty"`
 
 	// imported adds the conversation of a session from elsewhere, before the
 	// new one is set up.
@@ -123,7 +124,8 @@ func (s *Service) StartSession(ctx context.Context, actor *store.User, req Start
 			h, req.ModeID, req.Config = f.Harness, "", f.config // the choices were for the other agent
 		}
 	}
-	if req.Prompt, err = checkMessage(req.Prompt, req.Images); err != nil {
+	first, err := checkMessage(Message{Text: req.Prompt, Images: req.Images, Files: req.Files})
+	if err != nil {
 		return nil, err
 	}
 	titleSource := store.TitleUser
@@ -192,9 +194,9 @@ func (s *Service) StartSession(ctx context.Context, actor *store.User, req Start
 	if err == nil && req.imported != nil {
 		err = req.imported(e.ID)
 	}
-	if err == nil && (req.Prompt != "" || len(req.Images) > 0) {
+	if err == nil && !first.empty() {
 		var m store.QueuedMessage
-		if m, err = s.newMessage(ctx, e.ID, req.Prompt, req.Images); err == nil {
+		if m, err = s.newMessage(ctx, e.ID, first); err == nil {
 			err = s.Store.Enqueue(ctx, e.ID, m)
 		}
 	}

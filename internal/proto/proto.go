@@ -200,6 +200,18 @@ type Image struct {
 	Data     []byte `json:"data"` // base64 in JSON
 }
 
+// FileReq puts a file that the user attached where the agent can read it.
+type FileReq struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Data []byte `json:"data"`
+}
+
+// FileRes says where the file is.
+type FileRes struct {
+	Path string `json:"path"`
+}
+
 // PermissionReq answers a permission request. OptionID "" means cancelled.
 type PermissionReq struct {
 	RequestID string `json:"request_id"`

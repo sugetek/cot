@@ -3,7 +3,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { imageURL, sandboxImageURL, type Environment, type Session } from "../lib/api";
+import { sizeText } from "../lib/attachments";
+import { FileIcon } from "./Attachments";
+import { imageURL, sandboxImageURL, type Environment, type SentFile, type Session } from "../lib/api";
 import { useShared } from "../lib/cloud";
 import { deniedCalls, lastIndex, plainError, type Conversation, type EnvChange, type Item, type PlanEntry, type Tool, type ToolContent } from "../lib/conversation";
 import { changedLines, diffTotals } from "../lib/diff";
@@ -377,7 +379,7 @@ function AgentText({ session, text, streaming, answer }: { session: string; text
   );
 }
 
-function UserText({ session, text, images, unsent }: { session: string; text: string; images?: string[]; unsent?: boolean }) {
+function UserText({ session, text, images, files, unsent }: { session: string; text: string; images?: string[]; files?: SentFile[]; unsent?: boolean }) {
   const parts = useMemo(() => quoteParts(text), [text]);
   return (
     <div className={cx("max-w-[80%] rim self-end rounded-card bg-message px-3.5 py-2 text-prose whitespace-pre-wrap [overflow-wrap:anywhere]", unsent && "text-ink-soft")} data-testid={unsent ? undefined : "user-message"}>
@@ -389,6 +391,17 @@ function UserText({ session, text, images, unsent }: { session: string; text: st
             </a>
           ))}
         </div>
+      )}
+      {files && (
+        <ul className={cx("flex flex-wrap gap-1.5", text ? "mt-1 mb-2" : "my-1")} aria-label="Attached files">
+          {files.map((f) => (
+            <li key={f.id} className="flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-control bg-fill px-2" title={f.name}>
+              <FileIcon />
+              <span className="truncate text-label">{f.name}</span>
+              <span className="shrink-0 text-caption text-ink-soft">{sizeText(f.size)}</span>
+            </li>
+          ))}
+        </ul>
       )}
       {parts.map((p, i) => p.quote
         ? <blockquote key={i} className="my-1.5 border-l-2 border-field pl-3 text-ink-soft first:mt-0.5 last:mb-0.5">{p.text}</blockquote>
@@ -522,7 +535,7 @@ export function Messages({ id, c }: { id: string; c: Conversation }) {
       const it = row.item;
       switch (it.t) {
         case "user":
-          return <UserText key={it.key} session={id} text={it.text} images={it.images} />;
+          return <UserText key={it.key} session={id} text={it.text} images={it.images} files={it.files} />;
         case "agent": {
           const after = st.items[row.at + 1];
           return <AgentText key={it.key} session={id} text={it.text} answer={after ? after.t === "user" : !running} />;
@@ -570,7 +583,7 @@ export function Messages({ id, c }: { id: string; c: Conversation }) {
     })}
     {st.live.thought && <Thought text={st.live.thought} live />}
     {st.live.agent && <AgentText session={id} text={st.live.agent} streaming />}
-    {unsent && <UserText session={id} text={unsent.text} images={unsent.images} unsent />}
+    {unsent && <UserText session={id} text={unsent.text} images={unsent.images} files={unsent.files} unsent />}
     {status === "starting" && (
       <div className="flex flex-col gap-2" data-testid="setting-up">
         <div className="flex items-center gap-2 text-ink-soft">

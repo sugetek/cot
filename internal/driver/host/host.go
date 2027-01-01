@@ -138,6 +138,7 @@ func (r *Runner) StartSandbox(_ context.Context, ref, _ string, _ []harness.Harn
 		return err
 	}
 	mgr.Prepare = r.prepare
+	mgr.Files = filepath.Join(r.Dir, ref, "files")
 	i := &instance{folder: s.Folder, mgr: mgr, ln: newPipeListener()}
 	i.srv = &http.Server{Handler: (&agentd.Server{Manager: mgr, Token: s.Token}).Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = i.srv.Serve(i.ln) }()
