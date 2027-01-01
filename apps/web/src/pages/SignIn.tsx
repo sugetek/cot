@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, ErrorText, Panel } from "../components/ui";
+import { Button, ErrorText, Panel, textLinkCls } from "../components/ui";
 import { stopPush } from "../lib/alerts";
 
 // The desktop app's web view cannot sign in with Google itself (Google
@@ -57,7 +57,7 @@ function DesktopSignIn() {
         <p className="mt-4">Finish signing in in your browser. When it asks, check that it shows this code:</p>
         <div className="mt-4 font-mono text-display tracking-wider">{h.code}</div>
         <p className="mt-4 text-ink-soft">
-          The browser did not open? <a className="underline" href={h.url} target="_blank" rel="noreferrer">Open the sign-in page</a>.
+          The browser did not open? <a className={textLinkCls} href={h.url} target="_blank" rel="noreferrer">Open the sign-in page</a>.
         </p>
       </>
     );

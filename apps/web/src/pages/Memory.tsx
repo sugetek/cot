@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { get, put, type MemoryState } from "../lib/api";
-import { Button, Card, cx, ErrorText, Page, Spinner, textareaCls, timeAgo, useToast } from "../components/ui";
+import { Button, Card, cx, ErrorText, LoadError, Page, Spinner, textareaCls, timeAgo, useToast } from "../components/ui";
 
 const example = `- Show me a plan before larger changes.
 - I prefer small commits.
@@ -43,7 +43,7 @@ function Editor({ memory }: { memory: MemoryState }) {
       <form onSubmit={(e) => { e.preventDefault(); if (draft) save.mutate(draft); }}>
         <label htmlFor="memory-text" className="text-label">What Cot remembers</label>
         <p className="mt-0.5 text-caption text-ink-soft">
-          One text about you and your projects. Edit it as you like. Keep secrets out: agents read it as it is.
+          Keep secrets out.
         </p>
         <textarea id="memory-text" className={cx(textareaCls, "mt-3 min-h-80 [field-sizing:content]")} placeholder={example} readOnly={save.isPending}
           value={text} onChange={(e) => setDraft({ text: e.target.value, basedOn: draft?.basedOn ?? memory.updated_at })} />
@@ -75,20 +75,18 @@ export function MemoryPage() {
   const on = to.on ?? !!q.data?.on;
   const learning = to.learning ?? q.data?.learning === "on";
   return (
-    <Page title="Memory" subtitle="A text that your new sessions start with, whichever agent they use. Only you can see it.">
+    <Page title="Memory" subtitle="What your agents know in every new session. Only you can see it.">
       <div className="space-y-2.5">
         {q.isLoading && <Spinner />}
-        <ErrorText error={q.data ? undefined : q.error} />
+        <LoadError what="Your memory" error={q.data ? undefined : q.error} retry={q.refetch} />
         {q.data && (
           <>
             <Card className="divide-y divide-line px-4">
               <Switch label="Use memory" on={on} disabled={turn.isPending} onChange={(on) => turn.mutate({ on })}
-                hint={on ? "Agents get this text and can change it: say “remember that…” in a session. Automations only read it."
-                  : "Off. The text stays here, but new sessions do not get it."} />
+                hint="Say “remember that…” in a session to add to it." />
               {on && q.data.learning && (
                 <Switch label="Learn from your sessions" on={learning} disabled={turn.isPending} onChange={(learning) => turn.mutate({ learning })}
-                  hint={learning ? "When a session has been quiet for a while, its agent reads what you two said and adds what will matter later. This uses a little of your plan with that agent. You see each change in the session and can undo it."
-                    : "Off. The text only changes when you tell an agent to remember something, or edit it here."} />
+                  hint="Agents save useful facts from your sessions. Uses some of your plan." />
               )}
             </Card>
             <Editor memory={q.data} />

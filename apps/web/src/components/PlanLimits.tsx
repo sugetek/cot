@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { AuthStatus, QuotaMeter } from "../lib/api";
 import { useShared } from "../lib/cloud";
 import { GaugeIcon, usageRowCls } from "./rows";
+import { clock } from "../lib/schedule";
 import { cx, Popover } from "./ui";
 
 const isReset = (m: QuotaMeter) => !!m.resetsAt && Date.parse(m.resetsAt) <= Date.now();
@@ -43,22 +44,23 @@ export function useResets(list?: AuthStatus[]) {
   });
 }
 
-const tone = (m: QuotaMeter) =>
-  m.status === "exceeded" || (m.usedPercent ?? 0) >= 100 ? "danger" : m.status === "warning" || (m.usedPercent ?? 0) >= 80 ? "warning" : "ok";
+// From where a figure warns, for the plan and for the context alike.
+export const level = (percent: number) => (percent >= 95 ? "danger" : percent >= 80 ? "warning" : "ok");
+const tone = (m: QuotaMeter) => (m.status === "exceeded" ? "danger" : level(Math.max(m.usedPercent ?? 0, m.status === "warning" ? 80 : 0)));
 
 export function resets(ts?: string) {
   if (!ts || Date.parse(ts) <= Date.now()) return ""; // passed: the next report says anew
   const m = Math.round((Date.parse(ts) - Date.now()) / 60000);
   if (m < 60) return `resets in ${m}m`;
   if (m < 48 * 60) return `resets in ${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`;
-  return `resets ${new Date(ts).toLocaleDateString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}`;
+  return `resets ${new Date(ts).toLocaleDateString(undefined, { weekday: "short", ...clock })}`;
 }
 
 function Bar({ m }: { m?: QuotaMeter }) {
   const t = m ? tone(m) : "ok";
   return (
     <span className="relative inline-block h-1.25 w-14 shrink-0 overflow-hidden rounded-pill bg-fill-hover" aria-hidden>
-      <span className={cx("absolute inset-y-0 left-0 rounded-pill", t === "danger" ? "bg-danger-text" : t === "warning" ? "bg-warning-text" : "bg-ink-medium")}
+      <span className={cx("absolute inset-y-0 left-0 rounded-pill", t === "danger" ? "bg-danger-text" : t === "warning" ? "bg-waiting" : "bg-ink-medium")}
         style={{ width: `${Math.min(100, m?.usedPercent ?? 0)}%` }} />
     </span>
   );
@@ -71,11 +73,11 @@ export function PlanMeters({ a, className }: { a: AuthStatus; className?: string
   return (
     <div className={cx("flex flex-wrap gap-x-5 gap-y-1 text-caption text-ink-soft", className)}>
       {ms.map((m) => (
-        <span key={m.meterId} className="inline-flex items-center gap-2">
+        <span key={m.meterId} className="inline-flex items-center gap-x-2 whitespace-nowrap phone:w-full phone:flex-wrap">
           {m.label ?? m.meterId}
           <Bar m={m} />
           <span className={cx("tabular-nums", tone(m) === "danger" ? "text-danger-text" : tone(m) === "warning" ? "text-warning-text" : "text-ink-medium")}>{Math.round(m.usedPercent!)}%</span>
-          {resets(m.resetsAt)}
+          <span className="empty:hidden phone:basis-full">{resets(m.resetsAt)}</span>
         </span>
       ))}
     </div>
@@ -112,10 +114,10 @@ export function PlanMeter({ harness, inline }: { harness?: string; inline?: bool
   }
   const t = tone(top);
   return (
-    <Popover testId="plan" label={`${a.display_name}: ${top.label ?? "limit"} ${Math.round(top.usedPercent!)}% used`} panelClass="right-0 bottom-full mb-2 w-96 max-w-[calc(100vw-2rem)] p-3.5"
+    <Popover testId="plan" label={`${a.display_name}: ${top.label ?? "limit"} ${Math.round(top.usedPercent!)}% used`} tip={`${top.label ?? "Plan"}: ${Math.round(top.usedPercent!)}% used`} panelClass="right-0 bottom-full mb-2 w-96 max-w-[calc(100vw-2rem)] p-3.5"
       buttonClass={cx("flex items-center gap-1.5 rounded-control px-2 py-1 text-caption tabular-nums transition-colors duration-150 hover:bg-fill hover:text-ink",
         t === "danger" ? "text-danger-text" : t === "warning" ? "text-warning-text" : "text-ink-soft")}
-      button={<><Bar m={top} />{top.label?.replace(/ limit$/, "") ?? "Plan"} {Math.round(top.usedPercent!)}%</>}>
+      button={<><Bar m={top} /><span className="whitespace-nowrap @max-3xl/composer:hidden">{top.label?.replace(/ limit$/, "") ?? "Plan"} {Math.round(top.usedPercent!)}%</span></>}>
       {() => (
         <>
           <p className="text-label">{a.display_name} plan usage</p>

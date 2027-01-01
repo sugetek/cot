@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, Navigate, NavLink, useLocation, useNavigate, useParams } from "react-router";
-import { ApiError, cloudID, get, isCloud, post, serverID, type Session } from "../lib/api";
-import { Badge, barCls, Button, cx, DoneMark, Empty, ErrorText, menuItemCls, Popover, Spinner, timeAgo } from "../components/ui";
+import { ApiError, cloudID, get, isCloud, post, serverID, type Automation, type Session } from "../lib/api";
+import { barCls, Button, cx, DoneMark, Empty, ErrorText, FailedMark, LoadError, menuItemCls, Popover, Spinner, StateDot, timeAgo, upLinkCls } from "../components/ui";
 import { ChangesPanel, PRMark } from "../components/Changes";
-import { SessionBadge } from "../components/Messages";
+import { BrokenNotice, SessionBadge } from "../components/Messages";
 import { PlanPanel, Thread } from "../components/Thread";
 import type { PlanDoc } from "../lib/conversation";
-import { canFork, groups, inCloud, listed, place, repoNames, useOriginal, useRelated, useSeen, useSessions } from "../lib/sessions";
+import { canFork, failureOf, groups, inCloud, listed, place, repoNames, rowLabel, useOriginal, useRelated, useSeen, useSessions } from "../lib/sessions";
 import { DeleteSessionModal, RenameModal } from "../components/SessionDialogs";
 import { FilesPanel } from "../components/Files";
 import { PreviewPanel } from "../components/Preview";
@@ -96,7 +96,7 @@ function Where({ s }: { s: Session }) {
       {s.environment && (
         <SharedLink to={environmentLink(s.environment)} className="flex shrink-0 items-center gap-1 transition-colors duration-150 hover:text-ink" {...tip("Environment settings")}>
           <svg className="size-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden><path d="M8 1.8 13.5 4.8v6.4L8 14.2 2.5 11.2V4.8z" /><path d="M2.5 4.8 8 7.8l5.5-3M8 7.8v6.4" /></svg>
-          {s.environment}
+          {s.environment} environment
         </SharedLink>
       )}
       {s.environment && branch && <span aria-hidden>·</span>}
@@ -156,12 +156,13 @@ function SessionView({ id }: { id: string }) {
   const files = loc.pathname.endsWith("/files");
   const preview = loc.pathname.endsWith("/preview");
   const planOpen = loc.pathname.endsWith("/plan");
-  const q = useQuery({ queryKey: ["session", id], queryFn: () => get<Session>(`/sessions/${id}`), refetchInterval: 5000 });
+  // What the list knows shows at once.
+  const known = useSessions().data?.find((s) => s.id === id);
+  const q = useQuery({ queryKey: ["session", id], queryFn: () => get<Session>(`/sessions/${id}`), refetchInterval: 5000, placeholderData: known });
+  const automation = useQuery({ queryKey: ["automations"], queryFn: () => get<Automation[]>("/automations"), enabled: !!q.data?.automation_id && !isCloud(id) }).data?.find((a) => a.id === q.data?.automation_id);
   const [dialog, setDialog] = useState<"rename" | "delete" | "fork" | "continue" | "bring" | null>(null);
   const nav = useNavigate();
   const related = useRelated(q.data);
-
-  useSeen(q.data);
 
   const side = useSidePanelWidth();
   // Panel bars leave room for the buttons that sit over them.
@@ -181,6 +182,7 @@ function SessionView({ id }: { id: string }) {
   useShortcut("full", () => view.toggle?.(), panelOpen && wide);
   const [chat, setChat] = useState<"line" | "card">("line");
   useEffect(() => { if (!full) setChat("line"); }, [full]);
+  useSeen(q.data, !full || chat === "card");
   const canDetail = roomy && !panelOpen;
   const details = canDetail && wantDetails;
   const [usageSlot, setUsageSlot] = useState<HTMLDivElement | null>(null);
@@ -195,6 +197,17 @@ function SessionView({ id }: { id: string }) {
     ro.observe(grid);
     return () => ro.disconnect();
   });
+  // The panel ends above the line of the floating chat, whatever that holds,
+  // such as an approval.
+  const floatRef = useRef<HTMLDivElement>(null);
+  const ready = !!q.data;
+  useLayoutEffect(() => {
+    const grid = gridRef.current, chatBox = floatRef.current?.querySelector<HTMLElement>("[data-chat=line]");
+    if (!full || chat !== "line" || !grid || !chatBox) return;
+    const o = new ResizeObserver(() => grid.style.setProperty("--chat-space", `${Math.max(64, Math.min(chatBox.offsetHeight, grid.offsetHeight * 0.65))}px`));
+    o.observe(chatBox);
+    return () => { o.disconnect(); grid.style.removeProperty("--chat-space"); };
+  }, [full, chat, ready]);
   // Side panels: the same key opens and closes one.
   const hasRepos = !!q.data?.changes?.repo_count || !!q.data?.changes?.files || changes;
   const panels = [
@@ -273,17 +286,25 @@ function SessionView({ id }: { id: string }) {
   // and the thread, or the thread's place under the header, where the thread
   // floats over it. Both stay mounted in between: the shell goes on.
   return (
-    <div ref={gridRef} className={cx("relative grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]", panelOpen && !full && "grid-cols-[minmax(0,1fr)_var(--side)]!", details && "grid-cols-[minmax(0,1fr)_18.5rem]!")}
+    <div ref={gridRef} className={cx("relative grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]", panelOpen && !full && "grid-cols-[minmax(0,1fr)_var(--side)]!", details && "grid-cols-[minmax(0,1fr)_19rem]!")}
       style={{ "--side": side.column } as React.CSSProperties}>
       {/* Part of the page, not a panel: in the Mac app it is the title bar. */}
       <header data-tauri-drag-region="deep" className={cx(barCls.replace("flex-wrap", "flex-nowrap"), "col-start-1 row-start-1", details && "col-span-2")}>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="flex min-w-0 shrink items-center gap-2 text-ink-soft" title={repoNames(s).join("\n")}>
-              <PlaceIcon cloud={inCloud(s)} /><span className="truncate">{place(s)}</span>
-              {repoNames(s).length > 1 && <span className="shrink-0 text-caption">+{repoNames(s).length - 1}</span>}
-              <span aria-hidden className="mx-0.5">/</span>
-            </span>
+            {/* A run belongs to its automation; where it works is in the details. */}
+            {s.automation_id && !isCloud(id) ? (
+              <span className="flex min-w-0 shrink items-center gap-1.5 text-ink-soft" data-testid="of-automation">
+                <Link to={`/automations/${s.automation_id}`} className={cx(upLinkCls, "min-w-0")} {...tip("Open the automation")}><span className="truncate">{automation?.name ?? "Automation"}</span></Link>
+                <span aria-hidden>/</span>
+              </span>
+            ) : (
+              <span className="flex min-w-0 shrink items-center gap-2 text-ink-soft" title={repoNames(s).join("\n")}>
+                <PlaceIcon cloud={inCloud(s)} /><span className="truncate">{place(s)}</span>
+                {repoNames(s).length > 1 && <span className="shrink-0 text-caption">+{repoNames(s).length - 1}</span>}
+                <span aria-hidden className="mx-0.5">/</span>
+              </span>
+            )}
             <h1 className="min-w-12 shrink-[0.5] truncate text-title" title={s.title}>{s.title || "New session"}</h1>
             <Popover label="Session menu" tip="Fork, rename, delete and details" panelClass="top-full left-0 mt-1 w-72 p-1.5"
               buttonClass="grid size-6 shrink-0 place-items-center rounded-code text-ink-soft transition-colors duration-150 hover:bg-fill hover:text-ink"
@@ -300,7 +321,7 @@ function SessionView({ id }: { id: string }) {
                 </>
               )}
             </Popover>
-            <span className="ml-1 shrink-0"><SessionBadge s={s.status} /></span>
+            <span className="ml-1 shrink-0"><SessionBadge s={s} /></span>
           </div>
           {!details && <Where s={s} />}
         </div>
@@ -323,16 +344,15 @@ function SessionView({ id }: { id: string }) {
           {planPanel.there && <Link {...toggle("/plan", planOpen, undefined, "Plan")}><PlanIcon /></Link>}
         </nav>
       </header>
-      <div className={cx("col-start-1 row-start-2 min-h-0", full ? "pointer-events-none @container/float z-20 flex items-end justify-center" : "flex flex-col")}>
-        {!full && s.workspace_status === "error" && (
-          <div className="px-4"><ErrorText error="This session's copy of the environment is broken. You can still read the conversation." /></div>
-        )}
+      <div ref={floatRef} className={cx("col-start-1 row-start-2 min-h-0", full ? "pointer-events-none @container/float z-20 flex items-end justify-center" : "flex flex-col")}>
         <div className={full ? "contents" : "min-h-0 flex-1"}><Thread key={id} id={id} onPlan={setPlan} details={details} usageSlot={usageSlot} panelOpen={panelOpen} planShown={planOpen} float={full ? chat : undefined} onFloat={setChat} onShowPlan={() => nav(`/sessions/${id}/plan`)} /></div>
       </div>
-      {details && <div className="col-start-2 row-start-2 min-h-0 overflow-y-auto pt-1 pr-3 pb-3"><Details s={s} related={related} usageRef={setUsageSlot} onContinue={s.folder && !s.moved ? () => setDialog("continue") : undefined} onBring={original && !s.moved ? () => setDialog("bring") : undefined} /></div>}
+      {details && <div className="col-start-2 row-start-2 min-h-0 overflow-y-auto pt-1 pr-3 pb-6 pl-2"><Details s={s} related={related} usageRef={setUsageSlot} onContinue={s.folder && !s.moved ? () => setDialog("continue") : undefined} onBring={original && !s.moved ? () => setDialog("bring") : undefined} /></div>}
       {panelOpen && (
         <PanelView.Provider value={view}>
         <SidePanel width={side.width} change={side.change} full={full} className={full ? "col-start-1 row-start-2" : "col-start-2 row-span-2 row-start-1"}>
+          {/* With the chat as a line, its notice is not on the screen. */}
+          {full && s.workspace_status === "error" && <BrokenNotice s={s} className="p-3" />}
           {filesFreed(s) && !planOpen ? <FreedPanel title={changes ? "Changes" : files ? "Files" : preview ? "Preview" : "Terminal"} /> : changes ? <ChangesPanel key={id} s={s} /> : files ? <FilesPanel key={id} s={s} /> : preview ? <PreviewPanel key={id} s={s} /> : planOpen ? <PlanPanel plan={plan} /> : <SessionTerminal key={id} id={id} />}
         </SidePanel>
         </PanelView.Provider>
@@ -353,9 +373,11 @@ function SessionRow({ s }: { s: Session }) {
   const repos = repoNames(s);
   const pr = s.changes?.git?.find((r) => r.pr)?.pr;
   const step = (waiting || busy) && s.step;
+  const why = waiting || busy || s.moved ? "" : failureOf(s);
+  const age = timeAgo(s.active_at);
   return (
     <NavLink
-      to={`/sessions/${s.id}`} title={[title, ...(step ? [step] : []), ...repos, ...(s.folder && !s.moved ? [s.folder] : [])].join("\n")}
+      to={`/sessions/${s.id}`} aria-label={rowLabel(s, age)} title={[title, ...(step ? [step] : []), ...(why ? [why] : []), ...repos, ...(s.folder && !s.moved ? [s.folder] : [])].join("\n")}
       className={({ isActive }) => cx("block rounded-control px-2 py-2 transition-colors duration-150", isActive ? "rim bg-selected" : "hover:bg-fill")}
     >
       {({ isActive }) => {
@@ -365,15 +387,14 @@ function SessionRow({ s }: { s: Session }) {
             <div className="flex items-center gap-2 text-caption text-ink-soft">
               <PlaceIcon cloud={inCloud(s)} />
               <span className="min-w-0 flex-1 truncate" data-testid="repos">{s.moved ? `On ${s.moved.name}` : repos.join(", ") || "No repository"}</span>
-              <span className="shrink-0 tabular-nums">{timeAgo(s.active_at).replace(" ago", "")}</span>
+              <span className="shrink-0 tabular-nums">{age.replace(" ago", "")}</span>
               {/* Only a mark: the group's heading says it in words. */}
-              {waiting || busy ? <span aria-hidden className={cx("size-1.5 shrink-0 rounded-full", waiting ? "bg-warning-text" : "animate-live bg-live")} /> : done && <DoneMark />}
+              {waiting || busy ? <StateDot waiting={waiting} /> : why ? <FailedMark label={why} /> : done && <DoneMark />}
             </div>
             <div className="mt-0.5 flex items-center gap-2">
               <span className={cx("min-w-0 flex-1 truncate text-body", isActive || done || waiting ? "font-medium" : "text-ink-medium")}>{title}</span>
               {pr && <PRMark pr={pr} />}
             </div>
-            {s.workspace_status === "error" && <div className="mt-1"><Badge status="error">Broken</Badge></div>}
           </>
         );
       }}
@@ -399,7 +420,7 @@ export function SessionList() {
   return (
     <>
       <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-1" data-testid="session-list">
-        <ErrorText error={q.error} />
+        {!q.data && <LoadError what="The sessions" error={q.error} />}
         <CloudNote />
         <StorageNote />
         {q.data && found.length === 0 && <p className="px-2 py-2 text-ink-soft">No sessions yet.</p>}

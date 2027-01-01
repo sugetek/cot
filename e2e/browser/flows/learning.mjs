@@ -16,7 +16,7 @@ export default async function ({ page, url, shot, step }) {
   await page.getByRole("button", { name: "Don’t learn from this session" }).waitFor();
   await shot("66-learning-menu");
   await page.getByRole("button", { name: "Don’t learn from this session" }).click();
-  await page.getByText("Cot does not learn from this session").waitFor();
+  await page.getByText("Learning is off for this session").waitFor();
   await sessionMenu(page, "Learn from this session");
   step("a session can be left out of learning and taken back in");
 
@@ -24,9 +24,9 @@ export default async function ({ page, url, shot, step }) {
   const learn = page.getByRole("switch", { name: /Learn from your sessions/ });
   await shot("67-learning-switch");
   await learn.click();
-  await page.getByText("The text only changes when you tell an agent").waitFor();
+  await page.getByRole("switch", { name: /Learn from your sessions/, checked: false, disabled: false }).waitFor();
   await learn.click();
-  await page.getByText("its agent reads what you two said").waitFor();
+  await page.getByRole("switch", { name: /Learn from your sessions/, checked: true, disabled: false }).waitFor();
   step("learning turned off and on for all sessions");
 
   await page.goto(`${url}/sessions/${process.env.LEARN_SID}`);

@@ -119,7 +119,7 @@ func (s *Service) SetMemory(ctx context.Context, actor *store.User, text, basedO
 		}
 	}
 	if !ok {
-		return fmt.Errorf("%w: the memory changed while you were editing it, in a session or another window. Copy your changes, discard them here to see the latest text, and make them again", store.ErrConflict)
+		return fmt.Errorf("%w: the memory changed while you were editing it. Copy your changes, then discard them to see the latest text", store.ErrConflict)
 	}
 	s.auditMemory(ctx, actor, "")
 	return nil
@@ -212,13 +212,13 @@ func (s *Service) checkMemory(ctx context.Context, owner *store.User, text strin
 	n := utf8.RuneCountInString(text)
 	switch {
 	case n > maxMemory:
-		return "", invalid("the memory has at most %d characters, and this makes it %d; shorten it or delete what no longer matters", maxMemory, n)
+		return "", invalid("the memory has room for %d characters, and this makes it %d; shorten it", maxMemory, n)
 	case !utf8.ValidString(text) || strings.ContainsFunc(text, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }):
 		return "", invalid("the memory is plain text")
 	case strings.Contains(strings.ToLower(text), "cot-memory>"):
 		return "", invalid("the memory cannot contain the mark that Cot puts around it")
 	case keyLike.MatchString(text):
-		return "", invalid("this looks like it has a key or token in it. Save that in Settings → Secrets, and leave it out of the memory")
+		return "", invalid("this looks like it has a key in it. Keep keys in Settings → Secrets")
 	}
 	env := ""
 	if x != nil {

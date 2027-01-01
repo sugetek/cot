@@ -21,7 +21,7 @@ export function useLearning(s: Session) {
     onSuccess: (_, on) => {
       qc.invalidateQueries({ queryKey: ["session", s.id] });
       qc.invalidateQueries({ queryKey: ["sessions"] });
-      toast(on ? "Cot learns from what is said here from now on" : "Cot does not learn from this session");
+      toast(on ? "Learning is on for this session" : "Learning is off for this session");
     },
     onError: (e) => toast((e as Error).message, "error"),
   });

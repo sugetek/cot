@@ -87,9 +87,9 @@ export default async function ({ page, url, shot, step }) {
   await page.setViewportSize(size);
   const use = page.getByRole("switch", { name: /Use memory/ });
   await use.click();
-  await page.getByText("new sessions do not get it").waitFor();
+  await page.getByRole("switch", { name: /Use memory/, checked: false, disabled: false }).waitFor();
   await use.click();
-  await page.getByText("Agents get this text").waitFor();
+  await page.getByRole("switch", { name: /Use memory/, checked: true, disabled: false }).waitFor();
   await save("");
   step("memory turned off and on, and emptied");
 

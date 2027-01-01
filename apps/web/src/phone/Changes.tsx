@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link, useNavigate } from "react-router";
-import { CommentText, LARGE, Repo, Totals } from "../components/Changes";
-import { Button, Chevron, cx, ErrorText, Spinner, textareaCls } from "../components/ui";
+import { CommentText, FOLDED, LARGE, Repo, showFile, Totals, type FileView } from "../components/Changes";
+import { Button, Chevron, cx, LoadError, quietPillCls, Spinner, textareaCls } from "../components/ui";
 import type { Session } from "../lib/api";
-import { useChanges, type Review } from "../lib/changes";
+import { useChanges } from "../lib/changes";
 import { isOn, lineOf } from "../lib/comments";
-import type { DiffFile, DiffLine } from "../lib/patch";
+import type { DiffLine } from "../lib/patch";
 import { baseName } from "../lib/sessions";
 import { Back, Bar, below, iconCls, MoreIcon } from "./Bar";
 import { Row, SelectRow, Sheet } from "./Sheet";
@@ -13,8 +14,10 @@ import { Row, SelectRow, Sheet } from "./Sheet";
 export function ChangesScreen({ s }: { s: Session }) {
   const home = `/sessions/${s.id}`;
   const nav = useNavigate();
-  const { q, repos, scope, setScope, reload, review, send, discard } = useChanges(s, () => nav(home, { replace: true }));
+  const { q, repos, files, count, scope, setScope, reload, review, send, discard } = useChanges(s, () => nav(home, { replace: true }));
   const [more, setMore] = useState(false);
+  const [names, setNames] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
   const n = review.comments.length;
   return (
     <div className="flex h-full flex-col" data-testid="changes">
@@ -27,11 +30,12 @@ export function ChangesScreen({ s }: { s: Session }) {
         {q.isFetching && <Spinner className="size-4 shrink-0 text-ink-soft" />}
         <button type="button" aria-label="More" aria-haspopup="dialog" className={iconCls} onClick={() => setMore(true)}><MoreIcon /></button>
       </Bar>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pt-1 pb-6">
+      <div ref={list} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pt-1 pb-6">
         {q.isLoading && <p className="flex items-center gap-2 py-3 text-ink-soft"><Spinner /> {s.workspace_status === "running" ? "Looking for changes…" : "Opening the environment…"}</p>}
-        {q.error && <div className="space-y-2 py-2"><ErrorText error={q.error} /><Button size="sm" onClick={reload}>Try again</Button></div>}
+        <LoadError what="The changes" error={q.error} retry={q.refetch} className="mt-2" />
+        {count > 1 && <button type="button" aria-haspopup="dialog" className={cx(quietPillCls, "-mx-1 text-ink-soft")} onClick={() => setNames(true)}>{count} files<Chevron open={false} className="rotate-90" /></button>}
         {q.data && repos.length === 0 && <p className="py-3 text-ink-soft">This session has no Git repositories.</p>}
-        {repos.map((r) => <Repo key={r.path} s={s} r={r} review={review} File={FileDiff} />)}
+        {repos.map((r, i) => <Repo key={r.path} s={s} r={r} files={files[i]} folded={count > FOLDED} review={review} File={FileDiff} />)}
       </div>
       {n > 0 && (
         <div className="flex shrink-0 items-center gap-2 border-t border-line px-3 py-2" data-testid="review">
@@ -39,6 +43,17 @@ export function ChangesScreen({ s }: { s: Session }) {
           <Button variant="ghost" disabled={send.isPending} onClick={discard}>Discard</Button>
           <Button variant="primary" busy={send.isPending} disabled={s.status === "starting"} onClick={() => send.mutate()}>Send to the agent</Button>
         </div>
+      )}
+      {names && (
+        <Sheet title={`${count} files`} heading onClose={() => setNames(false)}>
+          {repos.map((r, i) => files[i].length > 0 && (
+            <div key={r.path}>
+              {repos.length > 1 && <p className="px-3 pt-2 text-caption font-medium text-ink-soft">{r.name}</p>}
+              {files[i].map((f) => <Row key={f.path} label={baseName(f.path)} note={<Totals c={{ additions: f.adds, deletions: f.dels }} />}
+                onClick={() => { flushSync(() => setNames(false)); showFile(list.current, r.path, f.path); }} />)}
+            </div>
+          ))}
+        </Sheet>
       )}
       {more && (
         <Sheet title="Changes" onClose={() => setMore(false)}>
@@ -53,16 +68,16 @@ export function ChangesScreen({ s }: { s: Session }) {
 // Long lines wrap, so that nothing scrolls sideways. One column of numbers:
 // the new ones, and the old ones of removed lines. A tap on a line comments
 // on it. The name stays in view while its lines scroll by.
-function FileDiff({ f, repo, session, review }: { f: DiffFile; repo: string; session: string; review: Review }) {
+function FileDiff({ f, repo, session, review, folded }: Parameters<FileView>[0]) {
   const comments = review.comments.filter((c) => c.repo === repo && c.file === f.path);
-  const [open, setOpen] = useState(f.lines.length <= LARGE || comments.length > 0);
+  const [open, setOpen] = useState((!folded && f.lines.length <= LARGE) || comments.length > 0);
   const [writing, setWriting] = useState<DiffLine | null>(null);
   const name = baseName(f.path);
   const dir = f.path.slice(0, -name.length - 1);
   return (
     <div className="on-machine -mx-3 bg-machine text-machine-ink" data-testid="file-diff">
       <div className="sticky -top-1 z-10 flex items-center border-y border-machine-line bg-machine">
-        <button type="button" className="flex min-h-12 min-w-0 flex-1 items-center gap-2 py-1 pr-2 pl-3 text-left" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button type="button" className="flex min-h-12 min-w-0 flex-1 items-center gap-2 py-1 pr-2 pl-3 text-left" aria-expanded={open} data-file-head={`${repo}/${f.path}`} onClick={() => setOpen(!open)}>
           <Chevron open={open} className="text-machine-ink-soft" />
           <span className="min-w-0 flex-1">
             <span className="block truncate font-mono text-code-small">{name}</span>

@@ -359,7 +359,7 @@ func (s *Service) SetSessionLearning(ctx context.Context, actor *store.User, id 
 		return err
 	}
 	if e.Learning == "" {
-		return invalid("Cot never learns from this session: an automation started it, or it works in a folder of your computer")
+		return invalid("Cot cannot learn from this session")
 	}
 	return s.Store.SetNoLearning(ctx, id, !on)
 }

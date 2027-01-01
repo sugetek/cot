@@ -35,11 +35,13 @@ type AutomationRun struct {
 	// What the session is now; all empty once it is deleted.
 	SessionStatus string `json:"session_status,omitempty"`
 	SessionTitle  string `json:"session_title,omitempty"`
-	Unread        bool   `json:"unread,omitempty"` // finished since the user last looked
-	Trigger       string `json:"trigger"`          // schedule|manual|github|slack
-	Detail        string `json:"detail,omitempty"`
-	Error         string `json:"error,omitempty"`
-	StartedAt     string `json:"started_at"`
+	// Why the session did not start, or why its last turn failed.
+	SessionFailure string `json:"session_failure,omitempty"`
+	Unread         bool   `json:"unread,omitempty"` // finished since the user last looked
+	Trigger        string `json:"trigger"`          // schedule|manual|github|slack
+	Detail         string `json:"detail,omitempty"`
+	Error          string `json:"error,omitempty"`
+	StartedAt      string `json:"started_at"`
 }
 
 const automationCols = `id, owner_id, name, schedule, timezone, enabled, spec, next_run_at, created_at, updated_at,
@@ -216,7 +218,7 @@ func (s *Store) ListAutomationRuns(ctx context.Context, automationID string, lim
 // ListAutomationRunsBefore lists the latest runs with id < before, newest
 // first.
 func (s *Store) ListAutomationRunsBefore(ctx context.Context, automationID string, before int64, limit int) ([]*AutomationRun, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT r.id, r.automation_id, r.session_id, coalesce(e.status, ''), coalesce(e.title, ''), coalesce(e.unread, FALSE), r.trigger, r.detail, r.error, r.started_at
+	rows, err := s.db.QueryContext(ctx, `SELECT r.id, r.automation_id, r.session_id, coalesce(e.status, ''), coalesce(e.title, ''), coalesce(e.failure, ''), coalesce(e.unread, FALSE), r.trigger, r.detail, r.error, r.started_at
 		FROM automation_runs r LEFT JOIN sessions e ON e.id = r.session_id
 		WHERE r.automation_id=? AND r.id<? ORDER BY r.id DESC LIMIT ?`, automationID, before, limit)
 	if err != nil {
@@ -226,7 +228,7 @@ func (s *Store) ListAutomationRunsBefore(ctx context.Context, automationID strin
 	out := []*AutomationRun{}
 	for rows.Next() {
 		var r AutomationRun
-		if err := rows.Scan(&r.ID, &r.AutomationID, &r.SessionID, &r.SessionStatus, &r.SessionTitle, &r.Unread, &r.Trigger, &r.Detail, &r.Error, &r.StartedAt); err != nil {
+		if err := rows.Scan(&r.ID, &r.AutomationID, &r.SessionID, &r.SessionStatus, &r.SessionTitle, &r.SessionFailure, &r.Unread, &r.Trigger, &r.Detail, &r.Error, &r.StartedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, &r)

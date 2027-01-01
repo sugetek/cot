@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
-import { Button, Card, ConfirmModal, cx, ErrorText, Page, Spinner, timeAgo, useToast } from "../components/ui";
+import { Button, Card, ConfirmModal, cx, ErrorText, Page, Spinner, timeAgo, useToast, LoadError, SectionTitle } from "../components/ui";
 import { post, type MachineStorage, type SessionStorage } from "../lib/api";
 import { useMe } from "../lib/hooks";
 import { bytes, useStorage } from "../lib/storage";
@@ -19,11 +19,11 @@ function Meter({ m }: { m: MachineStorage }) {
       {m.total > 0 && (
         <div role="meter" aria-label={`Storage of ${m.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100)}
           className="mt-2 h-1.5 overflow-hidden rounded-pill bg-fill-hover">
-          <div className={cx("h-full rounded-pill", m.state === "full" ? "bg-danger-text" : m.state === "high" ? "bg-warning-text" : "bg-ink-medium")} style={{ width: percent(Math.min(1, part)) }} />
+          <div className={cx("h-full rounded-pill", m.state === "full" ? "bg-danger-text" : m.state === "high" ? "bg-waiting" : "bg-ink-medium")} style={{ width: percent(Math.min(1, part)) }} />
         </div>
       )}
       {m.state === "full" ? (
-        <p className="mt-2 text-caption text-danger-text">New sessions cannot start here, and automations wait while no machine has room. Free up or delete sessions below, or ask an admin for a larger disk.</p>
+        <p className="mt-2 text-caption text-danger-text">New sessions cannot start here, and automations wait while no machine has room. Free up sessions below, open one to delete it, or ask an admin for a larger disk.</p>
       ) : m.total > 0 && (
         <p className="mt-2 text-caption text-ink-soft">
           From {percent(m.clean_at)}, Cot removes environment builds and then the files of finished sessions that nobody used for a week. At {percent(m.full_at)}, no new sessions start.
@@ -48,37 +48,33 @@ function Line({ name, note, size, children }: { name: React.ReactNode; note: str
   );
 }
 
-const headCls = "px-4 pt-3.5 pb-1 text-caption font-medium text-ink-soft";
-
 function Machine({ m, named, onFree }: { m: MachineStorage; named: boolean; onFree: (s: SessionStorage) => void }) {
   return (
     <section>
-      {named && <h2 className="mb-2 text-title">{m.name}</h2>}
+      {named && <h2 className="mb-2 text-heading">{m.name}</h2>}
       {m.error ? <ErrorText error={`Cot could not ask this machine: ${m.error}`} /> : (
-        <Card className="divide-y divide-line">
-          <Meter m={m} />
-          <div className="pb-1.5">
-            <h3 className={headCls}>Your sessions</h3>
-            {m.sessions.length === 0 && <p className="px-4 pt-1 pb-2.5 text-ink-soft">None with files here.</p>}
-            {m.sessions.map((s) => (
-              <Line key={s.id} size={s.size} note={[`used ${timeAgo(s.active_at)}`, s.kept].filter(Boolean).join(" · ")}
-                name={<Link className="hover:underline hover:underline-offset-2 phone:-my-2.5 phone:inline-flex phone:min-h-11 phone:max-w-full phone:items-center" to={`/sessions/${s.id}`}>{s.title || "New session"}</Link>}>
-                {!s.kept && <Button size="sm" onClick={() => onFree(s)} aria-label={`Free up ${s.title || "New session"}`}>Free up</Button>}
-              </Line>
-            ))}
-          </div>
-          {m.others > 0 && (
-            <div className="py-1.5">
-              <Line name="Sessions of other people" note={`${m.others} ${m.others === 1 ? "session" : "sessions"}`} size={m.others_size} />
-            </div>
-          )}
+        <div className="space-y-6">
+          <Card><Meter m={m} /></Card>
+          <section>
+            <SectionTitle>Your sessions</SectionTitle>
+            <Card className="divide-y divide-line">
+              {m.sessions.length === 0 && <p className="px-4 py-3 text-ink-soft">None with files here.</p>}
+              {m.sessions.map((s) => (
+                <Line key={s.id} size={s.size} note={[`used ${timeAgo(s.active_at)}`, s.kept].filter(Boolean).join(" · ")}
+                  name={<Link className="inline-flex max-w-full min-h-6 items-center hover:underline hover:underline-offset-2 phone:-my-2.5 phone:min-h-11" to={`/sessions/${s.id}`}><span className="truncate">{s.title || "New session"}</span></Link>}>
+                  {!s.kept && <Button size="sm" onClick={() => onFree(s)} aria-label={`Free up ${s.title || "New session"}`}>Free up</Button>}
+                </Line>
+              ))}
+              {m.others > 0 && <Line name="Sessions of other people" note={`${m.others} ${m.others === 1 ? "session" : "sessions"}`} size={m.others_size} />}
+            </Card>
+          </section>
           {m.builds.length > 0 && (
-            <div className="pb-1.5">
-              <h3 className={headCls}>Environment builds</h3>
-              {m.builds.map((b, i) => <Line key={i} name={b.environment} note={`used ${timeAgo(b.last_used_at)}`} size={b.size} />)}
-            </div>
+            <section>
+              <SectionTitle>Environment builds</SectionTitle>
+              <Card className="divide-y divide-line">{m.builds.map((b, i) => <Line key={i} name={b.environment} note={`used ${timeAgo(b.last_used_at)}`} size={b.size} />)}</Card>
+            </section>
           )}
-        </Card>
+        </div>
       )}
     </section>
   );
@@ -94,9 +90,9 @@ export function StoragePage() {
   return (
     <Page title="Storage" subtitle="What takes the space where your sessions run.">
       {q.isLoading && <Spinner />}
-      <ErrorText error={q.error} />
+      <LoadError what="The storage" error={q.error} retry={q.refetch} />
       {q.data?.length === 0 && <p className="text-ink-soft">{admin ? "No machine that runs sessions is online. See Runners." : "No machine that runs sessions is online. Ask an admin."}</p>}
-      <div className="space-y-6">
+      <div className="space-y-10">
         {q.data?.map((m) => <Machine key={m.id} m={m} named={q.data.length > 1} onFree={setFree} />)}
       </div>
       {!!q.data?.length && <p className="mt-3 text-caption text-ink-soft">A session's size is only what it added to its environment build. Cot shares the rest between them.</p>}

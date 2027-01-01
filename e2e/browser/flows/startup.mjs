@@ -3,9 +3,9 @@
 export default async function ({ page, url, shot, step, errors, writeState }) {
   await page.goto(url + "/settings/secrets");
   await page.getByText("E2E_TEAM").waitFor();
-  if (await page.getByRole("button", { name: "Replace E2E_TEAM" }).count()) throw new Error("a member can replace a shared secret");
-  await page.getByRole("button", { name: "Add a secret: Yours" }).click();
-  const add = page.getByRole("dialog", { name: "Add a secret" });
+  if (await page.getByRole("button", { name: "More for E2E_TEAM" }).count()) throw new Error("a member can replace a shared secret");
+  await page.getByRole("button", { name: "Add secret: Yours" }).click();
+  const add = page.getByRole("dialog", { name: "Add secret" });
   await add.getByLabel("Name").fill("PATH");
   await add.getByRole("textbox", { name: /^Value/ }).fill("mine-hunter2");
   await add.getByRole("button", { name: "Save" }).click();

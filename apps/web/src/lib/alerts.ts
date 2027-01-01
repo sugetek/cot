@@ -120,7 +120,7 @@ export function useNotificationTaps() {
   }, [nav]);
 }
 
-const needs = (s: Session) => (s.status === "waiting_permission" ? "Needs your approval" : s.unread ? "Finished" : "");
+const needs = (s: Session) => (s.status === "waiting_permission" ? "Needs approval" : !s.unread ? "" : s.failure ? "Failed" : "Finished");
 
 export function useAlerts(sessions: Session[] | undefined, active?: string) {
   const nav = useNavigate();

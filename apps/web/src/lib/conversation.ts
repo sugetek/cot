@@ -3,6 +3,8 @@ import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useToast } from "../components/ui";
 import { get, isCloud, post, streamSession, type Command, type Session, type SessionEvent, type Usage } from "./api";
 import { useShared } from "./cloud";
+import { useLost } from "./connection";
+import { loadImages } from "./images";
 
 // A session's conversation, whatever shows it: its events as a list of items,
 // what the agent waits for, and the actions on it.
@@ -69,7 +71,7 @@ function reduceAll(s: State, events: SessionEvent[]): State {
   return next;
 }
 
-function lastIndex(items: Item[], ok: (it: Item) => boolean) {
+export function lastIndex(items: Item[], ok: (it: Item) => boolean) {
   for (let i = items.length - 1; i >= 0; i--) if (ok(items[i])) return i;
   return -1;
 }
@@ -201,6 +203,32 @@ function reduce(s: State, e: SessionEvent): State {
   return next;
 }
 
+// The calls that the user did not allow.
+export function deniedCalls(items: Item[]) {
+  const ids = new Set<string>();
+  for (const it of items) if (it.t === "permission" && it.options.find((o) => o.option_id === it.resolved?.option_id)?.kind.startsWith("reject")) ids.add(it.tool.tool_call_id);
+  return ids;
+}
+
+// What to say about an error that an agent passes on from its provider: the
+// message in it instead of its JSON, or known trouble in plain words.
+export function plainError(raw: string, agent: string) {
+  let type = "", message = "";
+  const from = raw.indexOf("{"), to = raw.lastIndexOf("}");
+  if (from >= 0 && to > from) {
+    try {
+      const v = JSON.parse(raw.slice(from, to + 1));
+      type = String(v.error?.type ?? v.type ?? v.error?.code ?? "");
+      message = String(v.error?.message ?? v.message ?? (typeof v.error === "string" ? v.error : ""));
+    } catch { /* not JSON after all */ }
+  }
+  if (/overloaded/i.test(type || raw) || /\b529\b/.test(raw)) return `${agent} is overloaded right now. Try again in a moment.`;
+  if (/^rate_limit/i.test(type)) return `${agent} got too many requests. Try again in a moment.`;
+  if (/^(api_error|internal_server_error|server_error)$/i.test(type) && !message) return `${agent} had a problem of its own. Try again in a moment.`;
+  if (message) return message;
+  return raw.trim().split("\n", 1)[0];
+}
+
 export type Permission = Extract<Item, { t: "permission" }>;
 
 // Deny first, the plain "allow" last.
@@ -267,6 +295,7 @@ export function useConversation(id: string) {
   }, [id, qc]);
 
   // Opening a session connects in an instant: only mention it if it takes longer.
+  const lost = useLost();
   const [offline, setOffline] = useState(false);
   useEffect(() => {
     if (conn === "live") return setOffline(false);
@@ -323,6 +352,18 @@ export function useConversation(id: string) {
     onError: (e) => toast((e as Error).message, "error"),
   });
 
+  // The message that did not get an answer: one that still waits, or else the last.
+  const last = useMemo(() => [...st.items].reverse().find((it) => it.t === "user"), [st.items]);
+  const retry = useMutation({
+    mutationFn: async () => {
+      if (queue[0] && !st.items.some((it) => it.t === "turn")) return post(`/sessions/${id}/queue/${queue[0].id}/send`);
+      if (last?.t === "user") await post(`/sessions/${id}/prompt`, { text: last.text, images: await loadImages(id, last.images) });
+    },
+    onSettled: () => { qc.invalidateQueries({ queryKey: ["session", id] }); qc.invalidateQueries({ queryKey: ["sessions"] }); },
+    onError: (e) => toast((e as Error).message, "error"),
+  });
+  const canRetry = !running && status !== "starting" && !sess.data?.moved && sess.data?.workspace_status !== "error" && (!!queue[0] || !!last);
+
   const hasCompact = !sess.data?.moved && st.commands.some((c) => c.name === "compact");
   const canCompact = hasCompact && !running && status !== "starting";
 
@@ -336,5 +377,5 @@ export function useConversation(id: string) {
     onMode: (m: string) => setMode.mutate(m),
   };
 
-  return { st, sess: sess.data, conn, loaded, offline, status, queue, unsent, progress, running, pendingPerm, plan, answer, cancel, switchAgent, compact, hasCompact, canCompact, options };
+  return { st, sess: sess.data, conn, loaded, offline, lost, retry, canRetry, status, queue, unsent, progress, running, pendingPerm, plan, answer, cancel, switchAgent, compact, hasCompact, canCompact, options };
 }

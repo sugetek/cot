@@ -162,8 +162,11 @@ func (s *Service) sendAlert(ctx context.Context, sessionID string) error {
 	if p.Title == "" {
 		p.Title = "New session"
 	}
+	if e.Failure != "" {
+		p.Body = "Failed"
+	}
 	if needs {
-		p.Body = "Needs your approval"
+		p.Body = "Needs approval"
 		if e.Step != "" {
 			p.Body += ": " + e.Step
 		}

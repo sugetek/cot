@@ -1,15 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Link, useNavigate } from "react-router";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { imageURL, sandboxImageURL, type Environment } from "../lib/api";
+import { imageURL, sandboxImageURL, type Environment, type Session } from "../lib/api";
 import { useShared } from "../lib/cloud";
-import type { Conversation, EnvChange, Item, Permission, PlanEntry, Tool, ToolContent } from "../lib/conversation";
+import { deniedCalls, lastIndex, plainError, type Conversation, type EnvChange, type Item, type PlanEntry, type Tool, type ToolContent } from "../lib/conversation";
 import { changedLines, diffTotals } from "../lib/diff";
 import { Totals } from "./Changes";
 import { MemoryLine } from "./Memory";
 import { useAgentName } from "./Options";
-import { Badge, Caution, Chevron, CopyButton, cx, ErrorText, Spinner } from "./ui";
+import { againOf } from "../lib/newSession";
+import { failureOf, plainSetup } from "../lib/sessions";
+import { settingsLink } from "../pages/Settings";
+import { Badge, Button, Caution, Chevron, CopyButton, cx, ErrorText, Spinner, textLinkCls } from "./ui";
 
 // How the conversation looks: messages, the agent's steps and notices. Both
 // layouts show it the same way.
@@ -42,14 +46,14 @@ export function Diff({ c }: { c: ToolContent }) {
   return (
     <div>
       <div className="mb-1 truncate font-mono text-code-small text-machine-ink-soft" title={c.path}>{c.path}{c.old_text == null && " (new file)"}</div>
-      <pre className="max-h-96 overflow-auto text-code-small">
-        <div className="w-max min-w-full">
+      <pre className="max-h-96 overflow-auto text-code-small whitespace-pre-wrap [overflow-wrap:anywhere]">
+        <div>
           {lines.map((l, i) => l.t === "gap" ? (
             <button key={i} type="button" className="block w-full bg-machine-raised px-1.5 text-left text-machine-ink-soft hover:text-machine-ink" onClick={() => setFull(true)}>
               ⋯ {l.hidden} unchanged lines
             </button>
           ) : (
-            <div key={i} className={cx("px-1.5", l.t === "add" ? "bg-diff-add-tint text-diff-add" : l.t === "del" ? "bg-diff-del-tint text-diff-del" : "text-machine-ink-soft")}>
+            <div key={i} className={cx("pr-1.5 pl-[calc(0.375rem+2ch)] -indent-[2ch]", l.t === "add" ? "bg-diff-add-tint text-diff-add" : l.t === "del" ? "bg-diff-del-tint text-diff-del" : "text-machine-ink-soft")}>
               {l.t === "add" ? "+ " : l.t === "del" ? "- " : "  "}
               {l.text}
             </div>
@@ -136,7 +140,7 @@ function DiffTotals({ diffs }: { diffs: ToolContent[] }) {
 }
 
 const stepCls =
-  "-mx-2 flex w-[calc(100%+1rem)] items-center gap-2.5 rounded-code px-2 py-1 text-left text-ink-soft transition-colors duration-150 enabled:hover:bg-fill enabled:hover:text-ink disabled:cursor-default";
+  "-mx-2 flex w-[calc(100%+1rem)] items-center gap-2.5 rounded-code px-2 py-1 phone:min-h-9 text-left text-ink-soft transition-colors duration-150 enabled:hover:bg-fill enabled:hover:text-ink disabled:cursor-default";
 
 // Some agents title a step only by its kind ("read"): name the file too.
 function toolTitle(t: Tool) {
@@ -151,22 +155,23 @@ function toolTitle(t: Tool) {
 // A quiet line while closed; its output is a machine panel. A command stays
 // closed even if it fails, and its panel has one height, so that the thread
 // does not move while commands run.
-function ToolCard({ tool, open, onOpen }: { tool: Tool; open: boolean | null; onOpen: (open: boolean) => void }) {
+// One the user did not allow is no failure: it says so, and nothing more.
+function ToolCard({ tool, denied, open, onOpen }: { tool: Tool; denied?: boolean; open: boolean | null; onOpen: (open: boolean) => void }) {
   const diffs = useMemo(() => tool.content?.filter((c) => c.type === "diff") ?? [], [tool.content]);
   const empty = !tool.content?.length && tool.raw_input == null;
   const command = isCommand(tool) && !diffs.length;
-  const isOpen = !empty && (open ?? (diffs.length > 0 || (tool.status === "failed" && !command)));
+  const isOpen = !empty && (open ?? (!denied && (diffs.length > 0 || (tool.status === "failed" && !command))));
   return (
-    <div data-testid="tool-call">
+    <div data-testid={denied ? "denied" : "tool-call"}>
       <button
         className={stepCls}
         aria-expanded={isOpen} disabled={empty} onClick={() => onOpen(!isOpen)}
       >
-        <StepIcon kind={diffs.length ? "edit" : tool.kind} status={tool.status} />
+        <StepIcon kind={diffs.length ? "edit" : tool.kind} status={denied ? undefined : tool.status} />
         <span className="min-w-0 truncate">{toolTitle(tool)}</span>
         {!empty && <Chevron open={isOpen} />}
         <span className="ml-auto shrink-0 pl-2 text-caption">
-          {tool.status && statusWord[tool.status]} {diffs.length > 0 && <DiffTotals diffs={diffs} />}
+          {denied ? "Denied" : <>{tool.status && statusWord[tool.status]} {diffs.length > 0 && <DiffTotals diffs={diffs} />}</>}
         </span>
       </button>
       {isOpen && (
@@ -194,14 +199,15 @@ const routine: Record<string, (n: number) => string> = {
   other: (n) => `${n} other step${n > 1 ? "s" : ""}`,
 };
 const routineKind = (t: Tool) => (!t.kind || t.kind === "think" ? "other" : t.kind);
-const isRoutine = (it: Item): it is ToolItem => it.t === "tool" && it.tool.status !== "failed" && routineKind(it.tool) in routine && !it.tool.content?.some((c) => c.type === "diff");
+const looksAround = (it: Item): it is ToolItem => it.t === "tool" && it.tool.status !== "failed" && routineKind(it.tool) in routine && !it.tool.content?.some((c) => c.type === "diff");
 // Shown as nothing, or not worth breaking up a run of steps.
-const isFiller = (it: Item) => it.t === "thought" || (it.t === "notice" && it.level === "info") || (it.t === "permission" && !rejected(it));
+const isFiller = (it: Item) => it.t === "thought" || (it.t === "notice" && it.level === "info") || it.t === "permission";
 
 type ToolItem = Extract<Item, { t: "tool" }>;
 type Row = { at: number; item: Item } | { at: number; steps: Item[] };
 
-function toRows(items: Item[]): Row[] {
+function toRows(items: Item[], denied: Set<string>): Row[] {
+  const isRoutine = (it: Item): it is ToolItem => looksAround(it) && !denied.has(it.tool.tool_call_id);
   const rows: Row[] = [];
   for (let i = 0; i < items.length; i++) {
     let end = i;
@@ -219,12 +225,12 @@ function toRows(items: Item[]): Row[] {
   return rows;
 }
 
-function Steps({ items }: { items: Item[] }) {
+function Steps({ items, denied }: { items: Item[]; denied?: boolean }) {
   const [open, setOpen] = useState(false);
   // Kept here: a step that was opened stays open when others join it.
   const [first, setFirst] = useState<boolean | null>(null);
   const tools = items.filter((it): it is ToolItem => it.t === "tool");
-  if (tools.length === 1) return <ToolCard tool={tools[0].tool} open={first} onOpen={(o) => { setFirst(o); setOpen(o); }} />;
+  if (tools.length === 1) return <ToolCard tool={tools[0].tool} denied={denied} open={first} onOpen={(o) => { setFirst(o); setOpen(o); }} />;
   const counts = new Map<string, number>();
   for (const { tool } of tools) counts.set(routineKind(tool), (counts.get(routineKind(tool)) ?? 0) + 1);
   const text = [...counts].map(([k, n]) => routine[k](n)).join(", ");
@@ -269,15 +275,6 @@ export function EnvChangeBody({ change }: { change: EnvChange }) {
   );
 }
 
-const chosen = (it: Permission) => it.options.find((o) => o.option_id === it.resolved?.option_id);
-const rejected = (it: Permission) => !!chosen(it)?.kind.startsWith("reject");
-
-// Only a refusal is worth a line: the step itself shows what was allowed.
-function Answered({ item }: { item: Permission }) {
-  if (!rejected(item)) return null;
-  return <p className="text-caption text-ink-soft" data-testid="rejected">You rejected: {item.tool.title || "Tool call"}</p>;
-}
-
 function Thought({ text, live }: { text: string; live?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
@@ -291,15 +288,16 @@ function Thought({ text, live }: { text: string; live?: boolean }) {
   );
 }
 
-function Plan({ entries }: { entries: PlanEntry[] }) {
+// now: of the turn that runs. What an earlier one left undone stays undone.
+function Plan({ entries, now }: { entries: PlanEntry[]; now: boolean }) {
   return (
     <div className="rounded-tile bg-raised px-3 py-2.5 shadow-hairline" data-testid="plan">
       <div className="mb-1.5 text-label">Plan</div>
       <ul className="space-y-1">
         {entries.map((e, i) => (
           <li key={i} className={cx("flex items-baseline gap-2.5", e.status === "completed" && "text-ink-soft")}>
-            <span className="w-3 shrink-0 text-center text-caption" title={e.status.replace("_", " ")}>
-              {e.status === "completed" ? "✓" : <span className={cx("inline-block size-1.5 rounded-full align-middle", e.status === "in_progress" ? "animate-live bg-live" : "shadow-[inset_0_0_0_1px_var(--color-ink-soft)]")} />}
+            <span className="w-3 shrink-0 text-center text-caption" title={e.status === "completed" ? "Done" : e.status === "in_progress" && now ? "In progress" : "Not done"}>
+              {e.status === "completed" ? "✓" : <span className={cx("inline-block size-1.5 rounded-full align-middle", e.status === "in_progress" && now ? "animate-live bg-live" : "shadow-[inset_0_0_0_1px_var(--color-ink-soft)]")} />}
             </span>
             {e.content}
           </li>
@@ -400,18 +398,119 @@ function UserText({ session, text, images, unsent }: { session: string; text: st
 // A session without one of these takes the next message, paused or not.
 const statusText: Record<string, string> = { running: "Working", waiting_permission: "Needs approval", starting: "Setting up" };
 
-export function SessionBadge({ s }: { s: string }) {
-  return statusText[s] && <Badge status={s} tone={s === "running" ? "busy" : undefined}>{statusText[s]}</Badge>;
+export function SessionBadge({ s }: { s: Session }) {
+  const text = statusText[s.status];
+  if (text) return <Badge status={s.status} tone={s.status === "running" ? "busy" : undefined}>{text}</Badge>;
+  const why = failureOf(s);
+  return why && !s.moved && <span title={why}><Badge status="error">Failed</Badge></span>;
+}
+
+// Opens the page of a new session with what this one has, to start over.
+export function useStartAgain(s: Session) {
+  const nav = useNavigate();
+  return (prompt?: string) => nav("/", { state: { again: againOf(s, prompt) } });
+}
+
+// The environment of the session is gone for good; its conversation is not.
+export function BrokenNotice({ s, className }: { s: Session; className?: string }) {
+  const again = useStartAgain(s);
+  return (
+    <div className={className} data-testid="broken">
+      <ErrorText error="This session's copy of the environment is broken. You can still read the conversation.">
+        <div className="mt-2"><Button size="sm" onClick={() => again()}>{s.repos?.length ? "Start a new session with the same repositories" : "Start a new session"}</Button></div>
+      </ErrorText>
+    </div>
+  );
+}
+
+// Names a page of the settings as a link.
+function WithLinks({ text }: { text: string }) {
+  return <>{text.split(/(Settings → [A-Z][a-z]+)/).map((t, i) => (i % 2 ? <Link key={i} className={textLinkCls} to={settingsLink(t.slice("Settings → ".length).toLowerCase())}>{t}</Link> : t))}</>;
+}
+
+// A warning is read once. Later it is a line that opens.
+function Warning({ text, old }: { text: string; old: boolean }) {
+  const [open, setOpen] = useState(false);
+  if (!old) return <Caution><WithLinks text={text} /></Caution>;
+  return (
+    <div className="text-caption text-ink-soft">
+      <button type="button" className={cx(stepCls, "text-caption")} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="min-w-0 truncate">{text}</span><Chevron open={open} />
+      </button>
+      {open && <div className="mt-1.5 text-body"><Caution><WithLinks text={text} /></Caution></div>}
+    </div>
+  );
+}
+
+// Why the work stopped, in plain words, and a way on if it is the last thing
+// that happened.
+function Failure({ c, text, turn, last }: { c: Conversation; text: string; turn?: boolean; last: boolean }) {
+  const agentName = useAgentName();
+  const s = c.sess;
+  const said = turn && s ? plainError(text, agentName(s.harness)) : plainSetup(text);
+  // Nothing was done yet, so another start can have other repositories.
+  const unstarted = !!s?.failure && !turn && !s.folder && !s.moved && !c.st.items.some((i) => i.t === "user");
+  return (
+    <ErrorText error={turn ? `The turn failed. ${said}` : said}>
+      {said !== text && (
+        <details className="mt-1.5 text-caption">
+          <summary className="w-fit cursor-pointer phone:min-h-9 phone:py-2">Details</summary>
+          <p className="mt-1 font-mono text-code-small">{text}</p>
+        </details>
+      )}
+      {last && (c.canRetry || unstarted) && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {c.canRetry && <Button size="sm" busy={c.retry.isPending} disabled={!!c.lost} onClick={() => c.retry.mutate()}>Try again</Button>}
+          {unstarted && <StartOver s={s} prompt={c.queue[0]?.text} />}
+        </div>
+      )}
+    </ErrorText>
+  );
+}
+
+function StartOver({ s, prompt }: { s: Session; prompt?: string }) {
+  const again = useStartAgain(s);
+  return <Button size="sm" onClick={() => again(prompt)}>Start again with other repositories</Button>;
+}
+
+// Said to screen readers only: what changed while the user was elsewhere.
+export function Announcer({ c }: { c: Conversation }) {
+  const { status, pendingPerm, sess, loaded } = c;
+  const before = useRef(status);
+  const [text, setText] = useState("");
+  const asks = pendingPerm && `Needs approval: ${pendingPerm.tool.title || "a tool call"}`;
+  useEffect(() => {
+    const was = before.current;
+    before.current = status;
+    if (!loaded) return;
+    if (asks) setText(asks);
+    else if (status === "running" && was !== "running") setText("Working");
+    else if ((status === "idle" || status === "ended") && (was === "running" || was === "starting" || was === "waiting_permission")) setText(sess?.failure ? "Failed" : "Finished");
+  }, [status, asks, loaded, sess?.failure]);
+  return <p role="status" aria-live="polite" className="sr-only" data-testid="announcer">{text}</p>;
+}
+
+// Before the first messages arrive.
+function Loading() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 5000); return () => clearTimeout(t); }, []);
+  return <p className="flex items-center gap-2 py-4 text-ink-soft"><Spinner className="size-3.5" /> {slow ? "The conversation takes long to load. Cot may be busy, or the connection slow." : "Loading the conversation…"}</p>;
 }
 
 // Everything said and done so far, and what happens right now.
 export function Messages({ id, c }: { id: string; c: Conversation }) {
   const { st, conn, queue, status, running, unsent, progress, pendingPerm } = c;
-  const rows = useMemo(() => toRows(st.items), [st.items]);
+  const denied = useMemo(() => deniedCalls(st.items), [st.items]);
+  const rows = useMemo(() => toRows(st.items, denied), [st.items, denied]);
   const agentName = useAgentName();
+  const broken = c.sess?.workspace_status === "error";
+  const turn = lastIndex(st.items, (it) => it.t === "user");
+  const stepRuns = st.items.some((it, i) => i > turn && it.t === "tool" && it.tool.status === "in_progress");
+  const end = lastIndex(st.items, (it) => !(it.t === "notice" && it.level === "info") && it.t !== "switched");
   return (
     <>
-    {queue.length === 0 && st.items.every((it) => it.t === "notice" && it.level === "info") && conn === "live" && status !== "starting" && (
+    {!c.loaded && st.items.length === 0 && conn !== "error" && <Loading />}
+    {!broken && queue.length === 0 && st.items.every((it) => it.t === "notice" && it.level === "info") && conn === "live" && status !== "starting" && (
       <p className="py-4 text-lead">This session is ready. <span className="text-ink-soft">Send a message to start.</span></p>
     )}
     {rows.map((row) => {
@@ -427,14 +526,16 @@ export function Messages({ id, c }: { id: string; c: Conversation }) {
         case "thought":
           return <Thought key={it.key} text={it.text} />;
         case "plan":
-          return <Plan key={it.key} entries={it.entries} />;
+          return <Plan key={it.key} entries={it.entries} now={running && it.key === st.planKey} />;
         case "tool":
-          return <Steps key={it.key} items={[it]} />; // also here, to stay open when it fails
+          return <Steps key={it.key} items={[it]} denied={denied.has(it.tool.tool_call_id)} />; // also here, to stay open when it fails
         case "permission":
-          return it !== pendingPerm && <Answered key={it.key} item={it} />;
+          // What was allowed or denied says so itself, if the agent lists it as a step.
+          return it !== pendingPerm && denied.has(it.tool.tool_call_id) && !st.items.some((x) => x.t === "tool" && x.tool.tool_call_id === it.tool.tool_call_id)
+            && <Steps key={it.key} items={[{ t: "tool", key: it.key, tool: it.tool }]} denied />;
         case "notice":
-          return it.level === "error" ? <ErrorText key={it.key} error={it.text} />
-            : it.level === "warn" ? <Caution key={it.key}>{it.text}</Caution>
+          return it.level === "error" ? <Failure key={it.key} c={c} text={it.text} last={row.at === end} />
+            : it.level === "warn" ? <Warning key={it.key} text={it.text} old={st.items.filter((x, i) => i > row.at && x.t === "user").length > (running ? 1 : 0)} />
             : it.level === "note" ? <p key={it.key} className="text-caption break-words text-ink-soft" data-testid="note">{it.text}</p>
             : null; // progress: see below
         case "memory":
@@ -459,7 +560,7 @@ export function Messages({ id, c }: { id: string; c: Conversation }) {
             </div>
           );
         case "turn":
-          return it.error ? <ErrorText key={it.key} error={`The turn failed: ${it.error}`} />
+          return it.error ? <Failure key={it.key} c={c} text={it.error} turn last={row.at === end} />
             : <p key={it.key} className="text-caption text-ink-soft">{it.stop === "cancelled" ? "Stopped" : `The turn ended early: ${it.stop}`}</p>;
       }
     })}
@@ -476,7 +577,8 @@ export function Messages({ id, c }: { id: string; c: Conversation }) {
         )}
       </div>
     )}
-    {running && !st.live.agent && !pendingPerm && (
+    {/* A step that runs says so in its own row. */}
+    {running && !st.live.agent && !pendingPerm && !stepRuns && !c.lost && (
       <div className="flex items-center gap-2 text-ink-soft">
         <Spinner className="size-3.5" /> Working…
       </div>
