@@ -269,7 +269,11 @@ func (s *Service) launchAgent(ctx context.Context, owner *store.User, x *store.S
 		if err := s.prepareLocal(ctx, owner, x, e); err != nil {
 			return err
 		}
-		return s.startLaunched(ctx, owner, x, e, nil)
+		dirs, err := s.furtherDirs(ctx, x, e)
+		if err != nil {
+			return err
+		}
+		return s.startLaunched(ctx, owner, x, e, dirs)
 	}
 	s.ensureGitIdentity(ctx, owner)
 	var dirs []string

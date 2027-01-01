@@ -169,6 +169,21 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("DELETE "+v+"/local/cloud", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return nil, svc.DisconnectCloud(context.WithoutCancel(r.Context()), u)
 	}))
+	// A session of the server that moves to this computer.
+	m.HandleFunc("POST "+v+"/local/cloud/sessions/{id}/check", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		var req service.ArriveReq
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return svc.CheckArrival(r.Context(), u, r.PathValue("id"), req)
+	}))
+	m.HandleFunc("POST "+v+"/local/cloud/sessions/{id}/arrive", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		var req service.ArriveReq
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return svc.Arrive(context.WithoutCancel(r.Context()), u, r.PathValue("id"), req)
+	}))
 	s.cloudRoutes(m, v)
 	m.HandleFunc("GET "+v+"/quota", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return svc.GetQuota(r.Context(), u)

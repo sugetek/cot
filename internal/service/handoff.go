@@ -35,6 +35,9 @@ type Transfer struct {
 	Branch string `json:"branch,omitempty"` // the session's branch, on the way back
 	Dir    string `json:"dir,omitempty"`    // where in the repository it works
 	Bundle []byte `json:"bundle"`           // see package carry
+	// Repos replace these five when a session of the server moves to a
+	// computer (see arrive.go): it can have several.
+	Repos []TransferRepo `json:"repos,omitempty"`
 
 	Events []*store.SessionEvent `json:"events"`
 	Images []TransferImage       `json:"images,omitempty"`
@@ -263,6 +266,9 @@ func (s *Service) gitRun(owner *store.User, x *store.Sandbox) carry.Run {
 type ExportReq struct {
 	After int64  `json:"after"` // the last event the other side has
 	Have  string `json:"have"`  // a commit it has
+	// Repos asks for a session that the other side does not have yet: commits
+	// that it has, by the path of each repository here.
+	Repos map[string][]string `json:"repos,omitempty"`
 }
 
 // ExportSession packs a session for the actor's computer. The session stays:
@@ -275,7 +281,7 @@ func (s *Service) ExportSession(ctx context.Context, actor *store.User, id strin
 	if x.Folder != "" {
 		return nil, invalid("this session is on this computer already")
 	}
-	if !commitRe.MatchString(req.Have) {
+	if req.Repos == nil && !commitRe.MatchString(req.Have) {
 		return nil, invalid("name a commit that your computer has")
 	}
 	defer s.lockWorkspace(x.ID)()
@@ -287,6 +293,20 @@ func (s *Service) ExportSession(ctx context.Context, actor *store.User, id strin
 	}
 	if _, _, err := s.Store.PendingImport(ctx, id); err == nil {
 		return nil, invalid("the session has not started here yet: send a message to try again, or use the copy on your computer")
+	}
+	if req.Repos != nil {
+		if err := s.ensureRunning(ctx, actor, x); err != nil {
+			return nil, err
+		}
+		t := &Transfer{Harness: e.HarnessID, Title: e.Title, Config: portable(e)}
+		if t.Repos, err = s.exportRepos(ctx, actor, x, e, req.Repos); err != nil {
+			return nil, err
+		}
+		if t.Events, t.Images, err = s.conversation(ctx, id, 0); err != nil {
+			return nil, err
+		}
+		s.Audit.Record(ctx, actor.ID, "session.export", "session", id, map[string]any{"repos": len(t.Repos)})
+		return t, nil
 	}
 	repos, err := s.Store.ListSessionRepos(ctx, id)
 	if err != nil {
@@ -313,6 +333,24 @@ func (s *Service) ExportSession(ctx context.Context, actor *store.User, id strin
 	}
 	s.Audit.Record(ctx, actor.ID, "session.export", "session", id, map[string]any{"bytes": len(work.Bundle)})
 	return t, nil
+}
+
+// portable are the choices that go along to a computer, such as the model. Not
+// the permission mode: what an agent may do alone in a sandbox, it may not do
+// without one.
+func portable(e *store.Session) map[string]string {
+	var opts []struct {
+		ID       string `json:"id"`
+		Category string `json:"category"`
+	}
+	_ = json.Unmarshal(e.Config, &opts)
+	out := map[string]string{}
+	for _, o := range opts {
+		if v, ok := e.Picks[o.ID]; ok && o.ID != "mode" && o.Category != "mode" {
+			out[o.ID] = v
+		}
+	}
+	return out
 }
 
 // SetMoved ends a session here because it went on elsewhere, on a computer

@@ -350,8 +350,11 @@ func (s *Service) outgoing(ctx context.Context, x *store.Sandbox) (string, *carr
 
 // Outgoing says what continuing a session on the server would send.
 func (s *Service) Outgoing(ctx context.Context, actor *store.User, id string) (*Outgoing, error) {
-	_, x, err := s.localSession(ctx, actor, id)
+	e, x, err := s.localSession(ctx, actor, id)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.oneRepo(ctx, x, e); err != nil {
 		return nil, err
 	}
 	u, sum, err := s.outgoing(ctx, x)
@@ -359,6 +362,16 @@ func (s *Service) Outgoing(ctx context.Context, actor *store.User, id string) (*
 		return nil, err
 	}
 	return &Outgoing{Repo: repoLabel(store.SessionRepo{URL: u}), Summary: sum}, nil
+}
+
+// oneRepo refuses a session that works in checkouts beside its folder: only the
+// folder's repository would go along.
+func (s *Service) oneRepo(ctx context.Context, x *store.Sandbox, e *store.Session) error {
+	more, err := s.furtherDirs(ctx, x, e)
+	if err == nil && len(more) > 0 {
+		err = invalid("this session works in several repositories; only sessions in one can continue in the cloud")
+	}
+	return err
 }
 
 func computerName() string {
@@ -387,6 +400,9 @@ func (s *Service) ContinueInCloud(ctx context.Context, actor *store.User, id, en
 		return nil, err
 	}
 	if err := movable(e); err != nil {
+		return nil, err
+	}
+	if err := s.oneRepo(ctx, x, e); err != nil {
 		return nil, err
 	}
 	repo, _, err := s.outgoing(ctx, x)
@@ -485,10 +501,7 @@ func (s *Service) BringBack(ctx context.Context, actor *store.User, id string) (
 	}
 	s.Audit.Record(ctx, actor.ID, "session.bring_back", "session", id, map[string]any{"from": m.Name, "worktree": back.Worktree})
 	s.record(ctx, id, proto.KindSystemNotice, proto.TextPayload{Text: note, Level: "note"})
-	if err := c.Do(ctx, http.MethodPost, sessionPath(m.Session)+"/moved", map[string]string{"name": computerName()}, nil); err != nil {
-		s.record(ctx, id, proto.KindSystemNotice, proto.TextPayload{Level: "warn",
-			Text: "The copy on " + m.Name + " could not be closed (" + strings.TrimPrefix(cloudErr(err).Error(), ErrInvalid.Error()+": ") + "). Go on in only one of them."})
-	}
+	s.closeThere(ctx, c, m.Session, id, m.Name)
 	s.publishQueue(id)
 	return s.Store.GetSession(ctx, id)
 }
@@ -532,16 +545,20 @@ func (s *Service) changeFolder(ctx context.Context, owner *store.User, x *store.
 	return s.openFolder(ctx, owner, x)
 }
 
+func (s *Service) worktreeRoot() (string, error) {
+	if s.Worktrees != "" {
+		return s.Worktrees, nil
+	}
+	h, err := os.UserHomeDir()
+	return filepath.Join(h, ".cot", "worktrees"), err
+}
+
 // worktreeDir is where a new working copy of the repository around folder goes:
 // outside the user's own folders, and without spaces, which break some builds.
 func (s *Service) worktreeDir(folder, branch string) (string, error) {
-	root := s.Worktrees
-	if root == "" {
-		h, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		root = filepath.Join(h, ".cot", "worktrees")
+	root, err := s.worktreeRoot()
+	if err != nil {
+		return "", err
 	}
 	return filepath.Join(root, strings.Trim(notPlain.ReplaceAllString(filepath.Base(folder), "-"), "-.")+"-"+strings.ReplaceAll(strings.TrimPrefix(branch, "cot/"), "/", "-")), nil
 }

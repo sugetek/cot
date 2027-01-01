@@ -141,6 +141,13 @@ The local `cotd` is a client of the server's normal API; the server never calls 
 3. `sessions.moved_json` marks the copy that was left; it accepts no messages until it is brought back or reopened.
 4. `carry.Return` fast-forwards the user's branch only if `HEAD` and the files are the ones that were sent, no other file would be overwritten and the branch is not the default one. Otherwise the work goes into a new worktree in `~/.cot/worktrees`.
 
+A session that began on the server has no folder on the computer yet, so it moves in another way (`internal/service/arrive.go`, `carry/settle.go`):
+
+1. `GET /sessions/{id}/departure` names the repositories it needs: the picked ones, the one the agent works in, and others with work that is on no remote.
+2. The local `cotd` finds a checkout for each by its `origin`. Any that is missing or not clean ends the move here.
+3. `POST /sessions/{id}/export` with the commits that each checkout has returns one bundle per repository. `carry.Receive` adds its objects and checks that no file is in the way, in all checkouts, before `carry.Settle` switches the first one. If one fails, or the session cannot start, `carry.Unsettle` switches them back.
+4. The new local session starts with the conversation, and the server's copy is marked as moved.
+
 #### The server's sessions in the local window (`internal/api/cloud.go`, `internal/cloud/forward.go`)
 
 The page talks only to the local `cotd`, which passes a fixed list of requests under `/api/v1/local/cloud/api/` on to the server as the user: what it takes to show, use and start sessions, and nothing that manages the server or gives out credentials.

@@ -26,6 +26,14 @@ export type Outgoing = {
   nested: string[];
 };
 
+// Where a session of the server would go on here: a checkout for each of its
+// repositories, and what is in the way.
+export type Landing = {
+  ready: boolean;
+  left: string[]; // repositories that stay on the server
+  repos: { path: string; name: string; ignored: string[]; folder?: string; branch?: string; changed: string[]; problem?: string }[];
+};
+
 export const useLocal = () => !!useUIConfig().data?.local;
 
 export function useCloud() {

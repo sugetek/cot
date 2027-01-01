@@ -84,7 +84,7 @@ function ForkRow({ s, label }: { s: Session; label: string }) {
 
 // A card beside the chat: where the agent works, what it used, and what
 // became of its work. The thread knows the usage and fills usageRef with it.
-export function Details({ s, related, usageRef, onContinue, onBring }: { s: Session; related: Related; usageRef: Ref<HTMLDivElement>; onContinue?: () => void; onBring?: () => void }) {
+export function Details({ s, related, usageRef, onContinue, bring }: { s: Session; related: Related; usageRef: Ref<HTMLDivElement>; onContinue?: () => void; bring?: { label: string; run: () => void } }) {
   const { cloud } = useShared();
   const copy = useCopyBranch();
   const branch = s.changes?.branch;
@@ -98,7 +98,7 @@ export function Details({ s, related, usageRef, onContinue, onBring }: { s: Sess
         {s.folder ? <div className={rowCls} title={s.folder}><RepoIcon /><span className="truncate">{baseName(s.folder)}</span><span className="ml-auto shrink-0 text-caption text-ink-soft">This computer</span></div>
           : s.environment ? <SharedLink to={environmentLink(s.environment)} className={rowCls} {...tip("Environment settings")}><BoxIcon /><span className="truncate">{s.environment}</span>{cloud && <span className="ml-auto shrink-0 text-caption text-ink-soft">Cloud</span>}</SharedLink>
           : <div className={cx(rowCls, "text-ink-soft")}><BoxIcon />Environment deleted</div>}
-        {!s.folder && s.repos?.map((r) => <div key={r} className={rowCls} title={r}><RepoIcon /><span className="truncate">{r}</span></div>)}
+        {(!s.folder || (s.repos?.length ?? 0) > 1) && s.repos?.map((r) => <div key={r} className={rowCls} title={r}><RepoIcon /><span className="truncate">{r}</span></div>)}
         {branch && (
           <button type="button" className={rowCls} {...tip("Copy the branch name")} onClick={() => copy(branch)}>
             <BranchIcon /><span className="truncate">{branch}</span>
@@ -116,9 +116,9 @@ export function Details({ s, related, usageRef, onContinue, onBring }: { s: Sess
           <button type="button" className={rowCls} onClick={onContinue}><CloudIcon />Continue in the cloud…</button>
         </div>
       )}
-      {onBring && (
+      {bring && (
         <div className="border-t border-line p-1.5">
-          <button type="button" className={rowCls} onClick={onBring}><LaptopIcon />Bring back to this computer…</button>
+          <button type="button" className={rowCls} onClick={bring.run}><LaptopIcon />{bring.label}</button>
         </div>
       )}
       <div ref={usageRef} className="border-t border-line p-1.5 empty:hidden" />

@@ -80,6 +80,7 @@ type Service struct {
 	Worktrees    string
 	KnownServers []string
 	signIn       cloudSignIn
+	arriving     sync.Mutex // one session at a time changes checkouts
 	// NoSandboxes is set when the embedded runner runs no sandboxes (package
 	// hub): every environment is on a remote runner.
 	NoSandboxes bool

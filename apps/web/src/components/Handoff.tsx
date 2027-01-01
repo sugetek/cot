@@ -1,8 +1,8 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { cloudID, get, isCloud, post, type Environment, type Session } from "../lib/api";
-import { hostOf, useCloud, useLocal, type Outgoing } from "../lib/cloud";
+import { cloudID, get, isCloud, post, serverID, type Environment, type Session } from "../lib/api";
+import { canPickFolder, hostOf, pickFolder, useCloud, useLocal, type Landing, type Outgoing } from "../lib/cloud";
 import { moveDraft } from "../lib/draft";
 import { settingsLink } from "../pages/Settings";
 import { Button, Caution, ErrorText, Field, inputCls, Modal, Spinner } from "./ui";
@@ -104,8 +104,96 @@ export function ContinueModal({ s, onClose }: { s: Session; onClose: () => void 
   );
 }
 
+export const bringLabel = (original?: Session) => (original ? "Bring back to this computer…" : "Move to this computer…");
+
+// Moves a session of the server here: back to the copy that it was sent from,
+// or else into checkouts that are on this computer already.
+export function BringModal({ s, original, onClose }: { s: Session; original?: Session; onClose: () => void }) {
+  return original ? <BringBackModal s={s} original={original} onClose={onClose} /> : <ArriveModal s={s} onClose={onClose} />;
+}
+
+function ArriveModal({ s, onClose }: { s: Session; onClose: () => void }) {
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const at = `/local/cloud/sessions/${serverID(s.id)}`;
+  const busy = s.status === "running" || s.status === "waiting_permission" || s.status === "starting";
+  const [folders, setFolders] = useState<Record<string, string>>({}); // that the user named, by the path on the server
+  // Again when the window gets the focus: the user may have been in a terminal.
+  const check = useQuery({
+    queryKey: ["landing", s.id, folders], queryFn: () => post<Landing>(`${at}/check`, { folders }),
+    enabled: s.status !== "starting", gcTime: 0, staleTime: 0, retry: false, refetchOnWindowFocus: true, placeholderData: keepPreviousData,
+  });
+  const move = useMutation({
+    mutationFn: () => post<Session>(`${at}/arrive`, { folders }),
+    onSuccess: (n) => {
+      moveDraft(s.id, n.id);
+      qc.setQueryData(["session", n.id], n);
+      qc.invalidateQueries({ queryKey: ["sessions"] });
+      onClose();
+      nav(`/sessions/${n.id}`, { replace: true });
+    },
+    onError: () => check.refetch(),
+  });
+  const l = check.data;
+  const ignored = l?.repos.flatMap((r) => r.ignored.map((f) => (l.repos.length > 1 ? `${r.name}: ${f}` : f))) ?? [];
+  return (
+    <Modal title="Move to this computer" onClose={onClose}>
+      <div className="space-y-4">
+        <p>The session goes on here with its work, in your own checkout{l && l.repos.length > 1 && "s"}. Cot switches {l && l.repos.length > 1 ? "them" : "it"} to the session's branch. The agent then works without isolation and asks for approval as in a new session.</p>
+        {check.isLoading && <p className="flex items-center gap-2 text-ink-soft"><Spinner className="size-3.5" /> Looking for your checkouts…</p>}
+        {l?.repos.map((r) => (
+          <div key={r.path} className="space-y-1.5" data-testid="landing">
+            <Checkout name={r.name} folder={folders[r.path] ?? r.folder ?? ""} onFolder={(f) => setFolders({ ...folders, [r.path]: f })} />
+            {r.problem ? (
+              <Caution role="alert">
+                <p>{r.problem[0].toUpperCase() + r.problem.slice(1)}.</p>
+                {r.changed.length > 0 && <div className="mt-1"><Files one="changed file" many="changed files" names={r.changed} /></div>}
+              </Caution>
+            ) : <p className="text-caption text-ink-soft">{r.branch ? `On ${r.branch} now, which stays as it is.` : "No branch is checked out now."}</p>}
+          </div>
+        ))}
+        {l && ignored.length + l.left.length > 0 && (
+          <Caution>
+            <p>These stay on the server:</p>
+            <div className="mt-1 space-y-1">
+              <Files one="ignored file or folder" many="ignored files and folders" names={ignored} />
+              <Files one="repository without a remote" many="repositories without a remote" names={l.left} />
+            </div>
+          </Caution>
+        )}
+        {busy && <p className="text-ink-soft">The agent is working. Wait until it is done, or stop it.</p>}
+        <ErrorText error={move.error ?? check.error} />
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          {(check.error || (l && !l.ready)) && <Button busy={check.isFetching} onClick={() => check.refetch()}>Check again</Button>}
+          <Button variant="primary" busy={move.isPending} disabled={busy || !l?.ready || check.isPlaceholderData} onClick={() => move.mutate()}>Move here</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// The folder counts once it is typed in full: when the field is left, or with
+// Enter.
+function Checkout({ name, folder, onFolder }: { name: string; folder: string; onFolder: (f: string) => void }) {
+  const [typed, setTyped] = useState<string>();
+  const done = () => {
+    if (typed !== undefined && typed.trim() !== folder) onFolder(typed.trim());
+    setTyped(undefined);
+  };
+  return (
+    <Field label={name}>
+      <div className="flex items-center gap-2">
+        <input className={inputCls} aria-label={`Folder of ${name}`} value={typed ?? folder} onChange={(e) => setTyped(e.target.value)} onBlur={done}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); done(); } }} placeholder="~/code/myapp" spellCheck={false} autoCapitalize="off" autoCorrect="off" />
+        {canPickFolder() && <Button type="button" size="sm" className="shrink-0" onClick={async () => { const f = await pickFolder(); if (f) { setTyped(undefined); onFolder(f); } }}>Browse…</Button>}
+      </div>
+    </Field>
+  );
+}
+
 // Fetches a session that was sent from this computer, with the work done there.
-export function BringBackModal({ s, original, onClose }: { s: Session; original: Session; onClose: () => void }) {
+function BringBackModal({ s, original, onClose }: { s: Session; original: Session; onClose: () => void }) {
   const qc = useQueryClient();
   const nav = useNavigate();
   const busy = s.status === "running" || s.status === "waiting_permission" || s.status === "starting";

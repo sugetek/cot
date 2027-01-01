@@ -5,7 +5,7 @@ import { Approval } from "../components/Approval";
 import { PRBadge, Totals } from "../components/Changes";
 import { useCopyBranch } from "../components/Details";
 import { ForkModal } from "../components/Fork";
-import { BringBackModal, ContinueModal, MovedBar } from "../components/Handoff";
+import { bringLabel, BringModal, ContinueModal, MovedBar } from "../components/Handoff";
 import { Messages } from "../components/Messages";
 import { ContextMeter, optionList, useAgents } from "../components/Options";
 import { PlanMeter } from "../components/PlanLimits";
@@ -18,7 +18,7 @@ import { useConversation } from "../lib/conversation";
 import { useFollow } from "../lib/follow";
 import { gitLabel } from "../lib/git";
 import { useCommands, useShortcut } from "../lib/keys";
-import { canFork, place, repoNames, useOriginal, useRelated, useSeen } from "../lib/sessions";
+import { canBring, canFork, place, repoNames, useOriginal, useRelated, useSeen } from "../lib/sessions";
 import { useGit } from "../lib/useGit";
 import { SessionFacts, SessionTerminal } from "../pages/Session";
 import { settingsLink } from "../pages/Settings";
@@ -146,7 +146,7 @@ function View({ s }: { s: Session }) {
 
       {sheet === "menu" && (
         <Menu s={s} c={c} home={home} onClose={close} onSheet={setSheet}
-          onDialog={(d) => { close(); setDialog(d); }} canBring={!!original && !s.moved} />
+          onDialog={(d) => { close(); setDialog(d); }} bring={canBring(s) ? bringLabel(original) : undefined} />
       )}
       {sheet === "agent" && <Sheet title="Agent and model" heading onClose={close}><AgentRows c={c} /></Sheet>}
       {sheet === "usage" && (
@@ -162,7 +162,7 @@ function View({ s }: { s: Session }) {
       {dialog === "delete" && <DeleteSessionModal s={s} onClose={closeDialog} />}
       {dialog === "fork" && <ForkModal s={s} onClose={closeDialog} />}
       {dialog === "continue" && <ContinueModal s={s} onClose={closeDialog} />}
-      {dialog === "bring" && original && <BringBackModal s={s} original={original} onClose={closeDialog} />}
+      {dialog === "bring" && <BringModal s={s} original={original} onClose={closeDialog} />}
       {dialog === "rename" && <RenameModal s={s} onClose={closeDialog} />}
     </>
   );
@@ -214,8 +214,8 @@ function AgentRows({ c }: { c: Conversation }) {
   );
 }
 
-function Menu({ s, c, home, onClose, onSheet, onDialog, canBring }: {
-  s: Session; c: Conversation; home: string; canBring: boolean; onClose: () => void;
+function Menu({ s, c, home, onClose, onSheet, onDialog, bring }: {
+  s: Session; c: Conversation; home: string; bring?: string; onClose: () => void;
   onSheet: (s: "agent" | "usage" | "details") => void; onDialog: (d: "rename" | "delete" | "fork" | "continue" | "bring") => void;
 }) {
   const shared = useShared();
@@ -248,7 +248,7 @@ function Menu({ s, c, home, onClose, onSheet, onDialog, canBring }: {
       <Divider />
       {branch && <Row label="Copy branch name" note={<span className="font-mono text-code-small">{branch}</span>} onClick={() => { copy(branch); onClose(); }} />}
       {s.folder && !s.moved && <Row label="Continue in the cloud…" onClick={() => onDialog("continue")} />}
-      {canBring && <Row label="Bring back to this computer…" onClick={() => onDialog("bring")} />}
+      {bring && <Row label={bring} onClick={() => onDialog("bring")} />}
       {canFork(s) && <Row label="Fork…" onClick={() => onDialog("fork")} />}
       <Row label="Rename…" onClick={() => onDialog("rename")} />
       <Row label="Delete…" danger onClick={() => onDialog("delete")} />

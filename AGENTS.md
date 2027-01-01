@@ -25,7 +25,7 @@ Read before larger changes: [features](docs/features.md), [architecture](docs/ar
 - `internal/tailnet` joins the tailnet and says who each caller is. `internal/auth` turns that, or a Unix uid, into a user.
 - `apps/desktop` (Tauri) shows the UI of a server. Treat that page as a web site: it may call `notify` and move the window, nothing else. Only the page of the local `cotd` that the app started may also pick a folder and open a server.
 - `internal/driver/host` and `internal/service/local.go` are the local mode. A folder's path goes through `service.Folders`, never through `runner.Runner`, so that no remote runner gets one.
-- `internal/service/handoff.go` and `cloud.go` move sessions between a local cotd and a server; `internal/carry` packs the Git work. The local side always calls the server, never the other way round.
+- `internal/service/handoff.go`, `cloud.go` and `arrive.go` move sessions between a local cotd and a server; `internal/carry` packs the Git work. The local side always calls the server, never the other way round.
 - A local cotd's page also shows the server's sessions, with ids `cloud-…`. It reaches them only through the list in `internal/api/cloud.go`. A new session request of the UI belongs in that list, or it fails for cloud sessions.
 - `internal/proto` is the contract between `cotd` and `cot-agent`. Change both sides together.
 
@@ -81,7 +81,7 @@ sudo make e2e             # both
 - The one exception is `--public-listen`, for a TLS proxy in front of a cotd in a cloud. There, only a Google sign-in session cookie identifies the caller: no header, socket or tailnet identity may stand in for it (`auth.WithWebSession`). A Google account signs in only as the user an admin gave its verified email.
 - `cotd --local` listens on loopback only and refuses every flag that would open it to others. There, only the cookie of `auth.Local` identifies a browser. It has no previews: a previewed page may call any port of its session's machine.
 - The page of `cotd --local` can start agents on the user's computer. What a server answers reaches it only as data (`internal/cloud/forward.go`): never pass on HTML, SVG, scripts, cookies or redirects.
-- A local session's folder belongs to the user. Never delete it, switch its branches, or write to the user's own agent directories, such as `~/.claude`. Work that comes back from a server goes into it only when nothing there would be lost (`carry.Return`), and otherwise into a new worktree.
+- A local session's folder belongs to the user. Never delete it, switch its branches, or write to the user's own agent directories, such as `~/.claude`. Work that comes back from a server goes into it only when nothing there would be lost (`carry.Return`), and otherwise into a new worktree. The one exception is a session that began on the server and that the user moves here: it switches the branch of clean checkouts, and is refused if any has local changes (`carry.Settle`).
 - Cot tells the agent never to commit to the base branch and never to force-push. Keep that in the built-in `cot-commit-pr` skill, which local sessions get with the message (`localGitRules`).
 
 ## Conventions
