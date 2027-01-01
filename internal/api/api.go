@@ -117,7 +117,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func decode(r *http.Request, v any) error { return decodeMax(r, v, 1<<20) }
 
-// maxMessage fits a message with 20 MB of images, in base64.
+// maxMessage fits a message with 20 MB of images and files, in base64.
 const maxMessage = 32 << 20
 
 func decodeMax(r *http.Request, v any, limit int64) error {

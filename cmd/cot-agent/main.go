@@ -74,6 +74,7 @@ func main() {
 		log.Fatalf("sessions: %v", err)
 	}
 	mgr.ToolAddr = addr
+	mgr.Files = "/var/lib/cot-files" // not under the state, which only root may enter
 	srv := &agentd.Server{Manager: mgr, Token: readTrim(proto.AgentTokenPath), Version: version}
 	if srv.Token == "" {
 		log.Printf("no agent token at %s: session API disabled (environments have none)", proto.AgentTokenPath)

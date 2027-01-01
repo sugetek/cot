@@ -53,10 +53,10 @@ export function PreviewBody({ p: { s, frame, shown, now, bad, error, ports, go, 
       ) : now || !ports.data ? (
         <p className="flex items-center gap-2 px-4 py-1.5 text-ink-soft"><Spinner /> {s.workspace_status === "running" ? "Looking for apps…" : "Opening the environment…"}</p>
       ) : ports.data.length === 0 ? (
-        <p className="px-4 py-1.5">No app is running. <span className="text-ink-soft">Ask the agent to start the dev server, or start it in the terminal.</span></p>
+        <p className="px-4 py-1.5">No app is running. <span className="text-ink-soft">Ask the agent to start the dev server.</span></p>
       ) : (
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-1.5">
-          <p>Choose an app. <span className="text-ink-soft">These ports are open in the session; some may be databases or other services.</span></p>
+          <p>Choose an app. <span className="text-ink-soft">Some ports may be databases or other services.</span></p>
           <div className="flex flex-wrap gap-2">
             {ports.data.map((p) => <Button key={p} size="sm" className="font-mono" onClick={() => go({ port: p, path: "/" })}>localhost:{p}</Button>)}
           </div>

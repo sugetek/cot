@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,6 +25,10 @@ var idRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 // Manager owns the sessions of one sandbox.
 type Manager struct {
 	Dir string // outbox directory; "" keeps events in memory only
+	// Files is where files go that the user attaches to messages: outside the
+	// repositories, and a workspace root, so that agents read them without
+	// asking. "" refuses them.
+	Files string
 	// Prepare, if set, adjusts start requests (tests run harnesses locally).
 	Prepare func(*proto.StartSessionReq)
 	// ToolAddr and ToolCommand reach cot's own MCP server; empty means the
@@ -149,6 +154,9 @@ func (m *Manager) Start(req proto.StartSessionReq) (*Session, error) {
 		s.file = f
 	}
 	m.withTools(s, &req)
+	if m.Files != "" && os.MkdirAll(m.Files, 0o755) == nil {
+		req.AdditionalDirs = append(slices.Clone(req.AdditionalDirs), m.Files)
+	}
 	if err := s.start(req); err != nil {
 		s.emit(proto.KindSystemNotice, proto.TextPayload{Text: err.Error(), Level: "error"}, true)
 		s.emit(proto.KindSessionEnded, map[string]string{"error": err.Error()}, true)
@@ -161,6 +169,22 @@ func (m *Manager) drop(id string) {
 	m.mu.Lock()
 	delete(m.sessions, id)
 	m.mu.Unlock()
+}
+
+// PutFile stores an attached file and returns its path. The same file may come
+// again, after a failed turn or for the next agent.
+func (m *Manager) PutFile(req proto.FileReq) (string, error) {
+	if m.Files == "" {
+		return "", errors.New("files cannot be attached here")
+	}
+	if !idRe.MatchString(req.ID) || req.Name != filepath.Base(req.Name) || !filepath.IsLocal(req.Name) || req.Name == "." {
+		return "", fmt.Errorf("invalid file %q", req.Name)
+	}
+	p := filepath.Join(m.Files, req.ID, req.Name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return "", err
+	}
+	return p, os.WriteFile(p, req.Data, 0o644)
 }
 
 // Get returns a session.

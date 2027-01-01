@@ -12,6 +12,16 @@ type QueuedMessage struct {
 	Position int64    `json:"-"`
 	Text     string   `json:"text"`
 	Images   []string `json:"images,omitempty"` // image ids
+
+	Files []Attachment `json:"files,omitempty"` // without their data
+}
+
+// Attachment is a file attached to a message that is not an image.
+type Attachment struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Size int    `json:"size"`
+	Data []byte `json:"-"`
 }
 
 // Enqueue adds a message at m.Position, or last if that is 0.
@@ -21,13 +31,18 @@ func (s *Store) Enqueue(ctx context.Context, sessionID string, m QueuedMessage) 
 		b, _ := json.Marshal(m.Images)
 		images = string(b)
 	}
+	files := ""
+	if len(m.Files) > 0 {
+		b, _ := json.Marshal(m.Files)
+		files = string(b)
+	}
 	return s.Tx(ctx, func(tx *tx) error {
 		if err := tx.lock(ctx, "sessions", sessionID); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO session_queue (id, session_id, position, text, images_json)
-		VALUES (?1, ?2, CASE WHEN ?3 > 0 THEN ?3 ELSE (SELECT coalesce(max(position), 0) + 1 FROM session_queue WHERE session_id=?2) END, ?4, ?5)`,
-			m.ID, sessionID, m.Position, m.Text, images)
+		_, err := tx.ExecContext(ctx, `INSERT INTO session_queue (id, session_id, position, text, images_json, files_json)
+		VALUES (?1, ?2, CASE WHEN ?3 > 0 THEN ?3 ELSE (SELECT coalesce(max(position), 0) + 1 FROM session_queue WHERE session_id=?2) END, ?4, ?5, ?6)`,
+			m.ID, sessionID, m.Position, m.Text, images, files)
 		return mapErr(err)
 	})
 }
@@ -37,12 +52,15 @@ func scanQueue(rows *sql.Rows) ([]QueuedMessage, error) {
 	var out []QueuedMessage
 	for rows.Next() {
 		var m QueuedMessage
-		var images string
-		if err := rows.Scan(&m.ID, &m.Position, &m.Text, &images); err != nil {
+		var images, files string
+		if err := rows.Scan(&m.ID, &m.Position, &m.Text, &images, &files); err != nil {
 			return nil, err
 		}
 		if images != "" {
 			_ = json.Unmarshal([]byte(images), &m.Images)
+		}
+		if files != "" {
+			_ = json.Unmarshal([]byte(files), &m.Files)
 		}
 		out = append(out, m)
 	}
@@ -51,7 +69,7 @@ func scanQueue(rows *sql.Rows) ([]QueuedMessage, error) {
 
 // ListQueue lists a session's unsent messages in order.
 func (s *Store) ListQueue(ctx context.Context, sessionID string) ([]QueuedMessage, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, position, text, images_json FROM session_queue WHERE session_id=? ORDER BY position`, sessionID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, position, text, images_json, files_json FROM session_queue WHERE session_id=? ORDER BY position`, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +86,7 @@ func (s *Store) TakeQueued(ctx context.Context, sessionID, id string) (QueuedMes
 		}
 		rows, err := tx.QueryContext(ctx, `DELETE FROM session_queue WHERE id=(
 			SELECT id FROM session_queue WHERE session_id=?1 AND (?2='' OR id=?2) ORDER BY position LIMIT 1)
-			RETURNING id, position, text, images_json`, sessionID, id)
+			RETURNING id, position, text, images_json, files_json`, sessionID, id)
 		if err != nil {
 			return err
 		}
@@ -107,6 +125,28 @@ func (s *Store) GetImage(ctx context.Context, sessionID, id string) (Image, erro
 // DeleteImage removes an image of a session.
 func (s *Store) DeleteImage(ctx context.Context, sessionID, id string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM session_images WHERE session_id=? AND id=?`, sessionID, id)
+	return err
+}
+
+const putAttachment = `INSERT INTO session_attachments (id, session_id, name, data) VALUES (?,?,?,?)`
+
+// PutAttachment stores a file of a session.
+func (s *Store) PutAttachment(ctx context.Context, sessionID string, a Attachment) error {
+	_, err := s.db.ExecContext(ctx, putAttachment, a.ID, sessionID, a.Name, a.Data)
+	return mapErr(err)
+}
+
+// GetAttachment loads a file of a session.
+func (s *Store) GetAttachment(ctx context.Context, sessionID, id string) (Attachment, error) {
+	a := Attachment{ID: id}
+	err := s.db.QueryRowContext(ctx, `SELECT name, data FROM session_attachments WHERE session_id=? AND id=?`, sessionID, id).Scan(&a.Name, &a.Data)
+	a.Size = len(a.Data)
+	return a, mapErr(err)
+}
+
+// DeleteAttachment removes a file of a session.
+func (s *Store) DeleteAttachment(ctx context.Context, sessionID, id string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM session_attachments WHERE session_id=? AND id=?`, sessionID, id)
 	return err
 }
 

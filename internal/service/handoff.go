@@ -40,6 +40,7 @@ type Transfer struct {
 
 	Events []*store.SessionEvent `json:"events"`
 	Images []TransferImage       `json:"images,omitempty"`
+	Files  []TransferFile        `json:"files,omitempty"`
 }
 
 // TransferImage is an image of the conversation.
@@ -49,10 +50,17 @@ type TransferImage struct {
 	Data     []byte `json:"data"`
 }
 
+// TransferFile is a file that was attached to a message.
+type TransferFile struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Data []byte `json:"data"`
+}
+
 // Limits of a conversation on its way: the newest part is kept.
 const (
 	maxCarriedEvents = 24 << 20
-	maxCarriedImages = 20 << 20
+	maxCarriedImages = 20 << 20 // with the attached files
 	// MaxTransfer fits a Transfer as JSON, with its bundle and images in base64.
 	MaxTransfer = (carry.MaxBundle+maxCarriedImages)*4/3 + 2*maxCarriedEvents + 1<<20
 )
@@ -63,13 +71,14 @@ const (
 var carriedKinds = []string{proto.KindUserMessage, proto.KindAgentMessage, proto.KindAgentThought, proto.KindAgentPlan,
 	proto.KindToolStart, proto.KindToolUpdate, proto.KindTurnStarted, proto.KindTurnCompleted, proto.KindTurnFailed, proto.KindAgentSwitched}
 
-// conversation collects a session's events after one, and their images.
-func (s *Service) conversation(ctx context.Context, id string, after int64) ([]*store.SessionEvent, []TransferImage, error) {
+// conversation puts a session's events after one into t, with their images and
+// files.
+func (s *Service) conversation(ctx context.Context, t *Transfer, id string, after int64) error {
 	all, err := s.Store.ListSessionEvents(ctx, id, after, 0)
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
-	evs, images := []*store.SessionEvent{}, []TransferImage{}
+	evs := []*store.SessionEvent{}
 	size, imageSize := 0, 0
 	for _, ev := range slices.Backward(all) {
 		if !slices.Contains(carriedKinds, ev.Kind) {
@@ -88,19 +97,30 @@ func (s *Service) conversation(ctx context.Context, id string, after int64) ([]*
 			if errors.Is(err, store.ErrNotFound) {
 				continue
 			} else if err != nil {
-				return nil, nil, err
+				return err
 			}
 			if imageSize += len(i.Data); imageSize <= maxCarriedImages {
-				images = append(images, TransferImage{ID: iid, MimeType: i.MimeType, Data: i.Data})
+				t.Images = append(t.Images, TransferImage{ID: iid, MimeType: i.MimeType, Data: i.Data})
+			}
+		}
+		for _, f := range m.Files {
+			if f, err = s.Store.GetAttachment(ctx, id, f.ID); errors.Is(err, store.ErrNotFound) {
+				continue
+			} else if err != nil {
+				return err
+			}
+			if imageSize += f.Size; imageSize <= maxCarriedImages {
+				t.Files = append(t.Files, TransferFile{ID: f.ID, Name: f.Name, Data: f.Data})
 			}
 		}
 	}
 	slices.Reverse(evs)
-	return evs, images, nil
+	t.Events = evs
+	return nil
 }
 
-// received checks a conversation from another cotd and gives its images new
-// ids: the old ones may exist here already.
+// received checks a conversation from another cotd and gives its images and
+// files new ids: the old ones may exist here already.
 func received(t *Transfer) (store.Import, error) {
 	im := store.Import{Dir: t.Dir}
 	if t.Dir != "" && !filepath.IsLocal(t.Dir) {
@@ -113,6 +133,16 @@ func received(t *Transfer) (store.Import, error) {
 		}
 		ids[i.ID] = "i" + ident.Random(8)
 		im.Images = append(im.Images, store.Image{ID: ids[i.ID], MimeType: i.MimeType, Data: i.Data})
+	}
+	files := map[string]store.Attachment{}
+	for _, f := range t.Files {
+		name := fileName(f.Name)
+		if size += len(f.Data); size > maxCarriedImages || checkFile(name, f.Data) != nil {
+			return im, invalid("the files of the conversation are too large or of an unknown type")
+		}
+		a := store.Attachment{ID: "f" + ident.Random(8), Name: name, Size: len(f.Data), Data: f.Data}
+		files[f.ID] = a
+		im.Files = append(im.Files, a)
 	}
 	for _, ev := range t.Events {
 		if ev == nil || !slices.Contains(carriedKinds, ev.Kind) {
@@ -137,6 +167,13 @@ func received(t *Transfer) (store.Import, error) {
 				}
 			}
 			m.Images = known
+			var attached []store.Attachment
+			for _, f := range m.Files {
+				if a, ok := files[f.ID]; ok {
+					attached = append(attached, a)
+				}
+			}
+			m.Files = attached
 			e.Payload, _ = json.Marshal(m)
 		}
 		im.Events = append(im.Events, e)
@@ -295,7 +332,7 @@ func (s *Service) ExportSession(ctx context.Context, actor *store.User, id strin
 	if t.Repos, err = s.exportRepos(ctx, actor, x, e, req.Repos); err != nil {
 		return nil, err
 	}
-	if t.Events, t.Images, err = s.conversation(ctx, id, req.After); err != nil {
+	if err = s.conversation(ctx, t, id, req.After); err != nil {
 		return nil, err
 	}
 	s.Audit.Record(ctx, actor.ID, "session.export", "session", id, map[string]any{"repos": len(t.Repos)})

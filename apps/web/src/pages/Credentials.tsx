@@ -51,7 +51,7 @@ export function ConnectModal({ h, replace, signIn, onClose }: { h: AuthStatus; r
           <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
             {h.login_cmd && !replace && <p className="text-caption text-ink-soft">Or paste a token</p>}
             <input type="password" autoComplete="off" aria-label="Token" className={inputCls} placeholder={h.login_cmd ? "Paste token" : "Paste API key"} value={token} onChange={(e) => setToken(e.target.value)} />
-            {h.inject && <p className="text-caption text-ink-soft">Sessions never see it: they get a stand-in, and Cot adds the real one on the way to {h.egress?.[0]?.replace(/^\*\./, "") ?? "its service"}.</p>}
+            {h.inject && <p className="text-caption text-ink-soft">Sessions get a stand-in and never see the real one.</p>}
             <ErrorText error={save.error} />
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
@@ -111,7 +111,7 @@ function SignIn({ h, onClose }: { h: AuthStatus; onClose: () => void }) {
     <div className="flex h-full flex-col">
       <div data-tauri-drag-region="deep" className={barCls}>
         <h1 className="text-title">Sign in to {h.display_name}</h1>
-        <span className="text-ink-soft">Open the link, sign in, and paste the code back here if it asks for one.</span>
+        <span className="text-ink-soft">Open the link, sign in, and paste any code back here.</span>
         <div className="ml-auto"><Button size="sm" variant="ghost" onClick={onClose}>Close</Button></div>
       </div>
       <div className="min-h-0 flex-1">
@@ -140,7 +140,7 @@ export function CredentialsPage() {
   const connected = all.filter((h) => h.connection).sort((a, b) => Number(broken(b.connection!)) - Number(broken(a.connection!)));
   const rest = all.filter((h) => !h.connection);
   return (
-    <Page title="Credentials" subtitle="Logins and keys for your agents. Only your own sessions use them.">
+    <Page title="Credentials" subtitle="Logins and keys that only your own sessions use.">
       {q.isLoading && <Spinner />}
       <LoadError what="The credentials" error={q.error} retry={q.refetch} />
       {connected.length > 0 && (
@@ -213,7 +213,7 @@ function Fallback() {
   const iconCls = "grid size-7 phone:size-11 place-items-center rounded-code text-ink-soft transition-colors duration-150 enabled:hover:bg-fill enabled:hover:text-ink disabled:opacity-30";
   return (
     <section className="mt-8" aria-labelledby="fallback-title">
-      <SectionTitle id="fallback-title" hint="Continue with another agent when one's plan limit is used up. Sessions and automations both follow this.">When a limit runs out</SectionTitle>
+      <SectionTitle id="fallback-title" hint="Switch agents when a plan limit is used up.">When a limit runs out</SectionTitle>
       <ErrorText error={q.error} />
       <div className="space-y-2">
         <label className="flex items-center gap-2">

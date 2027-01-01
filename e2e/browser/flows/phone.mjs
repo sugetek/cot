@@ -80,9 +80,9 @@ export default async function ({ page, url, shot, step }) {
   if (share < 0.8) throw new Error(`the conversation has only ${Math.round(share * 100)}% of the screen`);
   await roomy("a session");
   await shot("54-phone-session");
-  await page.getByRole("button", { name: "Images and options" }).tap();
+  await page.getByRole("button", { name: "Files and options" }).tap();
   await page.getByLabel("Mode", { exact: true }).selectOption("yolo");
-  await roomy("images and options");
+  await roomy("files and options");
   await closeSheet();
   const box = page.getByLabel("Message", { exact: true });
   await box.fill("Second turn in autonomous mode");

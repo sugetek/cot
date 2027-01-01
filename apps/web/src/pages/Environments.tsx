@@ -37,7 +37,7 @@ function NewEnvironmentModal({ onClose }: { onClose: () => void }) {
     <Modal title="New environment" onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
         <Field label="Name"><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="myapp" autoFocus /></Field>
-        <Field label="Setup script" hint="Optional. You can change it, the startup script and network access later.">
+        <Field label="Setup script" hint="Optional, and you can change it later.">
           <textarea className={scriptCls} spellCheck={false} placeholder={"apt-get install -y postgresql-client\ncurl -fsSL https://bun.sh/install | bash"} value={setup} onChange={(e) => setSetup(e.target.value)} />
         </Field>
         <ErrorText error={create.error} />
@@ -93,7 +93,7 @@ function ScriptForm({ t, which, editable, hint, placeholder, max }: { t: Environ
     onSuccess: (n) => {
       qc.setQueryData<Environment[]>(["environments"], (xs) => xs?.map((x) => (x.id === n.id ? n : x)));
       setDraft(null);
-      toast(which === "setup" ? "Setup script saved. The next session builds the environment again." : "Startup script saved");
+      toast(which === "setup" ? "Setup script saved" : "Startup script saved");
     },
   });
   const label = which === "setup" ? "Setup script" : "Startup script";
@@ -142,12 +142,12 @@ function NetworkForm({ t, editable }: { t: Environment; editable: boolean }) {
         </label>
         <label className="flex items-start gap-2">
           <input type="radio" name="egress" className="mt-1" checked={mode === "allowlist"} onChange={() => change({ mode: "allowlist" })} />
-          <span><span className="text-ink">Only the hosts listed here</span><br /><span className="text-caption text-ink-soft">For agents that work without asking. Programs connect through a proxy, so tools that ignore <span className="font-mono">https_proxy</span>, and Docker containers inside the session, cannot connect.</span></span>
+          <span><span className="text-ink">Only the hosts listed here</span><br /><span className="text-caption text-ink-soft">Docker containers, and tools that ignore <span className="font-mono">https_proxy</span>, cannot connect.</span></span>
         </label>
       </fieldset>
       {mode === "allowlist" && (
         <>
-          <Field label="Allowed hosts" hint={<>One per line. <span className="font-mono">*.example.com</span> allows every host under example.com, not example.com itself.</>}>
+          <Field label="Allowed hosts" hint={<>One per line; <span className="font-mono">*.example.com</span> does not cover example.com itself.</>}>
             <textarea className={cx(scriptCls, "min-h-32")} spellCheck={false} readOnly={!editable} placeholder={"registry.npmjs.org\npypi.org\nfiles.pythonhosted.org"} value={allow} onChange={(e) => change({ allow: e.target.value })} />
           </Field>
           {always.length > 0 && (
@@ -222,14 +222,14 @@ function EnvironmentDetail({ name }: { name: string }) {
         <Section title="Setup">
           <ScriptForm key={`setup-${t.setup_script}`} t={t} which="setup" editable={editable} max={120}
             placeholder={"apt-get install -y postgresql-client\ncurl -fsSL https://bun.sh/install | bash"}
-            hint={<>Runs as root on Debian when a session first needs it. Each machine keeps the result until the script changes, so later sessions start at once. Secrets are not available here, and nothing it leaves may hold credentials.</>} />
+            hint={<>Runs once, as root, to build the environment. Leave no credentials in it.</>} />
         </Section>
         <Section title="Startup">
           <ScriptForm key={`startup-${t.startup_script}`} t={t} which="startup" editable={editable} max={30}
             placeholder={"docker compose up -d\nnpm install"}
-            hint={<>Runs in every session, in its repository, after the repositories are cloned and before the agent starts, and again when a paused session resumes. <span className="font-mono">$COT_FIRST_START</span> is 1 in a new session, not in a fork. It has the session's secrets.</>} />
+            hint={<>Runs in the repository at each start and resume, with session secrets.</>} />
         </Section>
-        <Section title="Network" hint="Changes apply to new sessions, and to paused sessions when they resume. Sessions never reach this machine, the tailnet or each other.">
+        <Section title="Network" hint="Changes apply to new sessions, and to paused ones when they resume.">
           <NetworkForm key={`${t.egress_mode}-${t.egress_allow.join(",")}`} t={t} editable={editable} />
         </Section>
         <Section title="People">
@@ -262,7 +262,7 @@ function EnvironmentList() {
   const open = params.has("new");
   const setOpen = (v: boolean) => setParams((p) => { if (v) p.set("new", ""); else p.delete("new"); return p; }, { replace: true });
   return (
-    <Page title="Environments" subtitle="What sessions start with: a Debian setup script, a startup script and network access. Each machine builds an environment when a session first needs it, and keeps it until the setup script changes."
+    <Page title="Environments" subtitle="The setup, scripts and network access that sessions start with."
       actions={<Button variant="primary" onClick={() => setOpen(true)}>New environment</Button>}>
       <div className="space-y-2.5">
         {q.isLoading && <Spinner />}

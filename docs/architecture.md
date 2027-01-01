@@ -87,7 +87,7 @@ flowchart TB
   - Embedded SQLite (`modernc.org/sqlite`) in WAL mode, or Postgres (`pgx`) with `--database-url-file`, with embedded SQL migrations (`internal/store/migrations/` and `migrations_postgres/`). `cotd --local` always uses SQLite.
   - Queries are written once: `internal/store/db.go` translates placeholders for Postgres. SQLite runs one writing transaction at a time; on Postgres, transactions lock the user's or session's row first, so that quotas hold and a session's events commit in the order of their ids.
   - Only one `cotd` may use a database: event streams, locks and runner connections are in its memory.
-  - Stores users, web sessions, runners & pending invites, environments & cached builds, sandboxes, sessions and the agents each has used (`session_agents`), append-only `session_events`, message queues & images, encrypted secrets, skills, MCP servers, memory, automations & hook deliveries, and audit events.
+  - Stores users, web sessions, runners & pending invites, environments & cached builds, sandboxes, sessions and the agents each has used (`session_agents`), append-only `session_events`, message queues, images & attached files, encrypted secrets, skills, MCP servers, memory, automations & hook deliveries, and audit events.
   - Saved secrets (and vault files in cloud hub mode) are authenticated-encrypted with a host key stored outside the data directory (`/etc/cot/secrets.key`).
 - **API & Realtime Transport (`internal/api`):**
   - REST/JSON endpoints under `/api/v1/` for CRUD and session actions.

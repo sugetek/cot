@@ -25,8 +25,7 @@ export function ForkModal({ s, onClose }: { s: Session; onClose: () => void }) {
   return (
     <Modal title="Fork session" onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); fork.mutate(); }}>
-        <p>Try something else in a copy of this session. The copy has all files as they are now, also uncommitted ones, and the conversation. Its repositories are on new branches.</p>
-        <p className="text-ink-soft">This session stays as it is. Programs that run here, such as a dev server, do not run in the fork.</p>
+        <p>Continue in a copy of this session, with its files and conversation. <span className="text-ink-soft">This session stays as it is.</span></p>
         {agents.length > 1 && (
           <Field label="Agent">
             <select className={inputCls} value={harness} onChange={(e) => setHarness(e.target.value)}>
@@ -34,7 +33,7 @@ export function ForkModal({ s, onClose }: { s: Session; onClose: () => void }) {
             </select>
           </Field>
         )}
-        {busy && <p className="text-ink-soft">The agent is working. Wait until it is done, or stop it.</p>}
+        {busy && <p className="text-ink-soft">The agent is working. Wait, or stop it first.</p>}
         <ErrorText error={fork.error} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>

@@ -23,10 +23,10 @@ function Meter({ m }: { m: MachineStorage }) {
         </div>
       )}
       {m.state === "full" ? (
-        <p className="mt-2 text-caption text-danger-text">New sessions cannot start here, and automations wait while no machine has room. Free up sessions below, open one to delete it, or ask an admin for a larger disk.</p>
+        <p className="mt-2 text-caption text-danger-text">New sessions cannot start here. Free up sessions, or ask an admin for a larger disk.</p>
       ) : m.total > 0 && (
         <p className="mt-2 text-caption text-ink-soft">
-          From {percent(m.clean_at)}, Cot removes environment builds and then the files of finished sessions that nobody used for a week. At {percent(m.full_at)}, no new sessions start.
+          From {percent(m.clean_at)}, Cot removes the files of finished sessions unused for a week. At {percent(m.full_at)}, no new sessions start.
         </p>
       )}
     </div>
@@ -95,14 +95,14 @@ export function StoragePage() {
       <div className="space-y-10">
         {q.data?.map((m) => <Machine key={m.id} m={m} named={q.data.length > 1} onFree={setFree} />)}
       </div>
-      {!!q.data?.length && <p className="mt-3 text-caption text-ink-soft">A session's size is only what it added to its environment build. Cot shares the rest between them.</p>}
+      {!!q.data?.length && <p className="mt-3 text-caption text-ink-soft">Sizes leave out what sessions share with their environment build.</p>}
       {free && (
         <ConfirmModal title={`Free up “${free.title || "New session"}”?`} action="Free up" onClose={() => setFree(null)}
           run={() => post(`/sessions/${free.id}/free`).then(() => {
             for (const k of ["storage", "storage-warning", "sessions"]) qc.invalidateQueries({ queryKey: [k] });
             toast("Files removed");
           })}>
-          Cot removes its files and keeps the conversation. All its Git work is pushed, and your next message clones the repositories again.
+          Cot removes its files and keeps the conversation. All its Git work is pushed.
           What Git ignores, such as .env files and local databases, is lost.
         </ConfirmModal>
       )}

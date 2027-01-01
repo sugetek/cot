@@ -43,9 +43,9 @@ export function FolderPlace({ n: { folders, folder, setFolder, worktree, setWork
       <datalist id="cot-folders">{folders.map((f) => <option key={f} value={f} />)}</datalist>
       <label className="flex items-center gap-2 text-caption">
         <input type="checkbox" checked={worktree} onChange={(e) => setWorktree(e.target.checked)} />
-        <span>Work in a separate copy <span className="text-ink-soft">(a Git worktree from the last commit, on a new branch)</span></span>
+        <span>Work in a separate copy <span className="text-ink-soft">(a Git worktree from the last commit)</span></span>
       </label>
-      <p className="text-caption text-ink-soft">The agent works on this computer without isolation: it can read your files and use your network.</p>
+      <p className="text-caption text-ink-soft">The agent can read your files and use your network.</p>
     </div>
   );
 }
@@ -56,7 +56,7 @@ export function NewSessionPage() {
   const n = useNewSession();
   const noAgent = useFirstRun();
   const { both, side, setSide, local, unlinked, away, trouble, at, envs, env, setEnv, repos, setRepos,
-    agents, agent, setAgent, connected, options, config, setConfig, mode, setMode, prompt, setPrompt, img, ready, start, submit } = n;
+    agents, agent, setAgent, connected, options, config, setConfig, mode, setMode, prompt, setPrompt, att, ready, start, submit } = n;
   const agentOption = (h: Harness) => (
     <option key={h.id} value={h.id}>
       {h.display_name.replace(/ \(test agent, no AI\)$/, " (no AI)")}{connected(h) ? "" : " (not connected)"}
@@ -85,7 +85,7 @@ export function NewSessionPage() {
               {local ? (
                 <FolderPlace n={n} />
               ) : unlinked ? (
-                <p className="px-1 text-ink-soft">Sessions in the cloud run on your Cot server, also while this computer is off. <Link className="link" to={settingsLink("cloud")}>Connect your server</Link> first.</p>
+                <p className="px-1 text-ink-soft">Cloud sessions run on your Cot server. <Link className="link" to={settingsLink("cloud")}>Connect your server</Link> first.</p>
               ) : away ? (
                 <p className="px-1 text-warning-text">{trouble} <Link className={textLinkCls} to={settingsLink("cloud")}>Open the cloud settings</Link></p>
               ) : <div className="relative flex flex-wrap items-center gap-x-3 gap-y-2 px-1">
@@ -100,12 +100,12 @@ export function NewSessionPage() {
                 {envs.length === 1 && env && <SharedLink to={environmentLink(env)} className={cx(upLinkCls, "text-caption text-ink-soft")}>Environment {env}</SharedLink>}
                 <RepoPicker value={repos} onChange={setRepos} github={n.github} />
               </div>}
-              <div className="glass p-2 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft" {...img.drop}>
-                <Attachments images={img.images} onRemove={img.remove} />
+              <div className="glass p-2 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft" {...att.drop}>
+                <Attachments list={att.list} onRemove={att.remove} />
                 <textarea
                   aria-label="First message"
                   className="min-h-24 w-full resize-none [field-sizing:content] max-h-[50vh] px-2 py-1.5 text-prose outline-none"
-                  placeholder="Describe a task, or leave this empty to start with a blank session"
+                  placeholder="Describe a task, or leave empty for a blank session"
                   value={prompt}
                   autoFocus
                   disabled={start.isPending}
@@ -119,7 +119,7 @@ export function NewSessionPage() {
                 />
                 <div className="flex items-end gap-2">
                   <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-                    <AttachButton onFiles={img.add} />
+                    <AttachButton onFiles={att.add} />
                     {/* Who works and how: the agent, then its model and mode. */}
                     {agents.length > 0 && <select aria-label="Agent" className={quietSelectCls} value={agent?.id ?? ""} onChange={(e) => setAgent(e.target.value)}>
                       {agents.filter((h) => h.strategy !== "none").map(agentOption)}
@@ -150,7 +150,7 @@ export function NewSessionPage() {
               )}
               {!first && !local && agent?.strategy === "dir_mount_rw" && !n.hasLogin(agent.id) && <p className="px-1 text-ink-soft">First time with {agent.display_name}? <Inline text={agent.login_hint ?? ""} /></p>}
               {!both && <StorageFull className="px-1" />}
-              <ErrorText error={start.error ?? img.error} />
+              <ErrorText error={start.error ?? att.error} />
             </form>
         </>
       </div>

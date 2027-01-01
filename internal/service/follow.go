@@ -79,7 +79,7 @@ func (s *Service) FollowPR(ctx context.Context, actor *store.User, id, repo stri
 func checksErr(err error) error {
 	var ge *github.Error
 	if errors.As(err, &ge) && !rateLimited(ge) && (ge.Status == http.StatusForbidden || ge.Status == http.StatusNotFound) {
-		return invalid("Cot cannot read this pull request's checks. Give your GitHub token read access to Actions and to this repository, or replace it in Settings → Credentials")
+		return invalid("Cot cannot read this pull request's checks. Give your GitHub token read access to Actions and this repository")
 	}
 	return err
 }
@@ -161,7 +161,7 @@ func (s *Service) checkFollow(ctx context.Context, f store.Follow) {
 	case pr.Checks.Pending > 0:
 	case len(failed) > 0 && pr.Head != f.ToldSHA:
 		if f.Attempts >= maxFollowAttempts {
-			s.unfollow(ctx, f, "warn", fmt.Sprintf("its checks still fail after %d attempts to fix them. Look at them yourself, or follow it again for %d more", maxFollowAttempts, maxFollowAttempts))
+			s.unfollow(ctx, f, "warn", fmt.Sprintf("its checks still fail after %d attempts. Follow it again for %d more", maxFollowAttempts, maxFollowAttempts))
 			s.markUnread(ctx, f.SessionID)
 			return
 		}
@@ -169,7 +169,7 @@ func (s *Service) checkFollow(ctx context.Context, f store.Follow) {
 			fs, err := s.Store.ListFollows(ctx, f.SessionID)
 			return err == nil && slices.Contains(fs, was)
 		}
-		has, err := s.prompt(ctx, owner, f.SessionID, failedMessage(f, pr, failed), nil, still)
+		has, err := s.prompt(ctx, owner, f.SessionID, Message{Text: failedMessage(f, pr, failed)}, still)
 		switch {
 		case has:
 			f.ToldSHA, f.Attempts = pr.Head, f.Attempts+1

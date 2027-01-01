@@ -95,11 +95,11 @@ func (s *Server) sessionRoutes(m *http.ServeMux, v string) {
 		ctx, id := r.Context(), r.PathValue("id")
 		switch r.PathValue("action") {
 		case "prompt":
-			var req proto.PromptReq
+			var req service.Message
 			if err := decodeMax(r, &req, maxMessage); err != nil {
 				return nil, err
 			}
-			return nil, svc.Prompt(context.WithoutCancel(ctx), u, id, req.Text, req.Images...)
+			return nil, svc.SendMessage(context.WithoutCancel(ctx), u, id, req)
 		case "title":
 			var req struct {
 				Title string `json:"title"`
@@ -218,6 +218,10 @@ func (s *Server) sessionRoutes(m *http.ServeMux, v string) {
 			return nil, err
 		}
 		return writeImage(w, i, "private, max-age=86400, immutable")
+	}))
+	// As JSON, never as a document that a browser would open.
+	m.HandleFunc("GET "+v+"/sessions/{id}/attachments/{file}", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return svc.SessionAttachment(r.Context(), u, r.PathValue("id"), r.PathValue("file"))
 	}))
 	// An image file in the sandbox, which the agent may change at any time.
 	m.HandleFunc("GET "+v+"/sessions/{id}/image", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {

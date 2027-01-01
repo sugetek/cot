@@ -63,7 +63,7 @@ func (s *Server) Handler() http.Handler {
 		})
 	}
 	decode := func(w http.ResponseWriter, r *http.Request, v any) bool {
-		// Prompts may carry 20 MB of images, in base64.
+		// Prompts may carry 20 MB of images, or one file, in base64.
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<20)).Decode(v); err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return false
@@ -95,6 +95,18 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		writeJSON(w, http.StatusCreated, sess.Info())
+	}))
+	mux.HandleFunc("POST /v1/files", auth(func(w http.ResponseWriter, r *http.Request) {
+		var req proto.FileReq
+		if !decode(w, r, &req) {
+			return
+		}
+		p, err := s.Manager.PutFile(req)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, 200, proto.FileRes{Path: p})
 	}))
 	mux.HandleFunc("POST /v1/ask", auth(func(w http.ResponseWriter, r *http.Request) {
 		var req proto.AskReq

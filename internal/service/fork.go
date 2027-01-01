@@ -91,13 +91,13 @@ func forkable(e *store.Session, x *store.Sandbox) error {
 	case e.Moved != nil:
 		return movedErr(e)
 	case x.Folder != "":
-		return invalid("a session in a folder of this computer cannot be forked; start a new session with a separate copy of the folder instead")
+		return invalid("sessions in a local folder cannot be forked. Start a new one with a separate copy of the folder")
 	case !x.Managed:
 		return invalid("this session shares its files with others and cannot be forked")
 	case e.Status == store.SessionStarting:
 		return invalid("the session is still starting; fork it once it is ready")
 	case working(e.Status):
-		return invalid("the agent is still working; wait until it is done, or stop it, to fork the session")
+		return invalid("the agent is still working. Wait, or stop it first")
 	case x.Status == store.SandboxFreed:
 		return errFreed()
 	case x.Status != store.SandboxRunning && x.Status != store.SandboxStopped:
@@ -127,7 +127,7 @@ func (s *Service) forkSandbox(ctx context.Context, actor *store.User, x *store.S
 			}
 		}
 		if errors.Is(err, store.ErrQuota) {
-			return nil, fmt.Errorf("%w: a fork runs beside this session, and there is no room for both; pause this session or stop another one first", store.ErrQuota)
+			return nil, fmt.Errorf("%w: you have no room for another running session. Pause this one or another first", store.ErrQuota)
 		}
 		if err != nil {
 			return nil, err
@@ -165,7 +165,7 @@ func (s *Service) fillFork(ctx context.Context, e, f *store.Session) error {
 		return err
 	}
 	var t Transfer
-	if t.Events, t.Images, err = s.conversation(ctx, e.ID, 0); err != nil {
+	if err = s.conversation(ctx, &t, e.ID, 0); err != nil {
 		return err
 	}
 	im, err := received(&t)

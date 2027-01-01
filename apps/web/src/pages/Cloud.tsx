@@ -51,12 +51,12 @@ export function CloudPage() {
   const linked = !!st?.url && !waiting;
   const submit = (e: FormEvent) => { e.preventDefault(); connect.mutate(url || st?.known[0] || ""); };
   return (
-    <Page title="Cloud" subtitle="Work with the sessions of your Cot server here, and move sessions between it and this computer.">
+    <Page title="Cloud" subtitle="Use your Cot server's sessions here, and move sessions between the two.">
       <div className="space-y-4">
         <ErrorText error={q.error ?? failed ?? connect.error ?? disconnect.error} />
         {q.isLoading ? <Spinner /> : waiting ? (
           <Card className="space-y-4 p-4">
-            <p>Finish signing in to {hostOf(waiting.url!)} in your browser. When it asks, check that it shows this code:</p>
+            <p>Finish signing in to {hostOf(waiting.url!)} in your browser. Check that it shows this code:</p>
             <div className="font-mono text-display tracking-wider">{waiting.code}</div>
             <p className="text-ink-soft">The browser did not open? <a className={textLinkCls} href={waiting.sign_in_url} target="_blank" rel="noreferrer">Open the sign-in page</a>.</p>
             <Button size="sm" onClick={() => setWaiting(null)}>Cancel</Button>
@@ -68,7 +68,7 @@ export function CloudPage() {
               <p className="mt-0.5 text-caption text-ink-soft">
                 {st!.state === "ready" ? `Connected as ${st!.user}` : st!.state === "signin" ? "Your sign-in has ended." : st!.error}
               </p>
-              {st!.outdated && <p className="mt-1 text-caption text-warning-text">{st!.outdated === "server" ? "The server runs an older Cot. Update it, or some things may not work here." : "This computer runs an older Cot than the server. Update the app, or some things may not work here."}</p>}
+              {st!.outdated && <p className="mt-1 text-caption text-warning-text">{st!.outdated === "server" ? "The server runs an older Cot. Update it, or some things may not work." : "This computer runs an older Cot. Update the app, or some things may not work."}</p>}
             </div>
             {st!.state !== "ready" && <Button size="sm" variant="primary" busy={connect.isPending} onClick={() => connect.mutate(st!.url!)}>{st!.state === "signin" ? "Sign in" : "Try again"}</Button>}
             <Button size="sm" busy={disconnect.isPending} onClick={() => disconnect.mutate()}>Disconnect</Button>
@@ -76,7 +76,7 @@ export function CloudPage() {
         ) : (
           <Card className="p-4">
             <form className="space-y-4" onSubmit={submit}>
-              <Field label="Address of your Cot server" hint="As you open it in a browser. Cot on this computer calls the server; the server cannot reach this computer.">
+              <Field label="Address of your Cot server" hint="The address you open in a browser.">
                 <input className={inputCls} list="cot-servers" value={url} placeholder={st?.known[0] ?? "https://cot.example.com"} spellCheck={false} autoCapitalize="off" autoCorrect="off" onChange={(e) => setURL(e.target.value)} />
               </Field>
               <datalist id="cot-servers">{st?.known.map((k) => <option key={k} value={k} />)}</datalist>

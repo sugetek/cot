@@ -163,10 +163,11 @@ func (s *Service) checkAutomation(ctx context.Context, actor *store.User, req *A
 		return err
 	}
 	sp := &req.Spec
-	var err error
-	if sp.Prompt, err = checkMessage(sp.Prompt, nil); err != nil {
+	m, err := checkMessage(Message{Text: sp.Prompt})
+	if err != nil {
 		return err
 	}
+	sp.Prompt = m.Text
 	if strings.TrimSpace(sp.Prompt) == "" {
 		return invalid("write the task that the agent gets at each run")
 	}
@@ -377,9 +378,9 @@ func (s *Service) runAutomation(ctx context.Context, a *store.Automation, trigge
 			}
 		}
 		if going == limit {
-			run.Error = "Skipped: the last run is still going. Open it to see whether it waits for you."
+			run.Error = "Skipped: the last run is still going, or waits for you."
 			if limit > 1 {
-				run.Error = fmt.Sprintf("Skipped: the last %d runs are still going. Open them to see whether they wait for you.", limit)
+				run.Error = fmt.Sprintf("Skipped: the last %d runs are still going, or wait for you.", limit)
 			}
 			return run
 		}

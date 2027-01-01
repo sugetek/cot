@@ -260,9 +260,11 @@ export type QuotaPool = { poolId: string; label?: string; description?: string; 
 
 export type Mode = { id: string; name: string; description?: string };
 
-export type QueuedMessage = { id: string; text: string; images?: string[] };
+export type QueuedMessage = { id: string; text: string; images?: string[]; files?: SentFile[] };
 export type TextFile = { path: string; content: string; version: string }; // version of the content
 export type ImageData = { mime_type: string; data: string }; // base64
+export type FileData = { name: string; data: string }; // base64
+export type SentFile = { id: string; name: string; size: number };
 
 export type Session = {
   id: string;

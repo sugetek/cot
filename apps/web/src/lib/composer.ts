@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { del, get, post, type Command, type ImageData, type QueuedMessage } from "./api";
+import { del, get, post, type Command, type QueuedMessage } from "./api";
 import { useDraft } from "./draft";
-import { loadImages, useImages } from "./images";
+import { attached, loadAttached, useAttachments, type Attachment } from "./attachments";
 import { setQuotes, useQuotes, withQuotes, type Quote } from "./quotes";
 
-// Writing a message to a session: the draft, its images, the suggestions for
+// Writing a message to a session: the draft, its files, the suggestions for
 // what is being typed, and sending it. Layouts only draw it.
 
 export type Suggestion = { insert: string; label: string; note?: string };
@@ -22,7 +22,7 @@ function trigger(text: string, at: number): { kind: "/" | "@"; query: string; fr
 export function useComposer({ id, status, running, commands }: { id: string; status?: string; running: boolean; commands: Command[] }) {
   const qc = useQueryClient();
   const [text, setText] = useDraft(id, "");
-  const img = useImages();
+  const att = useAttachments();
   const quotes = useQuotes(id);
   const [at, setAt] = useState(0);
   const [pick, setPick] = useState(0);
@@ -30,10 +30,10 @@ export function useComposer({ id, status, running, commands }: { id: string; sta
   const box = useRef<HTMLTextAreaElement>(null);
 
   const send = useMutation({
-    mutationFn: (m: { text: string; images: ImageData[]; quotes: Quote[] }) => post(`/sessions/${id}/prompt`, { text: withQuotes(m.text, m.quotes), images: m.images }),
+    mutationFn: (m: { text: string; list: Attachment[]; quotes: Quote[] }) => post(`/sessions/${id}/prompt`, { text: withQuotes(m.text, m.quotes), ...attached(m.list) }),
     // Cleared at once, so that the next message can be typed meanwhile.
-    onMutate: () => { setText(""); img.setImages([]); setQuotes(id, []); },
-    onError: (_, m) => { setText((t) => t || m.text); if (m.quotes.length) setQuotes(id, m.quotes); img.setImages((l) => (l.length ? l : m.images)); },
+    onMutate: () => { setText(""); att.setList([]); setQuotes(id, []); },
+    onError: (_, m) => { setText((t) => t || m.text); if (m.quotes.length) setQuotes(id, m.quotes); att.setList((l) => (l.length ? l : m.list)); },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["sessions"] });
       qc.invalidateQueries({ queryKey: ["session", id] });
@@ -42,16 +42,16 @@ export function useComposer({ id, status, running, commands }: { id: string; sta
   const starting = status === "starting" && !send.isPending;
   const submit = () => {
     const t = text.trim();
-    if (!empty && !starting && !send.isPending) send.mutate({ text: t, images: img.images, quotes });
+    if (!empty && !starting && !send.isPending) send.mutate({ text: t, list: att.list, quotes });
   };
   const edit = async (m: QueuedMessage) => {
-    const images = await loadImages(id, m.images);
+    const list = await loadAttached(id, m);
     await del(`/sessions/${id}/queue/${m.id}`); // fails if it was sent meanwhile
     setText((t) => [m.text, t].filter(Boolean).join("\n\n"));
-    img.setImages((l) => [...images, ...l]);
+    att.setList((l) => [...list, ...l]);
     box.current?.focus();
   };
-  const empty = !text.trim() && !img.images.length && !quotes.length;
+  const empty = !text.trim() && !att.list.length && !quotes.length;
   const unquote = (at: number) => setQuotes(id, quotes.filter((_, i) => i !== at));
   // One button: Stop, until there is something to send.
   const canStop = starting || (running && empty && !send.isPending);
@@ -85,5 +85,5 @@ export function useComposer({ id, status, running, commands }: { id: string; sta
     return true;
   };
 
-  return { box, text, img, quotes, unquote, send, starting, submit, edit, empty, canStop, options, sel, accept, change, setAt, suggestKey };
+  return { box, text, att, quotes, unquote, send, starting, submit, edit, empty, canStop, options, sel, accept, change, setAt, suggestKey };
 }

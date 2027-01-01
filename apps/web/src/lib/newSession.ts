@@ -6,7 +6,7 @@ import { defaultEnvironment, installable, isCloud, post, type AuthStatus, type E
 import { useCloud, useCloudTrouble, useShared, type Side } from "./cloud";
 import { useDraft } from "./draft";
 import { useUIConfig } from "./hooks";
-import { useImages } from "./images";
+import { attached, useAttachments } from "./attachments";
 
 // Starting a session: what can be picked, what was picked last time, and the
 // request itself. Layouts only draw it.
@@ -78,7 +78,7 @@ export function useNewSession() {
   const harnesses = useQuery({ queryKey: at.key("harnesses"), queryFn: () => at.get<Harness[]>("/harnesses"), enabled: asks });
   const auth = useQuery({ queryKey: at.key("auth"), queryFn: () => at.get<AuthStatus[]>("/auth"), enabled: asks });
   const [prompt, setPrompt] = useDraft("new", "");
-  const img = useImages();
+  const att = useAttachments();
   const [envPick, setEnv] = useState(again?.environment ?? remember.get("environment"));
   const [agentPick, setAgent] = useState(again?.harness ?? remember.get("agent"));
 
@@ -114,7 +114,7 @@ export function useNewSession() {
         ...(local ? { folder: folder.trim(), worktree } : { environment: env, repos }),
         harness: agent!.id,
         prompt: prompt.trim() || undefined,
-        images: img.images,
+        ...attached(att.list),
         mode_id: mode || undefined,
         config: Object.fromEntries(choosable(options?.config).map((o) => [o.id, config[o.id] ?? o.currentValue])),
       }),
@@ -144,7 +144,7 @@ export function useNewSession() {
     envs, env, setEnv, repos, setRepos,
     agents, agent, setAgent, connected, signedIn: auth.isSuccess, github: !!auth.data?.find((a) => a.id === "gh")?.connection, hasLogin: (id: string) => !!auth.data?.find((a) => a.id === id)?.connection,
     options, optionsKnown: known.isSuccess, config, setConfig, mode, setMode,
-    prompt, setPrompt, img, ready, start, submit,
+    prompt, setPrompt, att, ready, start, submit,
     error: environments.error ?? harnesses.error ?? auth.error,
   };
 }

@@ -113,7 +113,7 @@ func TestMoveAndSwitch(t *testing.T) {
 	ctx := context.Background()
 	last, err := s.ImportIntoSession(ctx, "s", Import{
 		Events: []*SessionEvent{{TS: now(), Kind: proto.KindUserMessage, Payload: json.RawMessage(`{}`)}},
-		Images: []Image{{ID: "i", MimeType: "image/png", Data: []byte{0, 255}}}, Dir: "d", Bundle: []byte{0, 1},
+		Images: []Image{{ID: "i", MimeType: "image/png", Data: []byte{0, 255}}}, Files: []Attachment{{ID: "f", Name: "a.pdf", Data: []byte{0, 255}}}, Dir: "d", Bundle: []byte{0, 1},
 	})
 	if err != nil || last == 0 {
 		t.Fatal(last, err)
@@ -123,6 +123,9 @@ func TestMoveAndSwitch(t *testing.T) {
 	}
 	if i, err := s.GetImage(ctx, "s", "i"); err != nil || string(i.Data) != "\x00\xff" {
 		t.Fatal(i, err)
+	}
+	if f, err := s.GetAttachment(ctx, "s", "f"); err != nil || f.Name != "a.pdf" || f.Size != 2 || string(f.Data) != "\x00\xff" {
+		t.Fatal(f, err)
 	}
 	if err := s.SwitchSessionAgent(ctx, "s", "claude"); err != nil {
 		t.Fatal(err)
@@ -179,11 +182,11 @@ func TestOddText(t *testing.T) {
 	s := open(t)
 	seedSession(t, s)
 	ctx := context.Background()
-	if err := s.Enqueue(ctx, "s", QueuedMessage{ID: "m", Text: "a\x00b\xffc"}); err != nil {
+	if err := s.Enqueue(ctx, "s", QueuedMessage{ID: "m", Text: "a\x00b\xffc", Files: []Attachment{{ID: "f", Name: "a.md", Size: 3}}}); err != nil {
 		t.Fatal(err)
 	}
 	m, err := s.TakeQueued(ctx, "s", "")
-	if err != nil || !strings.HasPrefix(m.Text, "a") || !strings.HasSuffix(m.Text, "c") {
+	if err != nil || !strings.HasPrefix(m.Text, "a") || !strings.HasSuffix(m.Text, "c") || len(m.Files) != 1 || m.Files[0].Name != "a.md" || m.Files[0].Size != 3 {
 		t.Fatalf("%q %v", m.Text, err)
 	}
 }
