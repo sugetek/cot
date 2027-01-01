@@ -96,7 +96,7 @@ type StartSessionReq struct {
 	// new one is set up.
 	imported func(sessionID string) error
 	// automation is the id of the automation whose run this is. Such a
-	// session cannot change the memory.
+	// session cannot change the user's memory, only the automation's.
 	automation string
 }
 

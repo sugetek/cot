@@ -23,8 +23,9 @@ import (
 // thread shows each change with Undo.
 //
 // It reaches every later session, so words that someone else planted would
-// too. Runs of automations may act on the words of strangers: they read the
-// memory but never write it.
+// too. Runs of automations may act on the words of strangers: they read their
+// owner's memory but never write it. Each automation has a memory of its own,
+// which only its runs get, and which they add to if the owner lets them.
 
 const (
 	// All of it goes with a first message, so it has to stay short.
@@ -33,11 +34,12 @@ const (
 	memoryHeadings = `Facts about one project go under a heading with its name, such as "## owner/name"; what holds everywhere goes above the first heading.`
 )
 
-// MemoryState is a user's memory.
+// MemoryState is a user's memory, or that of one of their automations.
 type MemoryState struct {
-	On bool `json:"on"`
+	On bool `json:"on"` // the user's switch is for both
 	// Learning is whether Cot learns from the user's sessions by itself: on,
-	// off, or "" if this server never does.
+	// off, or "" if this server never does. For an automation, it is whether
+	// its runs may add to the memory in any way.
 	Learning string `json:"learning,omitempty"`
 	Text     string `json:"text"`
 	// UpdatedAt is "" if it was never written. A save names the one it is
@@ -60,7 +62,7 @@ func (s *Service) GetMemory(ctx context.Context, actor *store.User) (*MemoryStat
 		return nil, err
 	}
 	st := &MemoryState{On: !off, Max: maxMemory}
-	if st.Text, st.UpdatedAt, err = s.Store.GetUserMemory(ctx, actor.ID); err != nil {
+	if st.Text, st.UpdatedAt, err = s.Store.GetMemory(ctx, store.MemoryOf{OwnerID: actor.ID}); err != nil {
 		return nil, err
 	}
 	if s.Defaults.LearnAfter > 0 {
@@ -104,24 +106,67 @@ func (s *Service) SetMemory(ctx context.Context, actor *store.User, text, basedO
 	if err := canMemory(actor); err != nil {
 		return err
 	}
+	return s.setMemory(ctx, actor, store.MemoryOf{OwnerID: actor.ID}, text, basedOn)
+}
+
+// GetAutomationMemory returns the memory of one of the actor's automations.
+func (s *Service) GetAutomationMemory(ctx context.Context, actor *store.User, id string) (*MemoryState, error) {
+	a, err := s.ownAutomation(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	off, err := s.Store.MemoryOff(ctx, actor.ID)
+	if err != nil {
+		return nil, err
+	}
+	st := &MemoryState{On: !off, Learning: "off", Max: maxMemory}
+	if a.Learns {
+		st.Learning = "on"
+	}
+	st.Text, st.UpdatedAt, err = s.Store.GetMemory(ctx, store.MemoryOf{OwnerID: actor.ID, AutomationID: id})
+	return st, err
+}
+
+// SetAutomationMemory is SetMemory for one of the actor's automations.
+func (s *Service) SetAutomationMemory(ctx context.Context, actor *store.User, id, text, basedOn string) error {
+	if _, err := s.ownAutomation(ctx, actor, id); err != nil {
+		return err
+	}
+	return s.setMemory(ctx, actor, store.MemoryOf{OwnerID: actor.ID, AutomationID: id}, text, basedOn)
+}
+
+// SetAutomationLearns says whether the runs of one of the actor's automations
+// may add to its memory.
+func (s *Service) SetAutomationLearns(ctx context.Context, actor *store.User, id string, on bool) error {
+	if _, err := s.ownAutomation(ctx, actor, id); err != nil {
+		return err
+	}
+	if err := s.Store.SetAutomationLearns(ctx, id, on); err != nil {
+		return err
+	}
+	s.Audit.Record(ctx, actor.ID, "memory.learning", "automation", id, map[string]any{"on": on})
+	return nil
+}
+
+func (s *Service) setMemory(ctx context.Context, actor *store.User, m store.MemoryOf, text, basedOn string) error {
 	text, err := s.checkMemory(ctx, actor, text, nil)
 	if err != nil {
 		return err
 	}
-	now, at, err := s.Store.GetUserMemory(ctx, actor.ID)
+	now, at, err := s.Store.GetMemory(ctx, m)
 	if err != nil {
 		return err
 	}
 	ok := at == basedOn
 	if ok && text != now {
-		if ok, err = s.Store.SwapUserMemory(ctx, actor.ID, now, text); err != nil {
+		if ok, err = s.Store.SwapMemory(ctx, m, now, text); err != nil {
 			return err
 		}
 	}
 	if !ok {
 		return fmt.Errorf("%w: the memory changed while you were editing it. Copy your changes, then discard them to see the latest text", store.ErrConflict)
 	}
-	s.auditMemory(ctx, actor, "")
+	s.auditMemory(ctx, m, "")
 	return nil
 }
 
@@ -130,11 +175,17 @@ func (s *Service) UndoMemory(ctx context.Context, actor *store.User, ch proto.Me
 	if err := canMemory(actor); err != nil {
 		return err
 	}
-	if _, err := s.editMemory(ctx, actor, nil, "", ch.New, ch.Old); err != nil {
+	m := store.MemoryOf{OwnerID: actor.ID, AutomationID: ch.AutomationID}
+	if m.AutomationID != "" {
+		if _, err := s.ownAutomation(ctx, actor, m.AutomationID); err != nil {
+			return err
+		}
+	}
+	if _, err := s.editMemory(ctx, actor, m, nil, "", ch.New, ch.Old); err != nil {
 		return err
 	}
 	if added := strings.TrimSpace(strings.TrimPrefix(ch.New, ch.Old)); ch.Learned && added != "" && len(added) <= 4*maxMemoryEdit {
-		return s.Store.ForgetMemory(ctx, actor.ID, added)
+		return s.Store.ForgetMemory(ctx, m, added)
 	}
 	return nil
 }
@@ -142,9 +193,9 @@ func (s *Service) UndoMemory(ctx context.Context, actor *store.User, ch proto.Me
 // editMemory puts next in the place of old, or at the end if old is "". It
 // acts for a user's own request or for the agent of one of their sessions, in
 // sandbox x. It reports false if next is there already.
-func (s *Service) editMemory(ctx context.Context, owner *store.User, x *store.Sandbox, session, old, next string) (bool, error) {
+func (s *Service) editMemory(ctx context.Context, owner *store.User, m store.MemoryOf, x *store.Sandbox, session, old, next string) (bool, error) {
 	for range 5 {
-		now, _, err := s.Store.GetUserMemory(ctx, owner.ID)
+		now, _, err := s.Store.GetMemory(ctx, m)
 		if err != nil {
 			return false, err
 		}
@@ -158,12 +209,12 @@ func (s *Service) editMemory(ctx context.Context, owner *store.User, x *store.Sa
 		if text, err = s.checkMemory(ctx, owner, text, x); err != nil {
 			return false, err
 		}
-		ok, err := s.Store.SwapUserMemory(ctx, owner.ID, now, text)
+		ok, err := s.Store.SwapMemory(ctx, m, now, text)
 		if err != nil {
 			return false, err
 		}
 		if ok {
-			s.auditMemory(ctx, owner, session)
+			s.auditMemory(ctx, m, session)
 			return true, nil
 		}
 	}
@@ -193,13 +244,17 @@ func replacePassage(text, old, next string) (string, error) {
 	return before + next + after, nil
 }
 
-// auditMemory records that a user's memory changed, never its text.
-func (s *Service) auditMemory(ctx context.Context, owner *store.User, session string) {
+// auditMemory records that a memory changed, never its text.
+func (s *Service) auditMemory(ctx context.Context, m store.MemoryOf, session string) {
 	var details map[string]any
 	if session != "" {
 		details = map[string]any{"session": session}
 	}
-	s.Audit.Record(ctx, owner.ID, "memory.change", "user", owner.ID, details)
+	kind, id := "user", m.OwnerID
+	if m.AutomationID != "" {
+		kind, id = "automation", m.AutomationID
+	}
+	s.Audit.Record(ctx, m.OwnerID, "memory.change", kind, id, details)
 }
 
 // keyLike matches the keys and tokens of services that agents often meet.
@@ -251,13 +306,48 @@ func (s *Service) memoryOn(ctx context.Context, userID string, x *store.Sandbox)
 // memoryTag opens the memory that goes before a message.
 const memoryTag = "<cot-memory>"
 
-// memoryBlock is what an agent that begins a conversation gets of its user's
-// memory; "" if there is none.
+// memoryOf names the memory that session e adds to, if it may.
+func memoryOf(e *store.Session) store.MemoryOf {
+	return store.MemoryOf{OwnerID: e.OwnerUserID, AutomationID: e.AutomationID}
+}
+
+// The tiers in what a run reads.
+const (
+	runMemoryHead  = "# Memory of this automation"
+	userMemoryHead = "# The user's own memory"
+)
+
+// readMemory returns all that session e's agent is to know: the user's memory,
+// and for a run of an automation that of the automation before it.
+func (s *Service) readMemory(ctx context.Context, e *store.Session) (string, error) {
+	user, _, err := s.Store.GetMemory(ctx, store.MemoryOf{OwnerID: e.OwnerUserID})
+	if err != nil || e.AutomationID == "" {
+		return user, err
+	}
+	own, _, err := s.Store.GetMemory(ctx, memoryOf(e))
+	if err != nil {
+		return "", err
+	}
+	var parts []string
+	if own != "" {
+		parts = append(parts, runMemoryHead+"\n\n"+own)
+	}
+	if user != "" {
+		parts = append(parts, userMemoryHead+"\n\n"+user)
+	}
+	if len(parts) == 2 {
+		parts = append([]string{"Both parts count. Only where they conflict, the automation's goes first."}, parts...)
+	}
+	return strings.Join(parts, "\n\n"), nil
+}
+
+// memoryBlock is what an agent that begins a conversation gets of the memory;
+// "" if there is none.
 func (s *Service) memoryBlock(ctx context.Context, x *store.Sandbox, e *store.Session) string {
 	if !s.memoryOn(ctx, e.OwnerUserID, x) {
 		return ""
 	}
-	text, _, err := s.Store.GetUserMemory(ctx, e.OwnerUserID)
+	text, err := s.readMemory(ctx, e)
 	if err != nil || text == "" {
 		return ""
 	}
@@ -314,7 +404,7 @@ func (s *Service) useMemory(ctx context.Context, x *store.Sandbox, e *store.Sess
 		return "", invalid("the user turned memory off in Settings → Memory")
 	}
 	if req.Op == proto.MemoryRead {
-		text, _, err := s.Store.GetUserMemory(ctx, owner.ID)
+		text, err := s.readMemory(ctx, e)
 		if text == "" && err == nil {
 			text = "The memory is empty."
 		}
@@ -325,28 +415,48 @@ func (s *Service) useMemory(ctx context.Context, x *store.Sandbox, e *store.Sess
 	}
 	if ro, err := s.Store.MemoryReadOnly(ctx, e.ID); err != nil {
 		return "", err
-	} else if ro {
+	} else if ro && !s.runLearns(ctx, e) {
 		return "", invalid("sessions that an automation started can read the memory but not change it. Tell the user what you would have noted instead")
 	}
-	changed, err := s.agentEdit(ctx, owner, x, e.ID, proto.MemoryPayload{Old: req.Old, New: req.New})
+	changed, err := s.agentEdit(ctx, owner, x, e, proto.MemoryPayload{Old: req.Old, New: req.New})
 	if err != nil {
 		return "", err
 	}
 	if !changed {
 		return "The memory has this already.", nil
 	}
+	if e.AutomationID != "" {
+		return "Saved. The automation's later runs get it.", nil
+	}
 	return "Saved. The user's later sessions get it.", nil
 }
 
+// runLearns reports whether session e is a run of an automation that lets its
+// runs add to its memory.
+func (s *Service) runLearns(ctx context.Context, e *store.Session) bool {
+	if e.AutomationID == "" {
+		return false
+	}
+	a, err := s.Store.GetAutomation(ctx, e.AutomationID)
+	return err == nil && a.Learns && a.OwnerID == e.OwnerUserID
+}
+
 // agentEdit makes a change for an agent, and shows it in the session.
-func (s *Service) agentEdit(ctx context.Context, owner *store.User, x *store.Sandbox, sessionID string, ch proto.MemoryPayload) (bool, error) {
+func (s *Service) agentEdit(ctx context.Context, owner *store.User, x *store.Sandbox, e *store.Session, ch proto.MemoryPayload) (bool, error) {
 	ch.Old, ch.New = strings.Trim(ch.Old, "\n"), strings.TrimRightFunc(strings.Trim(ch.New, "\n"), unicode.IsSpace)
 	if n := utf8.RuneCountInString(ch.New) - utf8.RuneCountInString(ch.Old); n > maxMemoryEdit {
 		return false, invalid("an edit adds at most %d characters; keep what matters for later sessions", maxMemoryEdit)
 	}
-	changed, err := s.editMemory(ctx, owner, x, sessionID, ch.Old, ch.New)
+	m := memoryOf(e)
+	ch.AutomationID = m.AutomationID
+	changed, err := s.editMemory(ctx, owner, m, x, e.ID, ch.Old, ch.New)
+	if err != nil && ch.Old != "" && m.AutomationID != "" {
+		if user, _, _ := s.Store.GetMemory(ctx, store.MemoryOf{OwnerID: m.OwnerID}); strings.Contains(user, ch.Old) {
+			return false, invalid("this passage is in the user's own memory, which runs of an automation only read. Add what differs to the automation's memory")
+		}
+	}
 	if changed && err == nil {
-		s.record(ctx, sessionID, proto.KindMemory, ch)
+		s.record(ctx, e.ID, proto.KindMemory, ch)
 	}
 	return changed, err
 }

@@ -192,6 +192,8 @@ check "the run is listed with its session" bash -c "runuser -u alice -- curl -s 
 check "its session says which automation it is from" bash -c "runuser -u alice -- curl -s http://$WEB/api/v1/sessions/$RUN_SID | grep -q '\"automation_id\": *\"$AID\"'"
 if AID=$AID RUN_SID=$RUN_SID browse automation; then ok "the run is in the automation's history, not in the session list"; else bad "the run is in the automation's history, not in the session list"; fi
 http_is "bob cannot read the automation's runs" 404 bob "http://$WEB/api/v1/automations/$AID/runs"
+http_is "bob cannot read the automation's memory" 404 bob "http://$WEB/api/v1/automations/$AID/memory"
+http_is "an admin cannot read it either" 404 root "http://$WEB/api/v1/automations/$AID/memory"
 http_is "bob cannot read the run's session" 404 bob "http://$WEB/api/v1/sessions/$RUN_SID"
 http_is "alice deletes the automation" 200 alice -X DELETE -H 'X-Cot-Request: 1' "http://$WEB/api/v1/automations/$AID"
 http_is "its run's session stays" 200 alice "http://$WEB/api/v1/sessions/$RUN_SID"
