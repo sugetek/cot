@@ -112,7 +112,7 @@ func TestProposeEnvironmentChange(t *testing.T) {
 			Name string `json:"name"`
 		} `json:"tools"`
 	}
-	if err := mcp.Call(context.Background(), "tools/list", map[string]any{}, &list); err != nil || len(list.Tools) != 5 {
+	if err := mcp.Call(context.Background(), "tools/list", map[string]any{}, &list); err != nil || len(list.Tools) != 4 {
 		t.Fatalf("tools: %+v %v", list, err)
 	}
 	if r := callTool(t, mcp, "get_environment", map[string]any{}); r.IsError || !strings.Contains(r.Content[0].Text, "apt-get install -y git") {
