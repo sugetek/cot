@@ -119,7 +119,11 @@ func (s *Service) record(ctx context.Context, sessionID, kind string, payload an
 }
 
 func (s *Service) setSessionStatus(ctx context.Context, sessionID, status string) {
-	_ = s.Store.UpdateSession(ctx, sessionID, store.SessionUpdate{Status: &status})
+	u := store.SessionUpdate{Status: &status}
+	if status == store.SessionStarting || status == store.SessionRunning {
+		u.Failure = new(string) // another try
+	}
+	_ = s.Store.UpdateSession(ctx, sessionID, u)
 	b, _ := json.Marshal(map[string]string{"status": status})
 	s.publish(sessionID, &store.SessionEvent{TS: time.Now().UTC().Format(time.RFC3339Nano), Kind: KindStatus, Payload: b})
 }
@@ -447,9 +451,17 @@ func (s *Service) applyEvent(ctx context.Context, sessionID string, ev proto.Eve
 		var failure *proto.TurnPayload
 		if ev.Kind == proto.KindTurnFailed {
 			failure = &p
+			s.setFailure(ctx, sessionID, p.Error)
 		}
 		defer func() { go s.turnEnded(sessionID, p.StopReason == "cancelled", failure) }()
 	case proto.KindSessionEnded:
+		var p struct {
+			Error string `json:"error"`
+		}
+		// An agent that rests may go: the next message starts it again.
+		if e, err := s.Store.GetSession(ctx, sessionID); err == nil && working(e.Status) && json.Unmarshal(ev.Payload, &p) == nil && p.Error != "" {
+			s.setFailure(ctx, sessionID, p.Error)
+		}
 		status = store.SessionEnded
 	}
 	if status != "" {
@@ -458,6 +470,21 @@ func (s *Service) applyEvent(ctx context.Context, sessionID string, ev proto.Eve
 	if status == store.SessionWaiting {
 		s.alert(sessionID)
 	}
+}
+
+// setFailure keeps in a line why a session did not start or why its turn
+// failed. The next turn clears it. Call it before the status changes, which
+// makes clients load the session again.
+func (s *Service) setFailure(ctx context.Context, sessionID, why string) {
+	why = strings.TrimSpace(why)
+	if why == "" {
+		why = "The agent stopped with an error."
+	}
+	why = strings.Join(strings.Fields(strings.SplitN(why, "\n", 2)[0]), " ")
+	if r := []rune(why); len(r) > 300 {
+		why = string(r[:300])
+	}
+	_ = s.Store.UpdateSession(ctx, sessionID, store.SessionUpdate{Failure: &why})
 }
 
 // setStep keeps one line about what the agent is doing.
@@ -556,6 +583,7 @@ func (s *Service) resumePumps(ctx context.Context, x *store.Sandbox) {
 		case e.Status == store.SessionEnded:
 		case e.AgentRef == "":
 			s.record(ctx, e.ID, proto.KindSystemNotice, proto.TextPayload{Text: "Setting up this session was interrupted. Send a message to try again.", Level: "warn"})
+			s.setFailure(ctx, e.ID, "Setting up this session was interrupted.")
 			s.setSessionStatus(ctx, e.ID, store.SessionEnded)
 		default:
 			s.startPump(e.ID, x)

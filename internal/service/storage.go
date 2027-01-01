@@ -362,7 +362,7 @@ func (s *Service) freeFiles(ctx context.Context, sandboxID string, old time.Time
 		actor, why = e.OwnerUserID, "you asked for it"
 	}
 	s.record(ctx, e.ID, proto.KindFilesFreed, proto.TextPayload{Level: "note",
-		Text: "Cot removed this session's files, because " + why + ". All its Git work is pushed. Send a message to go on: Cot then clones the repositories again."})
+		Text: "Cot removed this session's files, because " + why + ". All its Git work is pushed. What Git ignores, such as .env files and local databases, is lost. Send a message to go on: Cot then clones the repositories again."})
 	s.Audit.Record(ctx, actor, "session.free", "session", e.ID, map[string]any{"sandbox": x.Name})
 	s.publishQueue(e.ID) // clients load the session again
 	return true, nil

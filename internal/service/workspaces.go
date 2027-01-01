@@ -255,6 +255,9 @@ func (s *Service) launch(ctx context.Context, owner *store.User, x *store.Sandbo
 		go s.refreshTotals(e.ID) // the branch, for the UI
 		return nil
 	}
+	if lctx.Err() == nil {
+		s.setFailure(ctx, e.ID, errText(err))
+	}
 	s.setSessionStatus(ctx, e.ID, store.SessionEnded)
 	var ge *gitError
 	switch {

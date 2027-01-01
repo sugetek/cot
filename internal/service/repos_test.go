@@ -318,6 +318,9 @@ func TestFailedSetupCanBeRetried(t *testing.T) {
 	if len(s.Queue) != 1 || s.Queue[0].Text != "hello" {
 		t.Fatalf("first message lost: %+v", s)
 	}
+	if !strings.Contains(s.Failure, "acme/missing") || strings.Contains(s.Failure, "secret") || strings.Contains(s.Failure, "\n") {
+		t.Fatalf("failure: %q", s.Failure)
+	}
 	evs, _ := g.svc.Store.ListSessionEvents(ctx, s.ID, 0, 0)
 	if last := string(evs[len(evs)-1].Payload); !strings.Contains(last, "acme/missing") || strings.Contains(last, "secret") {
 		t.Fatalf("notice: %s", last)
@@ -327,7 +330,7 @@ func TestFailedSetupCanBeRetried(t *testing.T) {
 		t.Fatal(err)
 	}
 	s = waitStatus(t, g.env, s.ID, store.SessionWaiting)
-	if len(s.Queue) != 0 || s.Cwd != "/home/dev/app" || g.sh(`git branch --show-current`, "missing") != s.Branch {
+	if s.Failure != "" || len(s.Queue) != 0 || s.Cwd != "/home/dev/app" || g.sh(`git branch --show-current`, "missing") != s.Branch {
 		t.Fatalf("retried: %+v", s)
 	}
 }
@@ -354,7 +357,7 @@ func TestStopDuringSetup(t *testing.T) {
 	if err := e.svc.StopSession(ctx, e.alice, s.ID); err != nil {
 		t.Fatal(err)
 	}
-	if s := waitStatus(t, e, s.ID, store.SessionEnded); s.WorkspaceStatus != store.SandboxStopped || s.AgentRef != "" {
+	if s := waitStatus(t, e, s.ID, store.SessionEnded); s.WorkspaceStatus != store.SandboxStopped || s.AgentRef != "" || s.Failure != "" {
 		t.Fatalf("after stop: %+v", s)
 	}
 }
