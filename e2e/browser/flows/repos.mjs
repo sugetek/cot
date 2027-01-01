@@ -192,7 +192,7 @@ export default async function ({ page, url, shot, step }) {
   await page.getByLabel("First message").press("Enter");
   await page.waitForURL(/\/sessions\//, { timeout: 120000 });
   await page.getByTestId("session-list").getByRole("link", { name: /failed/i }).waitFor({ timeout: 90000 });
-  await page.getByText("acme/nope could not be cloned.").waitFor();
+  await page.getByRole("alert").getByText("acme/nope could not be cloned.").waitFor();
   await shot("16-failed-start");
   await page.getByRole("button", { name: "Start again with other repositories" }).click();
   await page.getByTestId("picked-repo").getByText("acme/nope").waitFor();
