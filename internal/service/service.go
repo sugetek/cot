@@ -101,6 +101,7 @@ type Service struct {
 	// Push sends alerts to browsers in which Cot is not open.
 	Push       webpush.Sender
 	AlertDelay time.Duration // replaces alertDelay in tests
+	ReportWait time.Duration // replaces reportWait in tests
 	pushKeyMu  sync.Mutex
 	prChecks   prChecks
 	following  sync.Map // store.Follow keys that are being checked
@@ -563,6 +564,12 @@ func (s *Service) RemoveUser(ctx context.Context, actor *store.User, id string) 
 	}
 	if err := s.Store.DeleteUserAutomations(ctx, id); err != nil {
 		res.Errors = append(res.Errors, fmt.Sprintf("delete automations: %v", err))
+	}
+	if err := s.Store.DeleteUserProjects(ctx, id); err != nil {
+		res.Errors = append(res.Errors, fmt.Sprintf("delete projects: %v", err))
+	}
+	if err := s.Store.LeaveProjects(ctx, id); err != nil {
+		res.Errors = append(res.Errors, fmt.Sprintf("leave projects: %v", err))
 	}
 	if err := s.Store.DeletePersonalMCPServers(ctx, id); err != nil {
 		res.Errors = append(res.Errors, fmt.Sprintf("delete MCP servers: %v", err))

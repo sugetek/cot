@@ -423,6 +423,20 @@ func run(log *slog.Logger, cfg config) error {
 		}
 	}()
 
+	// Start the threads that wait for room, and tell projects about theirs.
+	go func() {
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			svc.CheckProjects(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
+
 	// Start the automations that are due, at the start of each minute.
 	go func() {
 		for {

@@ -54,6 +54,9 @@ type live struct {
 	sendNext  map[string]string             // session id -> queued message to send when its turn stops
 	threads   map[string]chan struct{}      // Slack thread -> closed when its last mention is done
 	learning  map[string]bool               // sandbox ids where Cot learns from a session now
+	given     map[string]given              // session id -> files of its project that its agent has
+	reports   map[string]*time.Timer        // project id -> when its conversation is told what threads did
+	held      map[string]bool               // project ids whose conversation was stopped or failed: it waits for the user
 }
 
 type pump struct {
@@ -64,7 +67,8 @@ type pump struct {
 func (s *Service) state() *live {
 	s.liveOnce.Do(func() {
 		s.live = &live{subs: map[string]map[chan *store.SessionEvent]struct{}{}, pumps: map[string]*pump{}, agents: map[string]*http.Client{},
-			locks: map[string]*sync.Mutex{}, shells: map[string]*shell{}, attached: map[string]int{}, envUsed: map[string]time.Time{}, setups: map[string]context.CancelFunc{}, sendNext: map[string]string{}, previewed: map[string]time.Time{}, threads: map[string]chan struct{}{}, learning: map[string]bool{}}
+			locks: map[string]*sync.Mutex{}, shells: map[string]*shell{}, attached: map[string]int{}, envUsed: map[string]time.Time{}, setups: map[string]context.CancelFunc{}, sendNext: map[string]string{}, previewed: map[string]time.Time{}, threads: map[string]chan struct{}{}, learning: map[string]bool{},
+			given: map[string]given{}, reports: map[string]*time.Timer{}, held: map[string]bool{}}
 	})
 	return s.live
 }
@@ -410,6 +414,8 @@ func (s *Service) applyEvent(ctx context.Context, sessionID string, ev proto.Eve
 		}
 	case proto.KindMemoryRequest:
 		s.onMemoryRequest(ctx, sessionID, ev.Payload)
+	case proto.KindProjectRequest:
+		s.onProjectRequest(ctx, sessionID, ev.Payload)
 	case proto.KindUsage:
 		_ = s.Store.UpdateSession(ctx, sessionID, store.SessionUpdate{Usage: ev.Payload})
 	case proto.KindQuota:
@@ -716,7 +722,7 @@ func (s *Service) startAgentSession(ctx context.Context, owner *store.User, x *s
 	}
 	req.ID, req.Cwd, req.ProviderSessionID = e.AgentRef, e.Cwd, e.ProviderSessionID
 	req.AdditionalDirs, req.ModeID, req.Config, req.MCPServers = dirs, e.ModeID, e.Picks, s.sessionMCP(ctx, owner.ID)
-	req.Environment = s.environmentInfo(ctx, owner, x)
+	req.Environment, req.Project = s.environmentInfo(ctx, owner, x), e.ProjectRole
 	if err := s.agentDo(ctx, x, "POST", "/v1/sessions", req, nil); err != nil {
 		return err
 	}
@@ -749,9 +755,16 @@ func (s *Service) ownSession(ctx context.Context, actor *store.User, id string) 
 
 // GetSession returns one of the actor's sessions.
 func (s *Service) GetSession(ctx context.Context, actor *store.User, id string) (*store.Session, error) {
-	e, _, err := s.ownSession(ctx, actor, id)
+	owner, err := s.inSession(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	e, _, err := s.ownSession(ctx, owner, id)
 	if err == nil {
 		s.refreshPRs(e)
+		if owner.ID != actor.ID {
+			e.Unread, e.Member = false, true // what is unread is about its owner
+		}
 	}
 	return e, err
 }
@@ -759,7 +772,7 @@ func (s *Service) GetSession(ctx context.Context, actor *store.User, id string) 
 // SessionStream returns stored events after `after` and a live channel. The
 // live channel may repeat stored events; callers skip ids they have sent.
 func (s *Service) SessionStream(ctx context.Context, actor *store.User, id string, after int64) ([]*store.SessionEvent, chan *store.SessionEvent, func(), error) {
-	if _, _, err := s.ownSession(ctx, actor, id); err != nil {
+	if _, err := s.inSession(ctx, actor, id); err != nil {
 		return nil, nil, nil, err
 	}
 	ch, cancel := s.subscribe(id)
@@ -813,6 +826,10 @@ func (s *Service) liveSession(ctx context.Context, actor *store.User, id string)
 
 // CancelTurn cancels the running turn.
 func (s *Service) CancelTurn(ctx context.Context, actor *store.User, id string) error {
+	actor, err := s.inSession(ctx, actor, id)
+	if err != nil {
+		return err
+	}
 	e, x, err := s.liveSession(ctx, actor, id)
 	if err != nil {
 		return err
@@ -826,21 +843,25 @@ func (s *Service) CancelTurn(ctx context.Context, actor *store.User, id string) 
 
 // ResolvePermission answers a pending tool permission request.
 func (s *Service) ResolvePermission(ctx context.Context, actor *store.User, id string, req proto.PermissionReq) error {
-	e, x, err := s.liveSession(ctx, actor, id)
+	owner, err := s.inSession(ctx, actor, id)
+	if err != nil {
+		return err
+	}
+	e, x, err := s.liveSession(ctx, owner, id)
 	if err != nil {
 		return err
 	}
 	req.Message, req.Environment = "", nil // cotd's to say
-	change, err := s.environmentChange(ctx, e.ID, req.RequestID)
+	change, err := s.proposal(ctx, e.ID, req.RequestID)
 	if err != nil {
 		return err
 	}
 	var applyErr error
 	if change != nil {
 		if req.OptionID != proto.OptionApply && req.OptionID != proto.OptionReject {
-			return invalid("answer a change to the environment with %s or %s", proto.OptionApply, proto.OptionReject)
+			return invalid("answer this request with %s or %s", proto.OptionApply, proto.OptionReject)
 		}
-		if req, applyErr = s.answerEnvironmentChange(ctx, actor, e, x, change, req); applyErr != nil && req.OptionID == proto.OptionApply {
+		if req, applyErr = s.answerProposal(ctx, actor, e, x, change, req); applyErr != nil && req.OptionID == proto.OptionApply {
 			return applyErr
 		}
 	}
@@ -944,6 +965,9 @@ func (s *Service) DeleteSession(ctx context.Context, actor *store.User, id strin
 	e, x, err := s.ownSession(ctx, actor, id)
 	if err != nil {
 		return err
+	}
+	if e.ProjectRole == store.RoleCoordinator {
+		return invalid("this is the conversation of a project. Delete the project instead, in its settings")
 	}
 	// Once the agent is ready, cancelling would end a session that may be kept.
 	if e.Status == store.SessionStarting {

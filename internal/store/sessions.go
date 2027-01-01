@@ -22,6 +22,12 @@ const (
 	SessionEnded    = "ended"
 )
 
+// What a session is in its project.
+const (
+	RoleThread      = proto.RoleThread
+	RoleCoordinator = proto.RoleCoordinator
+)
+
 // Where a session's title comes from.
 const (
 	TitlePrompt = "prompt" // the start of the first message, until there is a better one
@@ -85,15 +91,27 @@ type Session struct {
 	// AutomationID is the automation whose run this is, while that exists. The
 	// UI lists such a session under the automation only.
 	AutomationID string `json:"automation_id,omitempty"`
+	// ProjectID is the project it belongs to, while that exists, and
+	// ProjectRole what it is there. The UI lists it in the project only.
+	ProjectID   string `json:"project_id,omitempty"`
+	ProjectRole string `json:"project_role,omitempty"`
+	// Needs is what a thread asks the user, in a line.
+	Needs string `json:"needs,omitempty"`
+	// Member is set for who works in its project without owning it.
+	Member bool `json:"member,omitempty"`
+	// DoneAt is when a thread's work was finished for good.
+	DoneAt string `json:"done_at,omitempty"`
 	// Learning says whether Cot may learn from it by itself: "on" or "off" as
 	// the user chose, "" if it never does.
 	Learning string `json:"learning,omitempty"`
 }
 
-const sessCols = `e.id, e.sandbox_id, x.name, coalesce(t.name, ''), x.folder, x.status, e.owner_user_id, e.harness_id, e.title, e.title_source, e.cwd, e.status, e.agent_ref, e.agent_acked_seq, e.provider_session_id, e.modes_json, e.mode_id, e.config_json, e.picks_json, e.usage_json, e.changes_json, e.unread, e.branch, e.created_at, e.updated_at, e.active_at, e.step, e.brief_after, e.moved_json, e.forked_from, coalesce(a.id, ''), e.no_learning, e.memory_read_only AND NOT coalesce(a.learns, FALSE), e.failure, `
+const sessCols = `e.id, e.sandbox_id, x.name, coalesce(t.name, ''), x.folder, x.status, e.owner_user_id, e.harness_id, e.title, e.title_source, e.cwd, e.status, e.agent_ref, e.agent_acked_seq, e.provider_session_id, e.modes_json, e.mode_id, e.config_json, e.picks_json, e.usage_json, e.changes_json, e.unread, e.branch, e.created_at, e.updated_at, e.active_at, e.step, e.brief_after, e.moved_json, e.forked_from, coalesce(a.id, ''), e.no_learning, e.memory_read_only AND NOT coalesce(a.learns, FALSE), e.failure,
+	coalesce(p.id, ''), CASE WHEN p.id IS NULL THEN '' ELSE e.project_role END, e.needs, e.done_at, `
 const sessFrom = ` FROM sessions e JOIN sandboxes x ON x.id = e.sandbox_id
 	LEFT JOIN environments t ON t.id = x.environment_id
-	LEFT JOIN automations a ON a.id = e.automation_id`
+	LEFT JOIN automations a ON a.id = e.automation_id
+	LEFT JOIN projects p ON p.id = e.project_id`
 
 // selectSessions begins a query for scanSessions. Its last column is the
 // picked repositories, as a JSON list of [url, path].
@@ -113,7 +131,7 @@ func scanSessions(rows *sql.Rows) ([]*Session, error) {
 		var modes, config, picks, usage, changes, repos, moved string
 		var noLearning, never bool
 		if err := rows.Scan(&e.ID, &e.SandboxID, &e.Sandbox, &e.Environment, &e.Folder, &e.WorkspaceStatus, &e.OwnerUserID, &e.HarnessID, &e.Title, &e.TitleSource, &e.Cwd, &e.Status, &e.AgentRef, &e.AgentAckedSeq,
-			&e.ProviderSessionID, &modes, &e.ModeID, &config, &picks, &usage, &changes, &e.Unread, &e.Branch, &e.CreatedAt, &e.UpdatedAt, &e.ActiveAt, &e.Step, &e.BriefAfter, &moved, &e.ForkedFrom, &e.AutomationID, &noLearning, &never, &e.Failure, &repos); err != nil {
+			&e.ProviderSessionID, &modes, &e.ModeID, &config, &picks, &usage, &changes, &e.Unread, &e.Branch, &e.CreatedAt, &e.UpdatedAt, &e.ActiveAt, &e.Step, &e.BriefAfter, &moved, &e.ForkedFrom, &e.AutomationID, &noLearning, &never, &e.Failure, &e.ProjectID, &e.ProjectRole, &e.Needs, &e.DoneAt, &repos); err != nil {
 			return nil, err
 		}
 		if modes != "" {
@@ -173,8 +191,8 @@ func (s *Store) CreateSession(ctx context.Context, e *Session) error {
 		b, _ := json.Marshal(e.Picks)
 		picks = string(b)
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO sessions (id, sandbox_id, owner_user_id, harness_id, title, title_source, cwd, status, agent_ref, created_at, updated_at, active_at, mode_id, picks_json, branch, forked_from, automation_id)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, e.ID, e.SandboxID, e.OwnerUserID, e.HarnessID, e.Title, e.TitleSource, e.Cwd, e.Status, e.AgentRef, e.CreatedAt, e.UpdatedAt, e.ActiveAt, e.ModeID, picks, e.Branch, e.ForkedFrom, e.AutomationID)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO sessions (id, sandbox_id, owner_user_id, harness_id, title, title_source, cwd, status, agent_ref, created_at, updated_at, active_at, mode_id, picks_json, branch, forked_from, automation_id, project_id, project_role)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, e.ID, e.SandboxID, e.OwnerUserID, e.HarnessID, e.Title, e.TitleSource, e.Cwd, e.Status, e.AgentRef, e.CreatedAt, e.UpdatedAt, e.ActiveAt, e.ModeID, picks, e.Branch, e.ForkedFrom, e.AutomationID, e.ProjectID, e.ProjectRole)
 	return mapErr(err)
 }
 

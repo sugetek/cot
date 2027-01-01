@@ -69,6 +69,9 @@ func (s *Service) ForkSession(ctx context.Context, actor *store.User, id string,
 	title := strings.TrimSuffix(e.Title, forkSuffix)
 	f := &store.Session{ID: "s" + ident.Random(8), SandboxID: n.ID, OwnerUserID: actor.ID, HarnessID: h.ID, ForkedFrom: e.ID,
 		Title: forkTitle(title), Cwd: e.Cwd, Status: store.SessionStarting, Branch: branchName(title, ident.Random(2))}
+	if e.ProjectRole == store.RoleThread {
+		f.ProjectID, f.ProjectRole = e.ProjectID, e.ProjectRole
+	}
 	if h.ID == e.HarnessID {
 		f.ModeID, f.Picks = e.ModeID, e.Picks
 	}

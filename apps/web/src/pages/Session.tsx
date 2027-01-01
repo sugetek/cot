@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, Navigate, NavLink, useLocation, useNavigate, useParams } from "react-router";
 import { ApiError, cloudID, get, isCloud, post, serverID, type Automation, type Session } from "../lib/api";
-import { barCls, Button, cx, DoneMark, Empty, ErrorText, FailedMark, LoadError, menuItemCls, Popover, Spinner, StateDot, timeAgo, upLinkCls } from "../components/ui";
+import { barCls, Button, cx, DoneMark, Empty, ErrorText, FailedMark, LoadError, menuItemCls, Modal, Popover, Spinner, StateDot, timeAgo, upLinkCls } from "../components/ui";
 import { ChangesPanel, PRMark } from "../components/Changes";
 import { BrokenNotice, SessionBadge } from "../components/Messages";
 import { PlanPanel, Thread } from "../components/Thread";
@@ -23,6 +23,8 @@ import { filesFreed, FreedPanel, StorageNote } from "../components/Storage";
 import { SharedLink } from "../components/SharedLink";
 import { hostOf, SideContext, useCloud, useCloudSessions, useCloudTrouble, useShared } from "../lib/cloud";
 import { useAgentName } from "../components/Options";
+import { canJoin, JoinProject, ProjectList, useLeaveProject } from "./Projects";
+import { useHasProjects, useProject } from "../lib/projects";
 import { environmentLink } from "./Environments";
 import { settingsLink } from "./Settings";
 
@@ -115,6 +117,18 @@ function LearningItem({ s, onDone }: { s: Session; onDone: () => void }) {
   return learning && <button type="button" className={menuItemCls} onClick={() => { learning.toggle(); onDone(); }}>{learning.label}</button>;
 }
 
+// Takes the session into a project or out of it.
+function ProjectItems({ s, onJoin, onDone }: { s: Session; onJoin: () => void; onDone: () => void }) {
+  const leave = useLeaveProject(s);
+  if (!canJoin(s)) return null;
+  return (
+    <>
+      <button type="button" className={menuItemCls} onClick={() => { onDone(); onJoin(); }}>{s.project_id ? "Move to another project…" : "Add to project…"}</button>
+      {s.project_id && <button type="button" className={menuItemCls} onClick={() => { onDone(); leave.mutate(); }}>Remove from the project</button>}
+    </>
+  );
+}
+
 // Where a session works, and the sessions it is related to.
 export function SessionFacts({ s, related, onFollow, className }: { s: Session; related: ReturnType<typeof useRelated>; onFollow?: () => void; className?: string }) {
   const agentName = useAgentName();
@@ -159,7 +173,9 @@ function SessionView({ id }: { id: string }) {
   const known = useSessions().data?.find((s) => s.id === id);
   const q = useQuery({ queryKey: ["session", id], queryFn: () => get<Session>(`/sessions/${id}`), refetchInterval: 5000, placeholderData: known });
   const automation = useQuery({ queryKey: ["automations"], queryFn: () => get<Automation[]>("/automations"), enabled: !!q.data?.automation_id && !isCloud(id) }).data?.find((a) => a.id === q.data?.automation_id);
-  const [dialog, setDialog] = useState<"rename" | "delete" | "fork" | "continue" | "arrive" | null>(null);
+  const [dialog, setDialog] = useState<"rename" | "delete" | "fork" | "continue" | "arrive" | "join" | null>(null);
+  const hasProjects = useHasProjects();
+  const project = useProject(q.data?.project_id).data;
   const nav = useNavigate();
   const related = useRelated(q.data);
 
@@ -212,7 +228,7 @@ function SessionView({ id }: { id: string }) {
   const panels = [
     { key: "changes", path: "/changes", label: "Changes", open: changes, there: hasRepos },
     { key: "files", path: "/files", label: "Files", open: files, there: true },
-    { key: "terminal", path: "/terminal", label: "Terminal", open: terminal, there: true },
+    { key: "terminal", path: "/terminal", label: "Terminal", open: terminal, there: !q.data?.member },
   ] as const;
   // Closing the panel the focus is in returns it to the message box, once the
   // panel is gone: navigation can render after the next frame, and focus would
@@ -229,7 +245,7 @@ function SessionView({ id }: { id: string }) {
   }, [changes, files, terminal, preview, planOpen]);
   useShortcut("changes", () => flip(panels[0]), !!q.data && hasRepos);
   useShortcut("files", () => flip(panels[1]), !!q.data);
-  useShortcut("terminal", () => flip(panels[2]), !!q.data);
+  useShortcut("terminal", () => flip(panels[2]), !!q.data && !q.data.member);
   // The newest plan, which the thread finds. A plan that waits for approval
   // opens beside the chat once, where there is room and no other panel is open.
   const [plan, setPlan] = useState<PlanDoc>();
@@ -245,15 +261,18 @@ function SessionView({ id }: { id: string }) {
   }, [plan?.pending, plan?.requestId]); // eslint-disable-line react-hooks/exhaustive-deps
   useCommands(q.data ? [
     ...panels.filter((p) => p.there).map((p) => ({ id: p.key, label: `${p.open ? "Close" : "Open"} ${p.label}`, group: "Session", keys: p.key as ShortcutId, run: () => flip(p) })),
-    ...(q.data.folder ? [] : [{ id: "preview", label: `${preview ? "Close" : "Open"} Preview`, group: "Session", run: () => (previewPage ? void window.open(previewPage, "_blank", "noopener") : flip(previewPanel)) }]),
+    ...(q.data.folder || q.data.member ? [] : [{ id: "preview", label: `${preview ? "Close" : "Open"} Preview`, group: "Session", run: () => (previewPage ? void window.open(previewPage, "_blank", "noopener") : flip(previewPanel)) }]),
     ...(planPanel.there ? [{ id: "plan", label: `${planOpen ? "Close" : "Open"} Plan`, group: "Session", run: () => flip(planPanel) }] : []),
     ...(panelOpen && wide ? [{ id: "full", label: full ? "Show the chat beside the panel" : "Full view of the panel", group: "Session", keys: "full" as const, run: () => view.toggle?.() }] : []),
     ...(canDetail ? [{ id: "details", label: `${details ? "Hide" : "Show"} the details`, group: "Session", run: () => setWantDetails(!details) }] : []),
     ...(q.data.folder && !q.data.moved ? [{ id: "continue", label: "Continue in the cloud…", group: "Session", run: () => setDialog("continue") }] : []),
     ...(canArrive(q.data) ? [{ id: "arrive", label: "Move to this computer…", group: "Session", run: () => setDialog("arrive") }] : []),
     ...(canFork(q.data) ? [{ id: "fork", label: "Fork session…", group: "Session", run: () => setDialog("fork") }] : []),
-    { id: "rename", label: "Rename session…", group: "Session", run: () => setDialog("rename") },
-    { id: "delete", label: "Delete session…", group: "Session", run: () => setDialog("delete") },
+    ...(canJoin(q.data) && hasProjects ? [{ id: "join", label: q.data.project_id ? "Move to another project…" : "Add to project…", group: "Session", run: () => setDialog("join") }] : []),
+    ...(q.data.member ? [] : [
+      { id: "rename", label: "Rename session…", group: "Session", run: () => setDialog("rename") },
+      { id: "delete", label: "Delete session…", group: "Session", run: () => setDialog("delete") },
+    ]),
   ] : []);
 
   if (q.isLoading) return <div className="h-full p-7 text-ink-soft railless:pt-14"><Spinner /></div>;
@@ -292,7 +311,12 @@ function SessionView({ id }: { id: string }) {
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
             {/* A run belongs to its automation; where it works is in the details. */}
-            {s.automation_id && !isCloud(id) ? (
+            {s.project_id ? (
+              <span className="flex min-w-0 shrink items-center gap-1.5 text-ink-soft" data-testid="of-project">
+                <Link to={`/projects/${s.project_id}`} className={cx(upLinkCls, "min-w-0")} {...tip("Open the project")}><span className="truncate">{project?.name ?? "Project"}</span></Link>
+                <span aria-hidden>/</span>
+              </span>
+            ) : s.automation_id && !isCloud(id) ? (
               <span className="flex min-w-0 shrink items-center gap-1.5 text-ink-soft" data-testid="of-automation">
                 <Link to={`/automations/${s.automation_id}`} className={cx(upLinkCls, "min-w-0")} {...tip("Open the automation")}><span className="truncate">{automation?.name ?? "Automation"}</span></Link>
                 <span aria-hidden>/</span>
@@ -312,10 +336,15 @@ function SessionView({ id }: { id: string }) {
                 <>
                   {s.folder && !s.moved && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("continue"); }}>Continue in the cloud…</button>}
                   {canArrive(s) && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("arrive"); }}>Move to this computer…</button>}
+                  <ProjectItems s={s} onJoin={() => setDialog("join")} onDone={close} />
                   {canFork(s) && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("fork"); }}>Fork…</button>}
-                  <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("rename"); }}>Rename…</button>
-                  <LearningItem s={s} onDone={close} />
-                  <button type="button" className={cx(menuItemCls, "text-danger-text")} onClick={() => { close(); setDialog("delete"); }}>Delete…</button>
+                  {!s.member && (
+                    <>
+                      <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("rename"); }}>Rename…</button>
+                      <LearningItem s={s} onDone={close} />
+                      <button type="button" className={cx(menuItemCls, "text-danger-text")} onClick={() => { close(); setDialog("delete"); }}>Delete…</button>
+                    </>
+                  )}
                   <SessionFacts s={s} related={related} onFollow={close} className="mt-1.5 border-t border-line px-2.5 pt-2 pb-1 text-caption" />
                 </>
               )}
@@ -337,8 +366,8 @@ function SessionView({ id }: { id: string }) {
             </Link>
           )}
           <Link {...toggle("/files", files, "files", "Files")}><FilesIcon /></Link>
-          <Link {...toggle("/terminal", terminal, "terminal", "Terminal")}><TerminalIcon /></Link>
-          {previewPage ? <a href={previewPage} target="_blank" rel="noreferrer" aria-label="Preview" {...tip("Open Preview in your browser")} className={toggleCls(false)}><PreviewIcon /></a>
+          {!s.member && <Link {...toggle("/terminal", terminal, "terminal", "Terminal")}><TerminalIcon /></Link>}
+          {s.member ? null : previewPage ? <a href={previewPage} target="_blank" rel="noreferrer" aria-label="Preview" {...tip("Open Preview in your browser")} className={toggleCls(false)}><PreviewIcon /></a>
             : !s.folder && <Link {...toggle("/preview", preview, undefined, "Preview")}><PreviewIcon /></Link>}
           {planPanel.there && <Link {...toggle("/plan", planOpen, undefined, "Plan")}><PlanIcon /></Link>}
         </nav>
@@ -360,6 +389,7 @@ function SessionView({ id }: { id: string }) {
       {dialog === "fork" && <ForkModal s={s} onClose={() => setDialog(null)} />}
       {dialog === "continue" && <ContinueModal s={s} onClose={() => setDialog(null)} />}
       {dialog === "arrive" && <ArriveModal s={s} onClose={() => setDialog(null)} />}
+      {dialog === "join" && <Modal title="Add to project" onClose={() => setDialog(null)}><JoinProject s={s} onDone={() => setDialog(null)} /></Modal>}
       {dialog === "rename" && <RenameModal s={s} onClose={() => setDialog(null)} />}
     </div>
   );
@@ -418,10 +448,12 @@ export function SessionList() {
   const found = listed(q.data ?? []);
   return (
     <>
-      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-1" data-testid="session-list">
+      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-1">
         {!q.data && <LoadError what="The sessions" error={q.error} />}
         <CloudNote />
         <StorageNote />
+        <ProjectList />
+        <div data-testid="session-list">
         {q.data && found.length === 0 && <p className="px-2 py-2 text-ink-soft">No sessions yet.</p>}
         {groups.map((g) => {
           const list = found.filter(g.has);
@@ -432,6 +464,7 @@ export function SessionList() {
             </section>
           );
         })}
+        </div>
       </div>
     </>
   );

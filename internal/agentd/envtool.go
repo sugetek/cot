@@ -19,7 +19,8 @@ import (
 // session's user; it calls back into this agent with a token of the session.
 // That token only reads the environment and asks: cotd applies a change
 // after the user approves it in the web UI, and only if they may edit it. It
-// also reaches the user's memory (memtool.go), which cotd keeps.
+// also reaches the user's memory (memtool.go) and the session's project
+// (projecttool.go), which cotd keeps.
 
 // ToolServerName is the name the agent knows cot's MCP server by.
 const ToolServerName = "cot"
@@ -27,7 +28,7 @@ const ToolServerName = "cot"
 const maxProposal = 256 << 10
 
 // toolServer returns cot's MCP server for a session.
-func (m *Manager) toolServer(token string, memory bool) proto.MCPServer {
+func (m *Manager) toolServer(token string, memory bool, project string) proto.MCPServer {
 	cmd := m.ToolCommand
 	if len(cmd) == 0 {
 		cmd = []string{"/usr/local/bin/cot-agent", "mcp"}
@@ -40,22 +41,23 @@ func (m *Manager) toolServer(token string, memory bool) proto.MCPServer {
 	if memory {
 		env = append(env, proto.NameValue{Name: "COT_TOOL_MEMORY", Value: "1"})
 	}
+	if project != "" {
+		env = append(env, proto.NameValue{Name: "COT_TOOL_PROJECT", Value: project})
+	}
 	return proto.MCPServer{Name: ToolServerName, Type: "stdio", Command: cmd[0], Args: cmd[1:], Env: env}
 }
 
 // withTools gives a start request cot's MCP server, in place of any of the
-// same name, if cotd sent the session's environment or the user has a memory.
+// same name, if the session has an environment, a memory or a project.
 func (m *Manager) withTools(s *Session, req *proto.StartSessionReq) {
-	if req.Environment == nil && !req.Memory {
+	if req.Environment == nil && !req.Memory && req.Project == "" {
 		return
 	}
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
 	s.env, s.toolToken = req.Environment, hex.EncodeToString(b)
-	if req.Memory {
-		s.memory = map[string]chan proto.MemoryAnswer{}
-	}
-	out := []proto.MCPServer{m.toolServer(s.toolToken, req.Memory)}
+	s.calls, s.memory, s.project = map[string]chan proto.ToolAnswer{}, req.Memory, req.Project
+	out := []proto.MCPServer{m.toolServer(s.toolToken, req.Memory, req.Project)}
 	for _, x := range req.MCPServers {
 		if x.Name != ToolServerName {
 			out = append(out, x)
@@ -170,6 +172,19 @@ func (s *Server) toolRoutes(mux *http.ServeMux) {
 			return
 		}
 		msg, err := sess.Memory(r.Context(), req)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, 200, map[string]string{"message": msg})
+	}))
+	mux.HandleFunc("POST /v1/tool/project", session(func(w http.ResponseWriter, r *http.Request, sess *Session) {
+		var req proto.ProjectRequest
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxProjectCall)).Decode(&req); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		msg, err := sess.Project(r.Context(), req)
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return

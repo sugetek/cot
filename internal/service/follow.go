@@ -138,6 +138,9 @@ func (s *Service) checkFollow(ctx context.Context, f store.Follow) {
 		s.unfollow(ctx, f, "note", "the session continued on "+e.Moved.Name)
 		return
 	}
+	if !s.projectActive(ctx, e) {
+		return // later
+	}
 	tok := s.githubToken(ctx, owner)
 	if tok == "" {
 		s.followMissed(ctx, f, invalid("GitHub is not connected; add a token in Settings → Credentials"))
@@ -153,10 +156,12 @@ func (s *Service) checkFollow(ctx context.Context, f store.Follow) {
 		}
 		return
 	}
+	s.seePR(ctx, e, f.Repo, pr)
 	was := f
 	switch {
 	case !pr.Open():
 		s.unfollow(ctx, f, "note", "it is "+pr.State)
+		s.threadPR(ctx, e, f.Repo, pr)
 		return
 	case pr.Checks.Pending > 0:
 	case len(failed) > 0 && pr.Head != f.ToldSHA:
@@ -169,7 +174,7 @@ func (s *Service) checkFollow(ctx context.Context, f store.Follow) {
 			fs, err := s.Store.ListFollows(ctx, f.SessionID)
 			return err == nil && slices.Contains(fs, was)
 		}
-		has, err := s.prompt(ctx, owner, f.SessionID, Message{Text: failedMessage(f, pr, failed)}, still)
+		has, err := s.prompt(ctx, owner, f.SessionID, FromCot, Message{Text: failedMessage(f, pr, failed)}, still)
 		switch {
 		case has:
 			f.ToldSHA, f.Attempts = pr.Head, f.Attempts+1
@@ -214,8 +219,8 @@ func (s *Service) unfollow(ctx context.Context, f store.Follow, level, why strin
 	s.publishQueue(f.SessionID)
 }
 
-// followNote ends each message that Cot sends by itself. Learning leaves those
-// out: the user did not write them.
+// followNote ends each message about failed checks. Older ones do not say
+// otherwise that Cot sent them.
 const followNote = "Cot sent this message because this session follows the pull request."
 
 // failedMessage names the failed checks and links to them. It has nothing of

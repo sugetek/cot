@@ -9,13 +9,14 @@ import { useComposer } from "../lib/composer";
 import { useShortcut } from "../lib/keys";
 import { iconCls, PlusIcon } from "./Bar";
 import { sends, useGrow } from "./field";
-import { Divider, Row, Sheet } from "./Sheet";
+import { Row, Sheet } from "./Sheet";
 
 // One line until there is more to write. What a message rarely needs, such as
 // files or another model, is behind "+".
-export function Composer({ id, status, running, commands, queue, onStop, stopping, asks, lost, broken, children }: {
+export function Composer({ id, status, running, commands, queue, onStop, stopping, asks, lost, broken, placeholder = "Message the agent", children }: {
   id: string; status?: string; running: boolean; commands: Command[]; queue: QueuedMessage[]; onStop: () => void; stopping: boolean;
   asks?: boolean; lost?: boolean; broken?: boolean; // as in the desktop's
+  placeholder?: string;
   children?: ReactNode; // rows under "+"
 }) {
   const { box, text, att, quotes, unquote, send, starting, submit, edit, empty, canStop, options, sel, accept, change, setAt, suggestKey } = useComposer({ id, status, running, commands });
@@ -53,7 +54,7 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
           <div className="flex items-end">
             <button type="button" aria-label="Files and options" aria-haspopup="dialog" className={cx(iconCls, "rounded-pill!")} onClick={() => setMore(true)}><PlusIcon /></button>
             <textarea ref={box} aria-label="Message" rows={1} enterKeyHint="enter" className="min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-prose leading-6 outline-none"
-              disabled={broken} placeholder={broken ? "This session cannot run any more" : starting ? "Setting up…" : running ? "Add a message for later" : "Message the agent"}
+              disabled={broken} placeholder={broken ? "This session cannot run any more" : starting ? "Setting up…" : running ? "Add a message for later" : placeholder}
               value={text} onChange={(e) => change(e.target.value, e.target.selectionStart)} onSelect={(e) => setAt(e.currentTarget.selectionStart)}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing || suggestKey(e)) return;
@@ -78,7 +79,6 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
       {more && (
         <Sheet title="Files and options" onClose={() => setMore(false)}>
           <Row label="Add files" onClick={() => { files.current?.click(); setMore(false); }} />
-          <Divider />
           {children}
         </Sheet>
       )}

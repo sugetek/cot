@@ -40,7 +40,7 @@ export function Queue({ id, queue, running, onEdit }: { id: string; queue: Queue
 
 // float: over a side panel that takes the chat's space, in a card with the
 // conversation, or as one line, which leaves out everything but the text.
-export function Composer({ id, status, running, commands, queue, onStop, stopping, left, children, float, onOpen, asks, above = 0, lost, broken, news }: {
+export function Composer({ id, status, running, commands, queue, onStop, stopping, left, children, float, onOpen, asks, above = 0, lost, broken, news, mini, placeholder = "Message the agent (@ file, / command)" }: {
   id: string;
   status?: string;
   running: boolean;
@@ -56,17 +56,19 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
   lost?: boolean; // no connection
   broken?: boolean; // nothing can run here any more
   news?: boolean; // the line: an answer came that nobody saw
+  mini?: boolean; // beside another chat
+  placeholder?: string;
   onOpen?: () => void; // from the line to the card
 }) {
   const line = float === "line";
   const { box, text, att, quotes, unquote, send, starting, submit, edit, empty, canStop, options, sel, accept, change, setAt, suggestKey } = useComposer({ id, status, running, commands });
   const write = () => box.current?.focus();
   useGrow(box, 192, line);
-  useShortcut("compose", write);
-  useCommands([{ id: "compose", label: "Write a message", group: "Message", keys: "compose", run: write }]);
+  useShortcut("compose", write, !mini);
+  useCommands(mini ? [] : [{ id: "compose", label: "Write a message", group: "Message", keys: "compose", run: write }]);
 
   return (
-    <div className={cx("@container/composer mx-auto w-full max-w-3xl", line ? "pt-2 pb-2.5" : float ? "px-3 pt-2 pb-3" : "px-5 pt-2 pb-4")}>
+    <div className={cx("@container/composer mx-auto w-full max-w-3xl", line ? "pt-2 pb-2.5" : float || mini ? "px-3 pt-2 pb-3" : "px-5 pt-2 pb-4")}>
       <div className="relative">
         {(send.error || att.error) && <div className="mb-2"><ErrorText error={send.error ?? att.error} /></div>}
         {queue.length > 0 && !starting && !line && <Queue id={id} queue={queue} running={running} onEdit={edit} />}
@@ -89,10 +91,10 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
             ref={box}
             aria-label="Message"
             aria-keyshortcuts={ariaKeys("compose")}
-            className={cx("resize-none px-2 text-prose outline-none", line ? "min-w-0 flex-1 py-1" : "max-h-60 min-h-14 w-full py-1.5")}
+            className={cx("resize-none px-2 text-prose outline-none", line ? "min-w-0 flex-1 py-1" : cx("max-h-60 w-full py-1.5", mini ? "min-h-9" : "min-h-14"))}
             rows={Math.min(8, Math.max(1, text.split("\n").length))}
             disabled={broken}
-            placeholder={broken ? "This session cannot run any more" : starting ? "Setting up…" : status === "ended" ? "Send a message to continue…" : running ? "Add a message for when the agent is done" : "Message the agent (@ file, / command)"}
+            placeholder={broken ? "This session cannot run any more" : starting ? "Setting up…" : status === "ended" ? "Send a message to continue…" : running ? "Add a message for when the agent is done" : placeholder}
             value={text}
             onChange={(e) => change(e.target.value, e.target.selectionStart)}
             onSelect={(e) => setAt(e.currentTarget.selectionStart)}

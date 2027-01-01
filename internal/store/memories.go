@@ -13,25 +13,38 @@ import (
 const (
 	MemoryGlobal     = "global"
 	MemoryUser       = "user"
+	MemoryProject    = "project"
 	MemoryAutomation = "automation"
 )
 
-// MemoryOf names a memory: a user's own, or that of one of their automations.
+// MemoryOf names a memory: a user's own, or that of one of their automations
+// or projects.
 type MemoryOf struct {
 	OwnerID      string
-	AutomationID string // "" for the user's own
+	AutomationID string
+	ProjectID    string
+}
+
+func (m MemoryOf) scope() string {
+	if m.AutomationID != "" {
+		return m.AutomationID
+	}
+	return m.ProjectID
 }
 
 func (m MemoryOf) tier() string {
 	if m.AutomationID != "" {
 		return MemoryAutomation
 	}
+	if m.ProjectID != "" {
+		return MemoryProject
+	}
 	return MemoryUser
 }
 
 // GetMemory returns a memory and when it changed: "" and "" if there is none.
 func (s *Store) GetMemory(ctx context.Context, m MemoryOf) (text, updatedAt string, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT text, updated_at FROM memories WHERE tier=? AND owner_id=? AND automation_id=?`, m.tier(), m.OwnerID, m.AutomationID).Scan(&text, &updatedAt)
+	err = s.db.QueryRowContext(ctx, `SELECT text, updated_at FROM memories WHERE tier=? AND owner_id=? AND scope_id=?`, m.tier(), m.OwnerID, m.scope()).Scan(&text, &updatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", "", nil
 	}
@@ -41,11 +54,11 @@ func (s *Store) GetMemory(ctx context.Context, m MemoryOf) (text, updatedAt stri
 // SwapMemory replaces a memory if it still is before, and reports whether it
 // was.
 func (s *Store) SwapMemory(ctx context.Context, m MemoryOf, before, after string) (bool, error) {
-	q, args := `UPDATE memories SET text=?, updated_at=? WHERE tier=? AND owner_id=? AND automation_id=? AND text=?`, []any{after, now(), m.tier(), m.OwnerID, m.AutomationID, before}
+	q, args := `UPDATE memories SET text=?, updated_at=? WHERE tier=? AND owner_id=? AND scope_id=? AND text=?`, []any{after, now(), m.tier(), m.OwnerID, m.scope(), before}
 	if before == "" {
 		// There may be no row yet.
-		q, args = `INSERT INTO memories (text, updated_at, tier, owner_id, automation_id) VALUES (?,?,?,?,?)
-			ON CONFLICT (tier, owner_id, automation_id) DO UPDATE SET text=excluded.text, updated_at=excluded.updated_at WHERE memories.text=''`, args[:5]
+		q, args = `INSERT INTO memories (text, updated_at, tier, owner_id, scope_id) VALUES (?,?,?,?,?)
+			ON CONFLICT (tier, owner_id, scope_id) DO UPDATE SET text=excluded.text, updated_at=excluded.updated_at WHERE memories.text=''`, args[:5]
 	}
 	r, err := s.db.ExecContext(ctx, q, args...)
 	if err != nil {
@@ -120,13 +133,13 @@ func (s *Store) ForgetMemory(ctx context.Context, m MemoryOf, text string) error
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM forgotten_memories WHERE deleted_at < ?`, forgottenSince()); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO forgotten_memories (owner_id, automation_id, text, deleted_at) VALUES (?,?,?,?)`, m.OwnerID, m.AutomationID, text, now())
+	_, err := s.db.ExecContext(ctx, `INSERT INTO forgotten_memories (owner_id, scope_id, text, deleted_at) VALUES (?,?,?,?)`, m.OwnerID, m.scope(), text, now())
 	return err
 }
 
 // ListForgotten lists what Cot should not learn again, the latest first.
 func (s *Store) ListForgotten(ctx context.Context, m MemoryOf, limit int) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT text FROM forgotten_memories WHERE owner_id=? AND automation_id=? AND deleted_at >= ? ORDER BY deleted_at DESC LIMIT ?`, m.OwnerID, m.AutomationID, forgottenSince(), limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT text FROM forgotten_memories WHERE owner_id=? AND scope_id=? AND deleted_at >= ? ORDER BY deleted_at DESC LIMIT ?`, m.OwnerID, m.scope(), forgottenSince(), limit)
 	if err != nil {
 		return nil, err
 	}

@@ -150,7 +150,10 @@ func (s *Service) sendAlert(ctx context.Context, sessionID string) error {
 	} else if err != nil {
 		return err
 	}
-	needs := e.Status == store.SessionWaiting
+	needs := e.Status == store.SessionWaiting || e.Needs != ""
+	if e.ProjectRole == store.RoleThread && !needs && e.Failure == "" {
+		return nil // the project's conversation tells the user
+	}
 	if !needs && (!e.Unread || working(e.Status)) {
 		return nil
 	}
@@ -165,13 +168,25 @@ func (s *Service) sendAlert(ctx context.Context, sessionID string) error {
 	if e.Failure != "" {
 		p.Body = "Failed"
 	}
-	if needs {
+	if e.ProjectRole == store.RoleCoordinator {
+		p.Path = "/projects/" + e.ProjectID
+	}
+	if e.Needs != "" {
+		p.Body = "Asks: " + e.Needs
+	} else if needs {
 		p.Body = "Needs approval"
 		if e.Step != "" {
 			p.Body += ": " + e.Step
 		}
 	}
-	return s.push(ctx, u.ID, p, webpush.Message{Topic: e.ID, Urgent: needs, TTL: 12 * time.Hour})
+	m := webpush.Message{Topic: e.ID, Urgent: needs, TTL: 12 * time.Hour}
+	// In a shared project, whoever wrote last wants to know too.
+	if by := s.lastAuthor(ctx, e); by != "" && by != u.ID {
+		if err := s.push(ctx, by, p, m); err != nil {
+			return err
+		}
+	}
+	return s.push(ctx, u.ID, p, m)
 }
 
 // push sends p to a user's browsers; those that want only what needs the user

@@ -22,10 +22,16 @@ var cloudRequests = []string{
 	"GET /environments", "GET /environments/{name}",
 	"GET /harnesses", "GET /harness-options", "GET /auth",
 	"GET /memory", "POST /memory/undo",
+	"GET /projects", "POST /projects", "GET /projects/{id}", "PUT /projects/{id}",
+	"PUT /projects/{id}/state", "POST /projects/{id}/restart",
+	"POST /projects/{id}/starts/{start}", "DELETE /projects/{id}/starts/{start}", "PUT /projects/{id}/threads/{session}/done",
+	"GET /projects/{id}/memory", "PUT /projects/{id}/memory/text",
+	"POST /projects/{id}/files", "GET /projects/{id}/files/{file}", "DELETE /projects/{id}/files/{file}",
+	"PUT /projects/{id}/members/{user}", "DELETE /projects/{id}/members/{user}", "DELETE /projects/{id}",
 	"GET /github/repos", "GET /github/branches",
 }
 
-var cloudActions = []string{"prompt", "title", "seen", "cancel", "permission", "mode", "config", "agent", "fork", "stop", "resume", "learning"}
+var cloudActions = []string{"prompt", "title", "seen", "cancel", "permission", "mode", "config", "agent", "fork", "stop", "resume", "learning", "project"}
 
 // cloudRoutes passes these on under /local/cloud/api.
 func (s *Server) cloudRoutes(m *http.ServeMux, v string) {

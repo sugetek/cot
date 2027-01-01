@@ -32,9 +32,19 @@ const (
 // userMessage is the payload of proto.KindUserMessage.
 type userMessage struct {
 	Text   string             `json:"text"`
+	From   string             `json:"from,omitempty"`   // what sent it: "" for a user
+	By     string             `json:"by,omitempty"`     // which user, in a shared project
 	Images []string           `json:"images,omitempty"` // image ids
 	Files  []store.Attachment `json:"files,omitempty"`  // without their data
+	// Updates are what it tells a project's conversation about its threads.
+	Updates []store.ProjectUpdate `json:"updates,omitempty"`
 }
+
+// What sends messages to agents, other than users. Learning leaves these out.
+const (
+	FromCot         = "cot"         // about a pull request, or a project's threads
+	FromCoordinator = "coordinator" // of the session's project
+)
 
 func titleFrom(text string) string {
 	t := strings.Join(strings.Fields(text), " ")
@@ -74,7 +84,7 @@ func (s *Service) agentTitle(ctx context.Context, sessionID, title string) {
 func repeatsPrompt(title, prompt string) bool {
 	title, _, _ = strings.Cut(title, filesTag) // what attached files add
 	title, prompt = strings.Join(strings.Fields(title), " "), strings.Join(strings.Fields(prompt), " ")
-	if title == "" || title == prompt || strings.HasPrefix(title, handoverTag) || strings.HasPrefix(title, memoryTag) {
+	if title == "" || title == prompt || strings.HasPrefix(title, handoverTag) || strings.HasPrefix(title, memoryTag) || strings.HasPrefix(title, projectTag) {
 		return true
 	}
 	head := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(title, "…"), "..."))
@@ -169,14 +179,20 @@ func (s *Service) Prompt(ctx context.Context, actor *store.User, id, text string
 
 // SendMessage is Prompt for a message with files.
 func (s *Service) SendMessage(ctx context.Context, actor *store.User, id string, c Message) error {
-	_, err := s.prompt(ctx, actor, id, c, nil)
+	_, err := s.prompt(ctx, actor, id, "", c, nil)
 	return err
 }
 
 // prompt is Prompt. It also reports whether the session has the message now,
-// in its thread or its queue, which may be so even after an error. If still is
+// in its thread or its queue, which may be so even after an error. from says
+// what sends it: "" is a user. If still is
 // set, nothing is sent once it returns false.
-func (s *Service) prompt(ctx context.Context, actor *store.User, id string, c Message, still func() bool) (bool, error) {
+func (s *Service) prompt(ctx context.Context, actor *store.User, id, from string, c Message, still func() bool) (bool, error) {
+	by := actor
+	actor, err := s.inSession(ctx, actor, id)
+	if err != nil {
+		return false, err
+	}
 	_, x, err := s.ownSession(ctx, actor, id)
 	if err != nil {
 		return false, err
@@ -204,6 +220,9 @@ func (s *Service) prompt(ctx context.Context, actor *store.User, id string, c Me
 	m, err := s.newMessage(ctx, id, c)
 	if err != nil {
 		return false, err
+	}
+	if m.From = from; from == "" && s.shared(ctx, e) {
+		m.By = by.ID
 	}
 	if x, err = s.Store.GetSandboxByID(ctx, x.ID); err != nil {
 		s.dropMessage(ctx, id, m)
@@ -274,6 +293,12 @@ func (s *Service) send(ctx context.Context, x *store.Sandbox, e *store.Session, 
 		}
 		req.Images = append(req.Images, proto.Image{MimeType: i.MimeType, Data: i.Data})
 	}
+	switch {
+	case m.From == FromCoordinator:
+		req.Text = "From the project's coordinator:\n" + req.Text
+	case m.By != "" && !strings.HasPrefix(m.Text, "/"):
+		req.Text = "From " + m.By + ":\n" + req.Text
+	}
 	if record && e.Title == "" && !strings.HasPrefix(m.Text, "/") {
 		title := m.Text
 		if title == "" && len(m.Files) > 0 {
@@ -294,22 +319,31 @@ func (s *Service) send(ctx context.Context, x *store.Sandbox, e *store.Session, 
 	if briefed {
 		earlier = s.sentFiles(ctx, e)
 	}
-	// A conversation begins with the user's memory, before all else.
+	// A conversation begins with its project and the memory, before all else.
 	remind := false
 	if !strings.HasPrefix(m.Text, "/") {
 		if remind, _ = s.Store.MemoryDue(ctx, e.ID); remind {
 			if b := s.memoryBlock(ctx, x, e); b != "" {
 				req.Text = b + "\n\n" + req.Text
 			}
+			if b := s.projectBlock(ctx, e); b != "" {
+				req.Text = b + "\n\n" + req.Text
+			}
 		}
 	}
 	if record {
-		s.record(ctx, e.ID, proto.KindUserMessage, userMessage{Text: m.Text, Images: m.Images, Files: m.Files})
+		s.record(ctx, e.ID, proto.KindUserMessage, userMessage{Text: m.Text, From: m.From, By: m.By, Images: m.Images, Files: m.Files, Updates: m.Updates})
 	}
+	s.answered(ctx, e, m.From)
 	// Before the agent says so: the next message has to wait already.
 	s.setSessionStatus(ctx, e.ID, store.SessionRunning)
 	note, err := s.giveFiles(ctx, x, e, m.Files, earlier)
 	if err == nil {
+		if !strings.HasPrefix(m.Text, "/") {
+			if files := s.giveProjectFiles(ctx, x, e); files != "" {
+				note = strings.TrimSpace(note + "\n\n" + files)
+			}
+		}
 		req.Text = strings.TrimSpace(req.Text + "\n\n" + note)
 		err = s.agentDo(ctx, x, "POST", "/v1/sessions/"+e.AgentRef+"/prompt", req, nil)
 	}
@@ -323,6 +357,7 @@ func (s *Service) send(ctx context.Context, x *store.Sandbox, e *store.Session, 
 		return nil
 	}
 	ctx = context.WithoutCancel(ctx)
+	s.forgetGiven(e.ID)
 	status, msg := store.SessionIdle, err.Error()
 	var ae *agentError
 	if errors.As(err, &ae) {
@@ -386,6 +421,7 @@ func (s *Service) turnEnded(sessionID string, stopped bool, failure *proto.TurnP
 	if !stopped {
 		s.markUnread(ctx, sessionID)
 	}
+	s.projectTurnEnded(ctx, e, stopped, failed)
 }
 
 func (s *Service) markUnread(ctx context.Context, sessionID string) {
@@ -396,6 +432,10 @@ func (s *Service) markUnread(ctx context.Context, sessionID string) {
 
 // SendQueued sends a waiting message now: it stops the current turn first.
 func (s *Service) SendQueued(ctx context.Context, actor *store.User, id, messageID string) error {
+	actor, err := s.inSession(ctx, actor, id)
+	if err != nil {
+		return err
+	}
 	_, x, err := s.ownSession(ctx, actor, id)
 	if err != nil {
 		return err
@@ -443,7 +483,7 @@ func (s *Service) SendQueued(ctx context.Context, actor *store.User, id, message
 // RemoveQueued removes a waiting message. It fails with ErrNotFound if the
 // message was sent already.
 func (s *Service) RemoveQueued(ctx context.Context, actor *store.User, id, messageID string) error {
-	if _, _, err := s.ownSession(ctx, actor, id); err != nil {
+	if _, err := s.inSession(ctx, actor, id); err != nil {
 		return err
 	}
 	if messageID == "" {
@@ -460,7 +500,7 @@ func (s *Service) RemoveQueued(ctx context.Context, actor *store.User, id, messa
 
 // SessionImage returns an image of one of the actor's sessions.
 func (s *Service) SessionImage(ctx context.Context, actor *store.User, id, imageID string) (store.Image, error) {
-	if _, _, err := s.ownSession(ctx, actor, id); err != nil {
+	if _, err := s.inSession(ctx, actor, id); err != nil {
 		return store.Image{}, err
 	}
 	return s.Store.GetImage(ctx, id, imageID)
@@ -468,7 +508,7 @@ func (s *Service) SessionImage(ctx context.Context, actor *store.User, id, image
 
 // SessionAttachment returns a file of one of the actor's sessions.
 func (s *Service) SessionAttachment(ctx context.Context, actor *store.User, id, fileID string) (*NewFile, error) {
-	if _, _, err := s.ownSession(ctx, actor, id); err != nil {
+	if _, err := s.inSession(ctx, actor, id); err != nil {
 		return nil, err
 	}
 	a, err := s.Store.GetAttachment(ctx, id, fileID)
@@ -492,7 +532,8 @@ func (s *Service) RenameSession(ctx context.Context, actor *store.User, id, titl
 
 // SeeSession records that the user has seen how the session finished.
 func (s *Service) SeeSession(ctx context.Context, actor *store.User, id string) error {
-	if _, _, err := s.ownSession(ctx, actor, id); err != nil {
+	owner, err := s.inSession(ctx, actor, id)
+	if err != nil || owner.ID != actor.ID { // a member's look leaves the owner's mark
 		return err
 	}
 	return s.Store.SetSessionUnread(ctx, id, false)

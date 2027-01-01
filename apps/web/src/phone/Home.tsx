@@ -11,6 +11,8 @@ import { runCommand } from "../lib/keys";
 import { useNewSession } from "../lib/newSession";
 import { failureOf, groups, inCloud, listed, repoNames, rowLabel, useRunWaits, useSessions } from "../lib/sessions";
 import { CloudNote } from "../pages/Session";
+import { ProjectIcon, ProjectMark } from "../components/Projects";
+import { projectNeeds, projectNote, useHasProjects, useProjects } from "../lib/projects";
 import { Bar, below, iconCls, MoreIcon, PlusIcon, SearchIcon } from "./Bar";
 import { NewSessionSheet } from "./NewSession";
 import { LinkRow, Sheet } from "./Sheet";
@@ -38,6 +40,29 @@ function SessionRow({ s, local }: { s: Session; local: boolean }) {
   );
 }
 
+function ProjectRows() {
+  const list = (useProjects().data ?? []).filter((p) => p.state !== "archived");
+  if (!list.length) return null;
+  return (
+    <section data-testid="project-list">
+      <h2 className="flex justify-between px-4 pt-3.5 pb-1 text-caption font-medium text-ink-soft">Projects<span className="tabular-nums" aria-hidden>{list.length}</span></h2>
+      {list.map((p) => {
+        const note = projectNote(p);
+        return (
+          <Link key={p.id} to={`/projects/${p.id}`} {...below("/")} aria-label={[p.name, note].filter(Boolean).join(", ")} className="flex min-h-14 items-center gap-3 px-4 py-1.5 transition-colors duration-150 active:bg-fill-hover">
+            <ProjectIcon className="size-5 shrink-0 text-ink-soft" />
+            <span className="min-w-0 flex-1">
+              <span className={cx("block truncate text-title", !projectNeeds(p) && !p.unread && "font-normal!")}>{p.name}</span>
+              {note && <span className={cx("block truncate text-caption", projectNeeds(p) ? "text-warning-text" : "text-ink-soft")}>{note}</span>}
+            </span>
+            <ProjectMark p={p} />
+          </Link>
+        );
+      })}
+    </section>
+  );
+}
+
 let scrolled = 0; // where the list was when a session was opened
 
 // The first screen: every session, and a message box to start another.
@@ -47,6 +72,7 @@ export function Home() {
   const local = useLocal();
   const runWaits = useRunWaits();
   const first = useFirstRun();
+  const hasProjects = useHasProjects();
   const n = useNewSession();
   const given = useLocation().state as { folder?: string; again?: unknown } | null;
   const opened = !!(given?.folder || given?.again);
@@ -69,6 +95,7 @@ export function Home() {
         {!q.data && !q.error && <p className="p-4 text-ink-soft"><Spinner /></p>}
         {q.data && sessions.length === 0 && first && <FirstRun className="px-4 py-5" />}
         {q.data && sessions.length === 0 && !first && <p className="px-4 py-5 text-prose">No sessions yet. <span className="text-ink-soft">Say below what the agent should work on.</span></p>}
+        <ProjectRows />
         {groups.map((g) => {
           const found = sessions.filter(g.has);
           return found.length > 0 && (
@@ -89,6 +116,7 @@ export function Home() {
       {sheet === "new" && <NewSessionSheet n={n} onClose={() => setSheet(null)} />}
       {sheet === "more" && (
         <Sheet title="More" onClose={() => setSheet(null)}>
+          {hasProjects && <LinkRow to="/projects" up="/" label="Projects" />}
           {!local && <LinkRow to="/automations" up="/" label="Automations" note={runWaits && <span className="flex items-center gap-2"><StateDot waiting />Needs approval</span>} />}
           <LinkRow to="/settings" up="/" label="Settings" />
         </Sheet>

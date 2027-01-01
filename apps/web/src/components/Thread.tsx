@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { useConversation, type PlanDoc } from "../lib/conversation";
+import { inOtherChat, useConversation, type PlanDoc } from "../lib/conversation";
 import { useFollow } from "../lib/follow";
 import { tip, useCommands, useShortcut } from "../lib/keys";
 import { Approval } from "./Approval";
@@ -43,7 +43,7 @@ function nowText(c: ReturnType<typeof useConversation>) {
   return c.sess?.unread ? (c.sess.failure ? "Failed" : "Answered") : "";
 }
 
-export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, panelOpen, float, onFloat }: {
+export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, panelOpen, float, onFloat, mini, placeholder }: {
   id: string;
   details?: boolean; // shown beside the chat: they have the plan and context usage
   usageSlot?: HTMLElement | null; // where in the details
@@ -56,6 +56,8 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
   // write in, or a card with the whole conversation.
   float?: "line" | "card";
   onFloat?: (to: "line" | "card") => void;
+  mini?: boolean; // beside another chat: only to read, answer and write
+  placeholder?: string;
 }) {
   const c = useConversation(id);
   const { st, sess, conn, loaded, offline, lost, status, queue, running, pendingPerm, plan, answer, cancel, switchAgent, compact, hasCompact, canCompact, options } = c;
@@ -68,7 +70,8 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
 
   const broken = sess?.workspace_status === "error";
   const stop = () => { if (!cancel.isPending && !lost) cancel.mutate(); };
-  useShortcut("stop", stop, running || status === "starting");
+  const narrow = !!float || mini;
+  useShortcut("stop", (e) => inOtherChat(e, id) ? false : stop(), running || status === "starting");
   // The approval's height: the suggestions of the message box open above it.
   const asks = useRef<HTMLDivElement>(null);
   const [above, setAbove] = useState(0);
@@ -80,12 +83,12 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
     return () => o.disconnect();
   }, [!!pendingPerm, line]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useCommands([
+  useCommands(mini ? [] : [
     ...(running ? [{ id: "stop", keys: "stop" as const, label: "Stop the agent", group: "Message", run: () => cancel.mutate() }] : []),
     ...(canCompact ? [{ id: "compact", label: "Compact the conversation", group: "Message", run: () => compact.mutate() }] : []),
   ]);
 
-  const meters = (
+  const meters = !sess?.member && (
     <>
       <PlanMeter harness={sess?.harness} inline={details} />
       <ContextMeter
@@ -99,7 +102,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
 
   const now = line && nowText(c);
   return (
-    <div data-testid={float && "floating-chat"} data-chat={float}
+    <div data-thread={id} data-testid={float ? "floating-chat" : mini ? "thread-chat" : undefined} data-chat={float}
       className={cx("flex flex-col", !float ? "h-full" : "pointer-events-auto relative w-[min(40rem,calc(100%-1.5rem))]", float === "card" && "glass glass-float mb-2.5 h-[min(38rem,calc(100%-4rem))]")}
       onKeyDown={(e) => {
         // A menu or the suggestions in it take the key first.
@@ -129,7 +132,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
         className={cx("h-full overflow-y-auto [scrollbar-gutter:stable_both-edges]", !away && "[overflow-anchor:none]")}
         onScroll={onScroll}
       >
-        <Selectable session={id} off={line || broken || !sess || !!sess.moved} className={cx("mx-auto flex max-w-3xl flex-col gap-3 pb-16", float ? "px-4 pt-2" : "px-5 pt-6")}>
+        <Selectable session={id} off={line || broken || !sess || !!sess.moved} className={cx("mx-auto flex max-w-3xl flex-col gap-3 pb-16", narrow ? "px-4 pt-2" : "px-5 pt-6")}>
           {broken && sess && !line && <BrokenNotice s={sess} />}
           <Messages id={id} c={c} />
         </Selectable>
@@ -137,27 +140,27 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
       {/* Floats over the messages; the space below the last one keeps it readable. */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 @container">
       {/* "Jump to latest" is centered, and moves right if the left side needs the room. */}
-      <div className={cx("mx-auto grid w-full max-w-3xl items-end gap-2 pb-2", float ? "px-3" : "px-5", away && "grid-cols-[1fr_auto_1fr]")}>
+      <div className={cx("mx-auto grid w-full max-w-3xl items-end gap-2 pb-2", narrow ? "px-3" : "px-5", away && "grid-cols-[1fr_auto_1fr]")}>
       {away && (
         <button type="button" className={cx(floatCls, "pointer-events-auto col-start-2 row-start-1 inline-flex h-8 items-center gap-1.5 rounded-pill! px-3.5 text-label font-normal")}
           onClick={toEnd}>
           Jump to latest <Chevron open className="-mr-0.5" />
         </button>
       )}
-      {!running && status !== "starting" && sess && !sess.moved && <GitActions s={sess} details={details} />}
+      {!running && status !== "starting" && sess && !sess.moved && !mini && sess.project_role !== "coordinator" && <GitActions s={sess} details={details} />}
       </div>
       </div>
       </div>
 
       {/* An empty conversation says by itself that it loads. */}
       {(pendingPerm || (offline && !lost && (loaded || conn === "error"))) && (
-        <div ref={asks} className={cx("mx-auto w-full max-w-3xl pt-1", line ? "*:data-[testid=permission]:glass-float" : float ? "px-3" : "px-5")}>
+        <div ref={asks} className={cx("mx-auto w-full max-w-3xl pt-1", line ? "*:data-[testid=permission]:glass-float" : narrow ? "px-3" : "px-5")}>
           {offline && !lost && (
             <p className={cx("flex items-center gap-1.5 text-caption text-ink-soft", line ? cx(floatCls, "w-fit rounded-control! px-2.5 py-1") : "pb-2")}>
               {conn === "error" ? "This session no longer exists." : <><Spinner className="size-3" /> Reconnecting…</>}
             </p>
           )}
-          {pendingPerm && <Approval id={id} item={pendingPerm} busy={answer.isPending || !!lost} planShown={planShown} onShowPlan={onShowPlan} onAnswer={(o) => answer.mutate({ request_id: pendingPerm.requestId, option_id: o })} />}
+          {pendingPerm && <Approval id={id} project={sess?.project_id} member={sess?.member} item={pendingPerm} busy={answer.isPending || !!lost} planShown={planShown} onShowPlan={onShowPlan} onAnswer={(o) => answer.mutate({ request_id: pendingPerm.requestId, option_id: o })} />}
         </div>
       )}
       {sess?.moved ? <MovedBar s={sess} /> : <Composer
@@ -175,11 +178,13 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
         stopping={cancel.isPending}
         float={float}
         onOpen={() => onFloat?.("card")}
-        left={<OptionSelects part="mode" {...options} />}
+        mini={mini}
+        placeholder={placeholder}
+        left={!mini && !sess?.member && <OptionSelects part="mode" {...options} />}
       >
-        {!details && !panelOpen && meters}
-        <AgentPicker harness={sess?.harness} disabled={running || status === "starting" || switchAgent.isPending} onPick={(h) => switchAgent.mutate(h)} />
-        <OptionSelects part="options" {...options} />
+        {!mini && !details && !panelOpen && meters}
+        {!mini && !sess?.member && <AgentPicker harness={sess?.harness} disabled={running || status === "starting" || switchAgent.isPending} onPick={(h) => switchAgent.mutate(h)} />}
+        {!mini && !sess?.member && <OptionSelects part="options" {...options} />}
       </Composer>}
     </div>
   );

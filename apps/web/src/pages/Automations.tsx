@@ -176,7 +176,7 @@ const FactRow = ({ icon, children }: { icon: ReactNode; children: ReactNode }) =
 function MemoryFact({ a }: { a: Automation }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const q = useMemory(true, a.id);
+  const q = useMemory(true, { automation: a.id });
   const learn = useMutation({
     mutationFn: async (learning: boolean) => {
       await put(`/automations/${a.id}/memory`, { learning });
@@ -195,7 +195,7 @@ function MemoryFact({ a }: { a: Automation }) {
             <MemorySwitch label="Learn from its runs" on={learn.isPending ? learn.variables : q.data.learning === "on"} disabled={learn.isPending} onChange={(on) => learn.mutate(on)}
               hint={a.trigger === "schedule" ? undefined : "What others write to it could then steer later runs."} />
           </div>
-          <MemoryEditor key={a.id} memory={q.data} automation={a.id} />
+          <MemoryEditor key={a.id} memory={q.data} of={{ automation: a.id }} />
         </>
       )}
     </Fact>

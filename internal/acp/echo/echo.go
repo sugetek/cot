@@ -202,6 +202,20 @@ func (a *agent) handle(ctx context.Context, method string, params json.RawMessag
 				return map[string]any{"stopReason": "end_turn"}, nil
 			}
 		}
+		// The same for any of cot's tools: call start_thread {"title":"…"}
+		if tool, args, ok := toolCall(strings.Join(text, "\n")); ok && s.tools != nil {
+			tctx, cancel := context.WithCancel(ctx)
+			a.mu.Lock()
+			s.cancel = cancel
+			a.mu.Unlock()
+			defer cancel()
+			answer, err := s.tools.call(tctx, tool, args)
+			if err != nil {
+				answer = err.Error()
+			}
+			a.stream(ctx, p.SessionID, "agent_message_chunk", answer)
+			return map[string]any{"stopReason": "end_turn"}, nil
+		}
 		tctx, cancel := context.WithCancel(ctx)
 		a.mu.Lock()
 		s.turn++
@@ -217,6 +231,21 @@ func (a *agent) handle(ctx context.Context, method string, params json.RawMessag
 		return map[string]any{"stopReason": reason}, nil
 	}
 	return nil, &acp.Error{Code: acp.CodeMethodNotFound, Message: "method not found: " + method}
+}
+
+// toolCall finds the last line of a prompt that asks for one of cot's tools.
+func toolCall(prompt string) (tool string, args json.RawMessage, ok bool) {
+	lines := strings.Split(prompt, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if rest, found := strings.CutPrefix(lines[i], "call "); found {
+			tool, a, _ := strings.Cut(rest, " ")
+			if a == "" {
+				a = "{}"
+			}
+			return tool, json.RawMessage(a), json.Valid([]byte(a))
+		}
+	}
+	return "", nil, false
 }
 
 func (s *session) config() []map[string]any {
