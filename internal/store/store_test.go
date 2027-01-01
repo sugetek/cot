@@ -317,3 +317,44 @@ func TestMigrateTitleSource(t *testing.T) {
 		}
 	}
 }
+
+// The runs of before sessions knew their automation.
+func TestUpgradeAutomationSessions(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "t.db")
+	db, err := sql.Open("sqlite", "file:"+p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)`)
+	names, _ := fs.Glob(migrations, "migrations/*.sql")
+	for _, n := range names {
+		if n < "migrations/0032" {
+			body, _ := migrations.ReadFile(n)
+			exec(string(body))
+			exec(`INSERT INTO schema_migrations VALUES (?, '')`, n)
+		}
+	}
+	exec(`INSERT INTO sessions (id, sandbox_id, owner_user_id, harness_id, title, cwd, status, agent_ref, created_at, updated_at)
+		VALUES ('run', 'x', 'alice', 'echo', '', '', 'idle', '', '', ''), ('own', 'x', 'alice', 'echo', '', '', 'idle', '', '', '')`)
+	exec(`INSERT INTO automations (id, owner_id, name, schedule, timezone, spec, created_at, updated_at) VALUES ('a1', 'alice', 'n', '', 'UTC', '{}', '', '')`)
+	exec(`INSERT INTO automation_runs (automation_id, session_id, trigger, started_at) VALUES ('a1', 'run', 'manual', ''), ('a1', '', 'manual', '')`)
+	db.Close()
+
+	s, err := Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for id, want := range map[string]string{"run": "a1", "own": ""} {
+		var got string
+		if err := s.db.QueryRowContext(context.Background(), `SELECT automation_id FROM sessions WHERE id=?`, id).Scan(&got); err != nil || got != want {
+			t.Fatalf("%s: automation %q %v, want %q", id, got, err, want)
+		}
+	}
+}

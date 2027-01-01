@@ -26,10 +26,12 @@ import (
 // directory, where github.com is a directory of bare repositories.
 type gitEnvironment struct {
 	*env
-	t    *testing.T
-	home string
-	hub  string // <hub>/acme/app.git
-	mu   sync.Mutex
+	t      *testing.T
+	home   string
+	hub    string // <hub>/acme/app.git
+	mu     sync.Mutex
+	execs  sync.WaitGroup
+	closed bool // no more execs; the folders go away
 	// homes are those of forks, by sandbox; all others share home.
 	homes map[string]string
 	prs   []map[string]any
@@ -42,7 +44,13 @@ func newGitEnv(t *testing.T) *gitEnvironment {
 	g := &gitEnvironment{env: setup(t), t: t, home: t.TempDir(), hub: t.TempDir()}
 	g.echoHarness(t)
 	g.environment(t, g.alice, "myapp")
-	t.Cleanup(g.svc.Shutdown)
+	t.Cleanup(func() {
+		g.svc.Shutdown()
+		g.mu.Lock()
+		g.closed = true
+		g.mu.Unlock()
+		g.execs.Wait() // work in the background still writes to the folders
+	})
 	_ = os.WriteFile(filepath.Join(g.home, ".gitconfig"), []byte("[url \""+g.hub+"/\"]\n\tinsteadOf = https://github.com/\n[protocol \"file\"]\n\tallow = always\n"), 0o600)
 	g.sh(`mkdir -p acme other seed
 for r in acme/app acme/web other/app; do git init -q --bare -b main $r.git; done
@@ -64,6 +72,14 @@ git switch -qc dev; echo dev >dev.txt; git add .; git commit -qm dev; git push -
 		return nil
 	}
 	g.fr.ExecHook = func(ref string, req runner.ExecReq) (runner.ExecResult, error) {
+		g.mu.Lock()
+		if g.closed {
+			g.mu.Unlock()
+			return runner.ExecResult{}, context.Canceled
+		}
+		g.execs.Add(1)
+		g.mu.Unlock()
+		defer g.execs.Done()
 		home := g.homeOf(ref)
 		c := exec.Command(req.Command[0], req.Command[1:]...)
 		c.Dir = home
@@ -318,6 +334,9 @@ func TestFailedSetupCanBeRetried(t *testing.T) {
 	if len(s.Queue) != 1 || s.Queue[0].Text != "hello" {
 		t.Fatalf("first message lost: %+v", s)
 	}
+	if !strings.Contains(s.Failure, "acme/missing") || strings.Contains(s.Failure, "secret") || strings.Contains(s.Failure, "\n") {
+		t.Fatalf("failure: %q", s.Failure)
+	}
 	evs, _ := g.svc.Store.ListSessionEvents(ctx, s.ID, 0, 0)
 	if last := string(evs[len(evs)-1].Payload); !strings.Contains(last, "acme/missing") || strings.Contains(last, "secret") {
 		t.Fatalf("notice: %s", last)
@@ -327,7 +346,7 @@ func TestFailedSetupCanBeRetried(t *testing.T) {
 		t.Fatal(err)
 	}
 	s = waitStatus(t, g.env, s.ID, store.SessionWaiting)
-	if len(s.Queue) != 0 || s.Cwd != "/home/dev/app" || g.sh(`git branch --show-current`, "missing") != s.Branch {
+	if s.Failure != "" || len(s.Queue) != 0 || s.Cwd != "/home/dev/app" || g.sh(`git branch --show-current`, "missing") != s.Branch {
 		t.Fatalf("retried: %+v", s)
 	}
 }
@@ -354,7 +373,7 @@ func TestStopDuringSetup(t *testing.T) {
 	if err := e.svc.StopSession(ctx, e.alice, s.ID); err != nil {
 		t.Fatal(err)
 	}
-	if s := waitStatus(t, e, s.ID, store.SessionEnded); s.WorkspaceStatus != store.SandboxStopped || s.AgentRef != "" {
+	if s := waitStatus(t, e, s.ID, store.SessionEnded); s.WorkspaceStatus != store.SandboxStopped || s.AgentRef != "" || s.Failure != "" {
 		t.Fatalf("after stop: %+v", s)
 	}
 }

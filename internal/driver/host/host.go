@@ -467,6 +467,10 @@ func (r *Runner) Capabilities(context.Context) (runner.Info, error) {
 	return runner.Info{Name: name, Driver: Driver, OS: runtime.GOOS, Arch: runtime.GOARCH, Labels: []string{}}, nil
 }
 
+// Sessions work in folders that belong to the user, so Cot frees nothing here.
+func (r *Runner) DiskUsage(context.Context) (map[string]uint64, error) { return nil, nil }
+func (r *Runner) Reclaim(context.Context) error                        { return nil }
+
 // Nothing here is isolated, so there is no network policy and no proxy that
 // could hold secrets.
 func (r *Runner) EnsureNetworkPolicy(context.Context) error                 { return nil }

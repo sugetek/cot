@@ -1,7 +1,8 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Attachments } from "../components/Attachments";
+import { Quotes } from "../components/Quotes";
 import { Queue } from "../components/Composer";
-import { cx, ErrorText, floatCls, sendCls, SendIcon, Spinner, StopIcon } from "../components/ui";
+import { Chevron, cx, ErrorText, floatCls, quietStopCls, sendCls, SendIcon, Spinner, StopIcon } from "../components/ui";
 import type { QueuedMessage, Command } from "../lib/api";
 import { useComposer } from "../lib/composer";
 import { useShortcut } from "../lib/keys";
@@ -11,12 +12,14 @@ import { Divider, Row, Sheet } from "./Sheet";
 
 // One line until there is more to write. What a message rarely needs, such as
 // images or another model, is behind "+".
-export function Composer({ id, status, running, commands, queue, onStop, stopping, children }: {
+export function Composer({ id, status, running, commands, queue, onStop, stopping, asks, lost, broken, children }: {
   id: string; status?: string; running: boolean; commands: Command[]; queue: QueuedMessage[]; onStop: () => void; stopping: boolean;
+  asks?: boolean; lost?: boolean; broken?: boolean; // as in the desktop's
   children?: ReactNode; // rows under "+"
 }) {
-  const { box, text, img, send, starting, submit, edit, empty, canStop, options, sel, accept, change, setAt, suggestKey } = useComposer({ id, status, running, commands });
+  const { box, text, img, quotes, unquote, send, starting, submit, edit, empty, canStop, options, sel, accept, change, setAt, suggestKey } = useComposer({ id, status, running, commands });
   const [more, setMore] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const files = useRef<HTMLInputElement>(null);
   useGrow(box, 176);
   useShortcut("compose", () => box.current?.focus());
@@ -26,7 +29,11 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
     <div className="shrink-0 px-3 pt-1 pb-2.5">
       <div className="relative">
         {(send.error || img.error) && <div className="mb-2"><ErrorText error={send.error ?? img.error} /></div>}
-        {queue.length > 0 && !starting && <Queue id={id} queue={queue} running={running} onEdit={edit} />}
+        {queue.length > 0 && !starting && (
+          <button type="button" aria-haspopup="dialog" className="mb-1.5 flex min-h-11 w-full items-center rounded-tile px-3 text-left text-ink-soft shadow-hairline active:bg-fill-hover" onClick={() => setWaiting(true)}>
+            <span className="min-w-0 flex-1 truncate">{queue.length === 1 ? "1 message waiting" : `${queue.length} messages waiting`}</span><Chevron open={false} />
+          </button>
+        )}
         {options.length > 0 && (
           <ul role="listbox" aria-label="Suggestions" className={cx(floatCls, "absolute bottom-full left-0 z-20 mb-1.5 max-h-60 w-full overflow-y-auto p-1.5")}>
             {options.map((o, i) => (
@@ -41,26 +48,32 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
         )}
         <div className="glass p-1 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft" {...img.drop}>
           <Attachments images={img.images} onRemove={img.remove} />
+          <Quotes quotes={quotes} onRemove={unquote} />
           <div className="flex items-end">
             <button type="button" aria-label="Images and options" aria-haspopup="dialog" className={cx(iconCls, "rounded-pill!")} onClick={() => setMore(true)}><PlusIcon /></button>
             <textarea ref={box} aria-label="Message" rows={1} enterKeyHint="enter" className="min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-prose leading-6 outline-none"
-              placeholder={starting ? "Setting up…" : running ? "Add a message for later" : "Message the agent"}
+              disabled={broken} placeholder={broken ? "This session cannot run any more" : starting ? "Setting up…" : running ? "Add a message for later" : "Message the agent"}
               value={text} onChange={(e) => change(e.target.value, e.target.selectionStart)} onSelect={(e) => setAt(e.currentTarget.selectionStart)}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing || suggestKey(e)) return;
-                if (sends(e)) { e.preventDefault(); go(); }
+                if (sends(e) && !((e.ctrlKey || e.metaKey) && empty)) { e.preventDefault(); go(); }
               }} />
             {canStop ? (
               // The second tap of a double tap on Send must not stop the turn.
-              <button key="stop" type="button" aria-label="Stop" disabled={stopping} className={sendCls} onClick={(e) => { if (e.detail < 2) onStop(); }}>{stopping ? <Spinner /> : <StopIcon />}</button>
+              <button key="stop" type="button" aria-label="Stop" disabled={stopping || lost} className={asks ? quietStopCls : sendCls} onClick={(e) => { if (e.detail < 2) onStop(); }}>{stopping ? <Spinner /> : <StopIcon />}</button>
             ) : (
-              <button key="send" type="button" aria-label={running ? "Send when the agent is done" : "Send"} disabled={send.isPending || empty} className={sendCls} onClick={go}>{send.isPending ? <Spinner /> : <SendIcon />}</button>
+              <button key="send" type="button" aria-label={running ? "Send when the agent is done" : "Send"} disabled={send.isPending || empty || broken} className={sendCls} onClick={go}>{send.isPending ? <Spinner /> : <SendIcon />}</button>
             )}
           </div>
         </div>
       </div>
       {/* Outside the sheet, which closes before the pictures come. */}
       <ImageInput input={files} onFiles={img.add} />
+      {waiting && queue.length > 0 && (
+        <Sheet title="Waiting messages" onClose={() => setWaiting(false)}>
+          <div className="px-1"><Queue id={id} queue={queue} running={running} onEdit={async (m) => { await edit(m); setWaiting(false); }} /></div>
+        </Sheet>
+      )}
       {more && (
         <Sheet title="Images and options" onClose={() => setMore(false)}>
           <Row label="Add images" onClick={() => { files.current?.click(); setMore(false); }} />

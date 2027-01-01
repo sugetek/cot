@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { get, type AuditEvent } from "../lib/api";
-import { Card, Chevron, ErrorText, Page, pillSelectCls, Spinner } from "../components/ui";
+import { clock } from "../lib/schedule";
+import { Card, Chevron, LoadError, Page, pillSelectCls, Spinner } from "../components/ui";
 
 // The fields of details_json, or one nameless field if it is something else.
 function fields(json?: string): [string, string][] {
@@ -44,9 +45,10 @@ const phrases: Record<string, string> = {
   "mcp.delete": "Deleted an MCP server", "mcp.set": "Saved an MCP server",
   "runner.invite": "Invited a runner", "runner.invite_cancel": "Cancelled a runner invitation", "runner.join": "Runner joined",
   "runner.remove": "Removed a runner", "runner.users": "Changed who may use a runner",
-  "sandbox.create": "Created a sandbox", "sandbox.delete": "Deleted a sandbox",
+  "sandbox.create": "Created a session's machine", "sandbox.delete": "Deleted a session's machine",
   "secret.set": "Saved a secret", "secret.delete": "Deleted a secret",
-  "session.create": "Started a session", "session.delete": "Deleted a session",
+  "session.create": "Started a session", "session.delete": "Deleted a session", "session.free": "Removed a session's files", "session.reopen": "Opened a session again",
+  "storage.clean": "Cleaned up storage",
   "skill.delete": "Deleted a skill", "skill.set": "Saved a skill",
   "user.add": "Added a user", "user.offboard.start": "Started offboarding", "user.offboard.done": "Finished offboarding",
   "user.set_max_running": "Changed a session limit", "user.set_role": "Changed a role", "user.set_tailscale_login": "Changed a Tailscale login", "user.set_signin_email": "Changed a Google account",
@@ -54,6 +56,9 @@ const phrases: Record<string, string> = {
 };
 const phrase = (a: string) => phrases[a] ?? (a.charAt(0).toUpperCase() + a.slice(1)).replace(/[._]/g, " ");
 const kind = (a: string) => a.split(".")[0];
+// The parts of Cot that the "What" filter offers.
+const kinds: Record<string, string> = { alerts: "Alerts", auth: "Credentials and sign-in", mcp: "MCP servers", sandbox: "Session machines", storage: "Storage", system: "System" };
+const kindName = (k: string) => kinds[k] ?? `${k.charAt(0).toUpperCase()}${k.slice(1)}s`;
 const day = (ts: string) => new Date(ts).toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" });
 
 export function AuditPage() {
@@ -81,30 +86,30 @@ export function AuditPage() {
           </select>
           <select aria-label="What" className={pillSelectCls} value={area} onChange={(e) => setArea(e.target.value)}>
             <option value="">Everything</option>
-            {areas.map((a) => <option key={a} value={a}>{a.charAt(0).toUpperCase() + a.slice(1)}s</option>)}
+            {areas.map((a) => <option key={a} value={a}>{kindName(a)}</option>)}
           </select>
         </div>
       )}>
       {q.isLoading && <Spinner />}
-      <ErrorText error={q.error} />
+      <LoadError what="The audit log" error={q.error} retry={q.refetch} />
       {q.data && shown.length === 0 && <p className="text-ink-soft">{all.length ? "Nothing matches these filters." : "Nothing recorded yet."}</p>}
       {days.length > 0 && (
-        <Card className="overflow-x-auto">
-          <table className="w-full min-w-3xl table-fixed phone:block phone:min-w-0">
+        <Card className="@container">
+          <table className="w-full table-fixed @max-3xl:block">
             <colgroup><col className="w-24" /><col className="w-24" /><col className="w-60" /><col className="w-52" /><col /></colgroup>
-            <thead className="text-left text-caption text-ink-soft phone:hidden">
+            <thead className="text-left text-caption text-ink-soft @max-3xl:hidden">
               <tr className="border-b border-line"><th className={th}>Time</th><th className={th}>Who</th><th className={th}>What</th><th className={th}>On</th><th className={th}>Details</th></tr>
             </thead>
             {days.map((d) => (
-              <tbody key={d.day} className="phone:block">
-                <tr className="border-b border-line bg-fill phone:flex"><th colSpan={5} className="px-4 py-1.5 text-left text-caption font-medium text-ink-medium phone:flex-1">{d.day}</th></tr>
+              <tbody key={d.day} className="@max-3xl:block">
+                <tr className="border-b border-line bg-fill @max-3xl:flex"><th colSpan={5} className="px-4 py-1.5 text-left text-caption font-medium text-ink-medium @max-3xl:flex-1">{d.day}</th></tr>
                 {d.events.map((e) => (
-                  <tr key={e.id} className="border-b border-line align-baseline last:border-0 phone:flex phone:flex-wrap phone:items-baseline phone:gap-x-2 phone:px-4 phone:pt-2.5">
-                    <td className="px-4 py-1.5 text-caption whitespace-nowrap text-ink-soft tabular-nums phone:p-0" title={new Date(e.ts).toLocaleString()}>{new Date(e.ts).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</td>
-                    <td className="truncate px-4 py-1.5 phone:p-0 phone:text-caption phone:text-ink-soft">{e.actor_user_id}</td>
-                    <td className="px-4 py-1.5 phone:order-first phone:basis-full phone:p-0" title={e.action}>{phrase(e.action)}</td>
-                    <td className="px-4 py-1.5 text-caption text-ink-medium [overflow-wrap:anywhere] phone:p-0">{e.resource_id}</td>
-                    <td className="px-4 py-1.5 font-mono text-code-small text-ink-soft phone:min-w-0 phone:basis-full phone:p-0 phone:pb-1"><Details e={e} /></td>
+                  <tr key={e.id} className="border-b border-line align-baseline last:border-0 @max-3xl:flex @max-3xl:flex-wrap @max-3xl:items-baseline @max-3xl:gap-x-2 @max-3xl:px-4 @max-3xl:pt-2.5">
+                    <td className="px-4 py-1.5 text-caption whitespace-nowrap text-ink-soft tabular-nums @max-3xl:p-0" title={new Date(e.ts).toLocaleString()}>{new Date(e.ts).toLocaleTimeString(undefined, clock)}</td>
+                    <td className="truncate px-4 py-1.5 @max-3xl:p-0 @max-3xl:text-caption @max-3xl:text-ink-soft">{e.actor_user_id}</td>
+                    <td className="px-4 py-1.5 @max-3xl:order-first @max-3xl:basis-full @max-3xl:p-0" title={e.action}>{phrase(e.action)}</td>
+                    <td className="px-4 py-1.5 text-caption text-ink-medium [overflow-wrap:anywhere] @max-3xl:p-0">{e.resource_id}</td>
+                    <td className="px-4 py-1.5 font-mono text-code-small text-ink-soft @max-3xl:basis-full @max-3xl:p-0 @max-3xl:pb-1"><Details e={e} /></td>
                   </tr>
                 ))}
               </tbody>

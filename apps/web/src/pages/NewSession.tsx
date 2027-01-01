@@ -7,8 +7,10 @@ import { AttachButton, Attachments } from "../components/Attachments";
 import { OptionSelects } from "../components/Options";
 import { RepoPicker } from "../components/RepoPicker";
 import { CloudIcon, LaptopIcon } from "../components/rows";
+import { FirstRun, useFirstRun } from "../components/FirstRun";
+import { StorageFull } from "../components/Storage";
 import { SharedLink } from "../components/SharedLink";
-import { Button, cx, ErrorText, Inline, inputCls, pillSelectCls, quietPillCls, quietSelectCls, sendCls, SendIcon, Spinner } from "../components/ui";
+import { Button, cx, ErrorText, Inline, inputCls, pillSelectCls, quietPillCls, quietSelectCls, sendCls, SendIcon, Spinner, upLinkCls, textLinkCls } from "../components/ui";
 import { tip } from "../lib/keys";
 import { environmentLink } from "./Environments";
 import { settingsLink } from "./Settings";
@@ -52,6 +54,7 @@ export function FolderPlace({ n: { folders, folder, setFolder, worktree, setWork
 // the environment for it, and installs the agent there if needed.
 export function NewSessionPage() {
   const n = useNewSession();
+  const noAgent = useFirstRun();
   const { both, side, setSide, local, unlinked, away, trouble, at, envs, env, setEnv, repos, setRepos,
     agents, agent, setAgent, connected, options, config, setConfig, mode, setMode, prompt, setPrompt, img, ready, start, submit } = n;
   const agentOption = (h: Harness) => (
@@ -60,6 +63,7 @@ export function NewSessionPage() {
     </option>
   );
 
+  const first = noAgent && !!agent && !connected(agent); // the test agent needs no login
   if (n.loading) return <div className="h-full p-7 text-ink-soft railless:pt-14"><Spinner /></div>;
   return (
     <SideContext.Provider value={at.cloud ? "cloud" : "here"}>
@@ -83,7 +87,7 @@ export function NewSessionPage() {
               ) : unlinked ? (
                 <p className="px-1 text-ink-soft">Sessions in the cloud run on your Cot server, also while this computer is off. <Link className="link" to={settingsLink("cloud")}>Connect your server</Link> first.</p>
               ) : away ? (
-                <p className="px-1 text-warning-text">{trouble} <Link className="underline underline-offset-2" to={settingsLink("cloud")}>Open the cloud settings</Link></p>
+                <p className="px-1 text-warning-text">{trouble} <Link className={textLinkCls} to={settingsLink("cloud")}>Open the cloud settings</Link></p>
               ) : <div className="relative flex flex-wrap items-center gap-x-3 gap-y-2 px-1">
                 {envs.length > 1 && (
                   <label className="flex items-center gap-1.5 text-caption text-ink-soft">
@@ -93,7 +97,7 @@ export function NewSessionPage() {
                     </select>
                   </label>
                 )}
-                {envs.length === 1 && env && <SharedLink to={environmentLink(env)} className="text-caption text-ink-soft hover:text-ink">Environment {env}</SharedLink>}
+                {envs.length === 1 && env && <SharedLink to={environmentLink(env)} className={cx(upLinkCls, "text-caption text-ink-soft")}>Environment {env}</SharedLink>}
                 <RepoPicker value={repos} onChange={setRepos} github={n.github} />
               </div>}
               <div className="glass p-2 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft" {...img.drop}>
@@ -131,7 +135,7 @@ export function NewSessionPage() {
                         onMode={setMode}
                       />
                     )}
-                    {!options && n.optionsKnown && agent && (
+                    {!options && n.optionsKnown && agent && connected(agent) && (
                       <span className={cx(quietPillCls, "text-ink-soft")}>Models load after you start the session.</span>
                     )}
                   </div>
@@ -139,12 +143,13 @@ export function NewSessionPage() {
                     className={sendCls}>{start.isPending ? <Spinner className="size-3.5" /> : <SendIcon />}</button>
                 </div>
               </div>
-              {agent && n.signedIn && !connected(agent) && (
+              {first ? <FirstRun className="px-1 pt-2" /> : agent && n.signedIn && !connected(agent) && (
                 <p className="px-1 text-warning-text">
-                  {agent.display_name} is not connected. <SharedLink className="underline underline-offset-2" to={settingsLink("credentials")}>Connect it</SharedLink> first.
+                  {agent.display_name} is not connected. <SharedLink className={textLinkCls} to={settingsLink("credentials")}>Connect it</SharedLink> first.
                 </p>
               )}
-              {!local && agent?.strategy === "dir_mount_rw" && !n.hasLogin(agent.id) && <p className="px-1 text-ink-soft">First time with {agent.display_name}? <Inline text={agent.login_hint ?? ""} /></p>}
+              {!first && !local && agent?.strategy === "dir_mount_rw" && !n.hasLogin(agent.id) && <p className="px-1 text-ink-soft">First time with {agent.display_name}? <Inline text={agent.login_hint ?? ""} /></p>}
+              {!both && <StorageFull className="px-1" />}
               <ErrorText error={start.error ?? img.error} />
             </form>
         </>

@@ -2,11 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { del, get, post, put, type User } from "../lib/api";
 import { useMe } from "../lib/hooks";
-import { Badge, Button, Card, ConfirmModal, cx, ErrorText, Field, inputCls, menuItemCls, Modal, Page, Popover, Spinner, useToast } from "../components/ui";
+import { Badge, Button, Card, ConfirmModal, cx, ErrorText, Field, inputCls, LoadError, Modal, Page, RowMenu, Spinner, useToast } from "../components/ui";
 
 function AddUserModal({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const [f, setF] = useState({ id: "", unix_uid: "", tailscale_login: "", signin_email: "", display_name: "", git_name: "", git_email: "", role: "member" });
+  const [missing, setMissing] = useState(false);
+  const signsIn = !!(f.unix_uid || f.tailscale_login || f.signin_email);
   const add = useMutation({
     mutationFn: () => post("/users", { ...f, unix_uid: f.unix_uid ? Number(f.unix_uid) : undefined }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["users"] }); onClose(); },
@@ -14,19 +16,29 @@ function AddUserModal({ onClose }: { onClose: () => void }) {
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   return (
     <Modal title="Add user" onClose={onClose}>
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
-        <Field label="User id"><input className={inputCls} value={f.id} onChange={set("id")} autoFocus /></Field>
-        <Field label="Unix uid" hint="Their account on this machine (id -u). Cot identifies them by it, their Tailscale login or their Google account."><input className={inputCls} value={f.unix_uid} onChange={set("unix_uid")} inputMode="numeric" /></Field>
-        <Field label="Tailscale login" hint="For access from their own devices, such as alice@example.com."><input className={inputCls} value={f.tailscale_login} onChange={set("tailscale_login")} autoCapitalize="off" spellCheck={false} /></Field>
-        <Field label="Google account" hint="Where Cot is open outside the tailnet, they sign in with Google as this email."><input className={inputCls} type="email" value={f.signin_email} onChange={set("signin_email")} autoCapitalize="off" spellCheck={false} /></Field>
-        <Field label="Display name"><input className={inputCls} value={f.display_name} onChange={set("display_name")} /></Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Git name"><input className={inputCls} value={f.git_name} onChange={set("git_name")} /></Field>
-          <Field label="Git email"><input className={inputCls} value={f.git_email} onChange={set("git_email")} /></Field>
-        </div>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (signsIn) add.mutate(); else setMissing(true); }}>
+        <Field label="User id" hint="Short and lasting, such as alice. Cot shows it beside what they do."><input className={inputCls} required value={f.id} onChange={set("id")} placeholder="alice" autoCapitalize="off" spellCheck={false} autoFocus /></Field>
+        <fieldset className="space-y-3 rounded-tile p-3 shadow-hairline">
+          <legend className="sr-only">Signs in with</legend>
+          <div aria-hidden className="text-label">Signs in with</div>
+          <p className={cx("text-caption", missing && !signsIn ? "text-danger-text" : "text-ink-soft")} role={missing && !signsIn ? "alert" : undefined}>Fill in at least one.</p>
+          <Field label="Tailscale login" hint="For access from their own devices."><input className={inputCls} value={f.tailscale_login} onChange={set("tailscale_login")} placeholder="alice@example.com" autoCapitalize="off" spellCheck={false} /></Field>
+          <Field label="Google account" hint="Where Cot is open outside the tailnet."><input className={inputCls} type="email" value={f.signin_email} onChange={set("signin_email")} placeholder="alice@example.com" autoCapitalize="off" spellCheck={false} /></Field>
+          <Field label="Unix uid" hint="Their account on this machine, as id -u prints it."><input className={inputCls} value={f.unix_uid} onChange={set("unix_uid")} placeholder="1001" inputMode="numeric" /></Field>
+        </fieldset>
         <Field label="Role">
-          <select className={inputCls} value={f.role} onChange={set("role")}><option value="member">member</option><option value="admin">admin</option></select>
+          <select className={inputCls} value={f.role} onChange={set("role")}><option value="member">Member</option><option value="admin">Admin: manages users and runners</option></select>
         </Field>
+        <details>
+          <summary className="cursor-pointer text-label phone:min-h-11">Name and Git identity <span className="font-normal text-ink-soft">(optional)</span></summary>
+          <div className="mt-2 space-y-3">
+            <Field label="Display name"><input className={inputCls} value={f.display_name} onChange={set("display_name")} /></Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Git name"><input className={inputCls} value={f.git_name} onChange={set("git_name")} /></Field>
+              <Field label="Git email"><input className={inputCls} value={f.git_email} onChange={set("git_email")} /></Field>
+            </div>
+          </div>
+        </details>
         <ErrorText error={add.error} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
@@ -112,53 +124,46 @@ export function UsersPage() {
   return (
     <Page title="Users" subtitle="People who can use this Cot." actions={<Button variant="primary" onClick={() => setOpen(true)}>Add user</Button>}>
         {q.isLoading && <Spinner />}
-        <ErrorText error={q.error} />
-        <Card className="overflow-x-auto">
-          <table className="w-full phone:block">
-            <thead className="text-left text-caption text-ink-soft phone:hidden">
+        <LoadError what="The users" error={q.error} retry={q.refetch} />
+        {/* Rows in place of columns where the page is narrow. No clipping: the menus reach out of it. */}
+        {q.data && <Card className="@container">
+          <table className="w-full @max-3xl:block">
+            <thead className="text-left text-caption text-ink-soft @max-3xl:hidden">
               <tr className="border-b border-line">
                 <th className="px-4 py-2 font-medium">User</th><th className="px-4 py-2 font-medium">Role</th><th className="px-4 py-2 font-medium">Signs in with</th><th className="px-4 py-2 font-medium whitespace-nowrap">Sessions at once</th><th />
               </tr>
             </thead>
-            <tbody className="phone:block">
+            <tbody className="@max-3xl:block">
               {q.data?.map((u) => (
-                <tr key={u.id} className="border-b border-line last:border-0 phone:relative phone:block phone:py-2 phone:pr-12">
-                  <td className="px-4 py-2 phone:block phone:py-1 phone:[overflow-wrap:anywhere]">
+                <tr key={u.id} className="border-b border-line last:border-0 @max-3xl:relative @max-3xl:block @max-3xl:py-2 @max-3xl:pr-12">
+                  <td className="px-4 py-2 @max-3xl:block @max-3xl:py-1 @max-3xl:[overflow-wrap:anywhere]">
                     <div className="flex items-center gap-2">{u.display_name || u.id}{u.status !== "active" && <Badge status={u.status} tone="neutral">{u.status.charAt(0).toUpperCase() + u.status.slice(1)}</Badge>}</div>
                     <div className="text-caption text-ink-soft">{[u.id, u.unix_uid != null && `uid ${u.unix_uid}`, u.git_email].filter(Boolean).join(" · ")}</div>
                   </td>
-                  <td className="px-4 py-2 phone:block phone:py-1"><Badge status={u.role} /></td>
-                  <td className="px-4 py-2 phone:block phone:py-1 phone:[overflow-wrap:anywhere]">
+                  <td className="px-4 py-2 @max-3xl:block @max-3xl:py-1"><Badge status={u.role} /></td>
+                  <td className="px-4 py-2 @max-3xl:block @max-3xl:py-1 @max-3xl:[overflow-wrap:anywhere]">
                     {u.tailscale_login || u.signin_email ? <>
                       {u.tailscale_login && <div>{u.tailscale_login} <span className="text-caption text-ink-soft">Tailscale</span></div>}
                       {u.signin_email && <div>{u.signin_email} <span className="text-caption text-ink-soft">Google</span></div>}
                     </> : <span className="text-ink-soft">{u.unix_uid != null ? "This machine only" : "Nothing"}</span>}
                   </td>
-                  <td className="px-4 py-2 tabular-nums phone:block phone:py-1"><span className="hidden text-ink-soft phone:inline">Sessions at once: </span>{u.max_running_sandboxes || <span className="text-ink-soft">No limit</span>}</td>
-                  <td className="px-2 py-2 text-right phone:absolute phone:top-1 phone:right-0 phone:p-1">
+                  <td className="px-4 py-2 tabular-nums @max-3xl:block @max-3xl:py-1"><span className="hidden text-ink-soft @max-3xl:inline">Sessions at once: </span>{u.max_running_sandboxes || <span className="text-ink-soft">No limit</span>}</td>
+                  <td className="px-2 py-2 text-right @max-3xl:absolute @max-3xl:top-1 @max-3xl:right-0 @max-3xl:p-1">
                     {u.status === "active" && (
-                      <Popover label={`Change ${u.id}`} panelClass="top-full right-0 mt-1 w-52 p-1.5"
-                        buttonClass="grid size-7 phone:size-11 place-items-center rounded-control text-ink-soft transition-colors duration-150 hover:bg-fill hover:text-ink"
-                        button={<svg className="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden><circle cx="3.5" cy="8" r="1.2" /><circle cx="8" cy="8" r="1.2" /><circle cx="12.5" cy="8" r="1.2" /></svg>}>
-                        {(close) => (
-                          <>
-                            <button type="button" className={menuItemCls} onClick={() => { close(); setIdentity({ user: u, kind: "tailscale" }); }}>Set Tailscale login…</button>
-                            <button type="button" className={menuItemCls} onClick={() => { close(); setIdentity({ user: u, kind: "google" }); }}>Set Google account…</button>
-                            <button type="button" className={menuItemCls} onClick={() => { close(); setCap(u); }}>Set session limit…</button>
-                            {u.id !== me.data?.id && <>
-                              <button type="button" className={menuItemCls} onClick={() => { close(); role.mutate({ id: u.id, role: u.role === "admin" ? "member" : "admin" }); }}>Make {u.role === "admin" ? "member" : "admin"}</button>
-                              <button type="button" className={cx(menuItemCls, "text-danger-text")} onClick={() => { close(); setLeaving(u.id); }}>Offboard…</button>
-                            </>}
-                          </>
-                        )}
-                      </Popover>
+                      <RowMenu label={`More for ${u.id}`} items={[
+                        { label: "Set Tailscale login…", run: () => setIdentity({ user: u, kind: "tailscale" }) },
+                        { label: "Set Google account…", run: () => setIdentity({ user: u, kind: "google" }) },
+                        { label: "Set session limit…", run: () => setCap(u) },
+                        u.id !== me.data?.id && { label: `Make ${u.role === "admin" ? "member" : "admin"}`, run: () => role.mutate({ id: u.id, role: u.role === "admin" ? "member" : "admin" }) },
+                        u.id !== me.data?.id && { label: "Offboard…", danger: true, run: () => setLeaving(u.id) },
+                      ]} />
                     )}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </Card>
+        </Card>}
       {cap && <CapModal user={cap} onClose={() => setCap(null)} />}
       {leaving && (
         <ConfirmModal title={`Offboard ${leaving}?`} action="Offboard" onClose={() => setLeaving(null)} run={() => offboard(leaving)}>

@@ -120,7 +120,7 @@ export function useNotificationTaps() {
   }, [nav]);
 }
 
-const needs = (s: Session) => (s.status === "waiting_permission" ? "Needs your approval" : s.unread ? "Finished" : "");
+const needs = (s: Session) => (s.status === "waiting_permission" ? "Needs approval" : !s.unread ? "" : s.failure ? "Failed" : "Finished");
 
 export function useAlerts(sessions: Session[] | undefined, active?: string) {
   const nav = useNavigate();
@@ -128,7 +128,8 @@ export function useAlerts(sessions: Session[] | undefined, active?: string) {
   const last = useRef<Map<string, string> | null>(null);
   const looking = (s: Session) => visible && s.id === active;
 
-  const n = sessions?.filter((s) => needs(s) && !looking(s)).length ?? 0;
+  // The list does not show an automation's finished runs, so they do not count.
+  const n = sessions?.filter((s) => needs(s) && !(s.automation_id && s.status !== "waiting_permission") && !looking(s)).length ?? 0;
   const title = active && (sessions?.find((s) => s.id === active)?.title || "New session");
   useEffect(() => { document.title = `${n ? `(${n}) ` : ""}${title ? `${title} – Cot` : "Cot"}`; }, [n, title]);
 

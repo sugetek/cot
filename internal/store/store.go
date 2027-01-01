@@ -861,6 +861,9 @@ const (
 	SandboxStopped      = "stopped"
 	SandboxUnreachable  = "unreachable"
 	SandboxError        = "error"
+	// SandboxFreed is a session's sandbox that was deleted to free storage. The
+	// next message makes it again.
+	SandboxFreed = "destroyed"
 )
 
 // Sandbox is a user-owned clone of an environment's build.
@@ -988,6 +991,34 @@ func (s *Store) ListSandboxes(ctx context.Context, owner string) ([]*Sandbox, er
 func (s *Store) SetSandboxStatus(ctx context.Context, id, status, errText string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE sandboxes SET status=?, error=? WHERE id=?`, status, errText, id)
 	return err
+}
+
+// ReopenSandbox marks a freed sandbox as being made again for its session. Its
+// repositories have to be cloned again, and no agent finds its memory there:
+// each gets a summary of the whole session.
+func (s *Store) ReopenSandbox(ctx context.Context, id, sessionID string) error {
+	return s.Tx(ctx, func(tx *tx) error {
+		if err := tx.lock(ctx, "sessions", sessionID); err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE sandboxes SET status='provisioning', error='', files_since=? WHERE id=? AND status='destroyed'`, now(), id)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return errors.Join(ErrConflict, err)
+		}
+		for _, q := range []string{
+			`UPDATE sessions SET provider_session_id='', usage_json='', brief_after=0 WHERE id=?`,
+			`UPDATE session_agents SET provider_session_id='', seen_event=0 WHERE session_id=?`,
+			`UPDATE session_repos SET ready=false WHERE session_id=?`,
+		} {
+			if _, err := tx.ExecContext(ctx, q, sessionID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // SetSandboxWork stores the git work found in a sandbox ("" = not known).

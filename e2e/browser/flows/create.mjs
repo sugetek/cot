@@ -6,7 +6,7 @@ export default async function ({ page, url, shot, step, writeState }) {
   await page.getByRole("heading", { name: "What should the agent work on?" }).waitFor();
   step("signed in as " + (await page.getByTestId("me").getAttribute("title")));
   await page.getByLabel("Agent").selectOption("claude");
-  await page.getByText("is not connected").waitFor();
+  await page.getByText("Connect an agent to start.").waitFor();
   if (await page.getByRole("button", { name: "Start session" }).isEnabled()) throw new Error("can start an agent that is not connected");
   step("an agent without credentials cannot be started");
   await page.getByLabel("Agent").selectOption("echo");
@@ -63,7 +63,9 @@ export default async function ({ page, url, shot, step, writeState }) {
   await queue.waitFor({ state: "detached" });
   step("messages were queued, edited and removed");
 
-  await page.getByRole("button", { name: "Allow", exact: true }).click();
+  // The keys answer from the empty message box too.
+  await box.click();
+  await box.press("Control+Enter");
   await page.getByTestId("agent-message").last().waitFor({ timeout: 30000 });
   await page.getByText("turn").first().waitFor({ state: "detached", timeout: 1000 }).catch(() => {});
   await page.locator("[data-testid=tool-call]", { hasText: "uname" }).waitFor({ timeout: 30000 });

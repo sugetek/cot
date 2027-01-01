@@ -53,7 +53,7 @@ export function PreviewBody({ p: { s, frame, shown, now, bad, error, ports, go, 
       ) : now || !ports.data ? (
         <p className="flex items-center gap-2 px-4 py-1.5 text-ink-soft"><Spinner /> {s.workspace_status === "running" ? "Looking for apps…" : "Opening the environment…"}</p>
       ) : ports.data.length === 0 ? (
-        <p className="px-4 py-1.5">No app is running yet. <span className="text-ink-soft">Start one in the terminal, or ask the agent to. It shows here once it listens on a port.</span></p>
+        <p className="px-4 py-1.5">No app is running. <span className="text-ink-soft">Ask the agent to start the dev server, or start it in the terminal.</span></p>
       ) : (
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-1.5">
           <p>Choose an app. <span className="text-ink-soft">These ports are open in the session; some may be databases or other services.</span></p>

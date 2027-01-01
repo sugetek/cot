@@ -1,13 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import { tip, useShortcut } from "../lib/keys";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 import { useChanges, type Review } from "../lib/changes";
 import { isOn, lineOf, type Comment } from "../lib/comments";
 import { PanelBar } from "./SidePanel";
 import { post, type PullRequest, type RepoChanges, type Session } from "../lib/api";
-import { parsePatch, type DiffFile, type DiffLine } from "../lib/patch";
-import { Badge, Button, Caution, Chevron, CloseIcon, cx, ErrorText, IconButton, textareaCls, pillSelectCls, Spinner, useToast } from "./ui";
+import { type DiffFile, type DiffLine } from "../lib/patch";
+import { Badge, Button, Caution, Chevron, CloseIcon, cx, ErrorText, IconButton, LoadError, menuItemCls, Popover, quietPillCls, textareaCls, pillSelectCls, Spinner, useToast } from "./ui";
 
 export function Totals({ c, machine }: { c: { additions: number; deletions: number }; machine?: boolean }) {
   return (
@@ -19,6 +20,18 @@ export function Totals({ c, machine }: { c: { additions: number; deletions: numb
 }
 
 export const LARGE = 400; // lines; larger files start collapsed
+export const FOLDED = 10; // files; with more, all of them do
+
+// Brings a file into view and opens it, also in a repository that is closed.
+export function showFile(list: HTMLElement | null, repo: string, path: string) {
+  const press = (b?: HTMLElement | null) => { if (b?.getAttribute("aria-expanded") === "false") flushSync(() => b.click()); };
+  const all = (q: string) => [...(list?.querySelectorAll<HTMLElement>(q) ?? [])];
+  press(all("[data-repo]").find((e) => e.dataset.repo === repo)?.querySelector<HTMLElement>("button"));
+  const head = all("[data-file-head]").find((e) => e.dataset.fileHead === `${repo}/${path}`);
+  press(head);
+  head?.focus({ preventScroll: true });
+  head?.scrollIntoView({ block: "start" });
+}
 
 function CommentForm({ line, onAdd, onClose }: { line: number; onAdd: (text: string) => void; onClose: () => void }) {
   const [text, setText] = useState("");
@@ -51,14 +64,14 @@ export function CommentText({ c, onRemove, where }: { c: Comment; onRemove: () =
   );
 }
 
-function FileDiff({ f, repo, session, review }: { f: DiffFile; repo: string; session: string; review: Review }) {
+function FileDiff({ f, repo, session, review, folded }: Parameters<FileView>[0]) {
   const comments = review.comments.filter((c) => c.repo === repo && c.file === f.path);
-  const [open, setOpen] = useState(f.lines.length <= LARGE || comments.length > 0);
+  const [open, setOpen] = useState((!folded && f.lines.length <= LARGE) || comments.length > 0);
   const [writing, setWriting] = useState<DiffLine | null>(null);
   return (
     <div className="on-machine overflow-hidden rounded-tile bg-machine text-machine-ink shadow-machine" data-testid="file-diff">
       <div className="flex items-center">
-      <button className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left" onClick={() => setOpen(!open)} aria-expanded={open} data-file-head>
+      <button className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left" onClick={() => setOpen(!open)} aria-expanded={open} data-file-head={`${repo}/${f.path}`}>
         <Chevron open={open} className="text-machine-ink-soft" />
         <span className="min-w-0 flex-1 truncate font-mono text-code-small" title={f.path}>{f.from && `${f.from} → `}{f.path}</span>
         {f.status !== "modified" && <span className="text-caption text-machine-ink-soft">{f.status}</span>}
@@ -70,30 +83,31 @@ function FileDiff({ f, repo, session, review }: { f: DiffFile; repo: string; ses
       )}
       </div>
       {open && (
-        <div className="overflow-x-auto border-t border-machine-line py-1 font-mono text-code-small">
+        <div className="border-t border-machine-line py-1 font-mono text-code-small">
           {f.binary ? <p className="px-3 py-1 text-machine-ink-soft">Binary file</p> : f.lines.length === 0 ? <p className="px-3 py-1 text-machine-ink-soft">No text changes</p> : (
-            <table className="w-full border-collapse">
+            <table className="w-full table-fixed border-collapse">
+              <colgroup><col className="w-10" /><col className="w-10" /><col /></colgroup>
               <tbody>
                 {f.lines.map((l, i) =>
                   l.t === "hunk" || l.t === "note" ? (
-                    <tr key={i} className="bg-machine-raised text-machine-ink-soft"><td className="px-2 text-right select-none" colSpan={2}>{l.t === "hunk" ? "⋯" : ""}</td><td className="px-2 whitespace-pre">{l.text}</td></tr>
+                    <tr key={i} className="bg-machine-raised text-machine-ink-soft"><td className="px-2 text-right select-none" colSpan={2}>{l.t === "hunk" ? "⋯" : ""}</td><td className="px-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{l.text}</td></tr>
                   ) : (
                     <Fragment key={i}>
                     <tr className={cx("group/line", l.t === "add" && "bg-diff-add-tint text-diff-add", l.t === "del" && "bg-diff-del-tint text-diff-del")}>
-                      <td className="relative w-10 px-1.5 text-right text-machine-ink-soft tabular-nums select-none">
+                      <td className="relative px-1.5 text-right align-top text-machine-ink-soft tabular-nums select-none">
                         {l.old}
                         <button type="button" aria-label={`Comment on line ${lineOf(l)}`} {...tip("Comment on this line")} onClick={() => setWriting(l)}
-                          className="absolute top-0 left-0.5 grid size-4.5 place-items-center rounded-[5px] bg-machine-ink text-machine opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100">
+                          className="absolute top-0 left-0.5 grid size-4.5 before:absolute before:-inset-0.75 place-items-center rounded-[5px] bg-machine-ink text-machine opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100">
                           <svg className="size-2.5" viewBox="0 0 10 10" fill="none" aria-hidden><path d="M5 1.5v7M1.5 5h7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
                         </button>
                       </td>
-                      <td className="w-10 px-1.5 text-right text-machine-ink-soft tabular-nums select-none">{l.new}</td>
-                      <td className="px-2 whitespace-pre"><span className="select-none">{l.t === "add" ? "+" : l.t === "del" ? "-" : " "}</span>{l.text}</td>
+                      <td className="px-1.5 text-right align-top text-machine-ink-soft tabular-nums select-none">{l.new}</td>
+                      <td className="relative pr-2 pl-[calc(0.5rem+1ch)] whitespace-pre-wrap [overflow-wrap:anywhere]"><span className="absolute left-2 select-none">{l.t === "add" ? "+" : l.t === "del" ? "-" : " "}</span>{l.text}</td>
                     </tr>
                     {(writing === l || comments.some((c) => isOn(c, l))) && (
                       <tr>
                         <td colSpan={3} className="p-0">
-                          <div className="off-machine sticky left-0 w-[min(28rem,calc(100vw-4rem))] p-2 font-sans text-body">
+                          <div className="off-machine max-w-md p-2 font-sans text-body">
                             <div className="space-y-2 rounded-code bg-raised px-3 py-2 text-ink">
                               {comments.filter((c) => isOn(c, l)).map((c) => <CommentText key={c.id} c={c} onRemove={() => review.remove(c.id)} />)}
                               {writing === l && <CommentForm line={lineOf(l)} onClose={() => setWriting(null)} onAdd={(text) => review.add({ repo, file: f.path, kind: l.t, line: lineOf(l), code: l.text, text })} />}
@@ -163,18 +177,17 @@ export function FollowSwitch({ s, r, className }: { s: Session; r: RepoChanges; 
   );
 }
 
-export type FileView = (p: { f: DiffFile; repo: string; session: string; review: Review }) => ReactNode;
+export type FileView = (p: { f: DiffFile; repo: string; session: string; review: Review; folded: boolean }) => ReactNode;
 
 // A repository's changes. Each layout has its own view of a file.
-export function Repo({ s, r, review, File }: { s: Session; r: RepoChanges; review: Review; File: FileView }) {
-  const files = useMemo(() => parsePatch(r.patch), [r.patch]);
+export function Repo({ s, r, files, folded, review, File }: { s: Session; r: RepoChanges; files: DiffFile[]; folded: boolean; review: Review; File: FileView }) {
   // The agent may have changed the line since.
   const lost = review.comments.filter((c) => c.repo === r.path && !files.some((f) => f.path === c.file && f.lines.some((l) => isOn(c, l))));
   const idle = !r.error && files.length === 0 && !r.uncommitted && !r.ahead;
   const [open, setOpen] = useState<boolean | null>(null);
   const show = open ?? !idle;
   return (
-    <section className="space-y-2" data-testid="repo-changes">
+    <section className="space-y-2" data-testid="repo-changes" data-repo={r.path}>
       <button className="flex w-full items-center gap-2 text-left phone:min-h-11" onClick={() => setOpen(!show)} aria-expanded={show}>
         <Chevron open={show} className="text-ink-soft" />
         <span className="truncate text-title">{r.name}</span>
@@ -191,7 +204,7 @@ export function Repo({ s, r, review, File }: { s: Session; r: RepoChanges; revie
               {lost.map((c) => <CommentText key={c.id} c={c} where onRemove={() => review.remove(c.id)} />)}
             </div>
           )}
-          {files.map((f) => <File key={`${f.path}:${f.adds}:${f.dels}`} f={f} repo={r.path} session={s.id} review={review} />)}
+          {files.map((f) => <File key={`${f.path}:${f.adds}:${f.dels}`} f={f} repo={r.path} session={s.id} review={review} folded={folded} />)}
           {r.truncated && <Caution>The diff is too large to show in full. {r.files} files changed; use the terminal to see the rest.</Caution>}
         </>
       )}
@@ -200,8 +213,7 @@ export function Repo({ s, r, review, File }: { s: Session; r: RepoChanges; revie
 }
 
 export function ChangesPanel({ s }: { s: Session }) {
-  const nav = useNavigate();
-  const { q, repos, scope, setScope, reload, review, send, discard } = useChanges(s, () => { if (innerWidth < 1280) nav(`/sessions/${s.id}`); }); // the chat is hidden
+  const { q, repos, files, count, scope, setScope, reload, review, send, discard } = useChanges(s);
   const { comments } = review;
   // ] and [ move between the files, from the one with the focus.
   const list = useRef<HTMLDivElement>(null);
@@ -218,6 +230,23 @@ export function ChangesPanel({ s }: { s: Session }) {
   return (
     <div className="flex h-full flex-col" data-testid="changes">
       <PanelBar title="Changes">
+        {count > 1 && (
+          <Popover label={`${count} files`} buttonClass={cx(quietPillCls, "text-ink-soft")} panelClass="top-full left-0 mt-1 max-h-[min(30rem,60vh)] w-96 max-w-[calc(100vw-3rem)] overflow-y-auto p-1.5"
+            button={<>{count} files<Chevron open={false} className="rotate-90" /></>}>
+            {(close) => repos.map((r, i) => files[i].length > 0 && (
+              <Fragment key={r.path}>
+                {repos.length > 1 && <p className="px-2.5 pt-2 pb-1 text-caption font-medium text-ink-soft">{r.name}</p>}
+                {files[i].map((f) => (
+                  <button key={f.path} type="button" title={f.path} className={menuItemCls} onClick={() => { close(); showFile(list.current, r.path, f.path); }}>
+                    {/* The end of the path names the file. */}
+                    <span className="min-w-0 flex-1 truncate text-left font-mono text-code-small [direction:rtl]"><bdi>{f.path}</bdi></span>
+                    <Totals c={{ additions: f.adds, deletions: f.dels }} />
+                  </button>
+                ))}
+              </Fragment>
+            ))}
+          </Popover>
+        )}
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <select aria-label="Compare" className={pillSelectCls} value={scope} onChange={(e) => setScope(e.target.value)}>
             <option value="all">All changes</option>
@@ -232,9 +261,9 @@ export function ChangesPanel({ s }: { s: Session }) {
       </PanelBar>
       <div ref={list} className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 pt-1 pb-4">
         {q.isLoading && <p className="flex items-center gap-2 text-ink-soft"><Spinner /> {s.workspace_status === "running" ? "Looking for changes…" : "Opening the environment…"}</p>}
-        <ErrorText error={q.error} />
+        <LoadError what="The changes" error={q.error} retry={q.refetch} />
         {q.data && repos.length === 0 && <p className="py-2 text-ink-soft">This session has no Git repositories.</p>}
-        {repos.map((r) => <Repo key={r.path} s={s} r={r} review={review} File={FileDiff} />)}
+        {repos.map((r, i) => <Repo key={r.path} s={s} r={r} files={files[i]} folded={count > FOLDED} review={review} File={FileDiff} />)}
       </div>
       {comments.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2.5" data-testid="review">

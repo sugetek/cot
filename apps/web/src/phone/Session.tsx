@@ -6,19 +6,20 @@ import { PRBadge, Totals } from "../components/Changes";
 import { useCopyBranch } from "../components/Details";
 import { ForkModal } from "../components/Fork";
 import { bringLabel, BringModal, ContinueModal, MovedBar } from "../components/Handoff";
-import { Messages } from "../components/Messages";
+import { Announcer, BrokenNotice, Messages } from "../components/Messages";
 import { ContextMeter, optionList, useAgents } from "../components/Options";
 import { PlanMeter } from "../components/PlanLimits";
 import { DeleteSessionModal, RenameModal } from "../components/SessionDialogs";
+import { filesFreed, FreedPanel } from "../components/Storage";
 import { PlanPanel } from "../components/Thread";
-import { cx, Empty, ErrorText, Spinner } from "../components/ui";
+import { cx, Empty, FailedMark, Spinner, StateDot } from "../components/ui";
 import { ApiError, cloudID, get, isCloud, serverID, type Session } from "../lib/api";
 import { SideContext, useCloudSessions, useShared } from "../lib/cloud";
 import { useConversation } from "../lib/conversation";
 import { useFollow } from "../lib/follow";
 import { gitLabel } from "../lib/git";
 import { useCommands, useShortcut } from "../lib/keys";
-import { canBring, canFork, place, repoNames, useOriginal, useRelated, useSeen } from "../lib/sessions";
+import { canBring, canFork, failureOf, listPage, place, repoNames, useOriginal, useRelated, useSeen } from "../lib/sessions";
 import { useGit } from "../lib/useGit";
 import { SessionFacts, SessionTerminal } from "../pages/Session";
 import { settingsLink } from "../pages/Settings";
@@ -40,7 +41,6 @@ function Loaded({ id }: { id: string }) {
   const loc = useLocation();
   const there = useCloudSessions().data;
   const q = useQuery({ queryKey: ["session", id], queryFn: () => get<Session>(`/sessions/${id}`), refetchInterval: 5000 });
-  useSeen(q.data);
   if (!q.data) {
     const gone = q.error instanceof ApiError && q.error.status === 404;
     return (
@@ -70,6 +70,8 @@ function View({ s }: { s: Session }) {
   const panel = useLocation().pathname.slice(home.length + 1) as PanelName | "";
   const c = useConversation(id);
   const { status, running, pendingPerm } = c;
+  useSeen(s, !panel);
+  const broken = s.workspace_status === "error";
   const { scroller, away, onScroll, toEnd } = useFollow();
   const [sheet, setSheet] = useState<"menu" | "agent" | "usage" | "details" | "git" | null>(null);
   const [dialog, setDialog] = useState<"rename" | "delete" | "fork" | "continue" | "bring" | null>(null);
@@ -83,6 +85,7 @@ function View({ s }: { s: Session }) {
   const hasRepos = !!s.changes?.repo_count || !!s.changes?.files;
   useShortcut("changes", () => flip("changes"), hasRepos);
   useShortcut("files", () => flip("files"));
+  useShortcut("stop", () => c.cancel.mutate(), (running || status === "starting") && !c.lost);
   useShortcut("terminal", () => flip("terminal"));
   useCommands([
     ...(running ? [{ id: "stop", label: "Stop the agent", group: "Message", run: () => c.cancel.mutate() }] : []),
@@ -91,6 +94,7 @@ function View({ s }: { s: Session }) {
 
   const waiting = !!pendingPerm || status === "waiting_permission";
   const state = s.moved ? `On ${s.moved.name}` : waiting ? "Needs approval" : status === "starting" ? "Setting up" : running ? "Working" : "";
+  const why = s.moved ? "" : failureOf(s);
   const title = s.title || "New session";
   const resting = !running && status !== "starting" && !s.moved;
 
@@ -99,38 +103,38 @@ function View({ s }: { s: Session }) {
       {/* The conversation stays where it was under the other screens. */}
       <div inert={!!panel} className="group/chat flex min-h-0 flex-1 flex-col" data-testid="chat">
         <Bar>
-          <Back to="/" />
+          <Back to={listPage(s)} />
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-title">{title}</h1>
             <p className={cx("flex items-center gap-1.5 text-caption", waiting ? "text-warning-text" : "text-ink-soft")} data-testid="state">
-              {state && !s.moved && <span aria-hidden className={cx("size-1.5 shrink-0 rounded-full", waiting ? "bg-current" : "animate-live bg-live")} />}
-              <span className="truncate">{state || repoNames(s).join(", ") || place(s)}</span>
+              {state && !s.moved ? <StateDot waiting={waiting} /> : why && <FailedMark label={why} />}
+              <span className="truncate">{state || (why && "Failed") || repoNames(s).join(", ") || place(s)}</span>
             </p>
           </div>
           <button type="button" aria-label="Session menu" aria-haspopup="dialog" className={iconCls} onClick={() => setSheet("menu")}><MoreIcon /></button>
         </Bar>
-          {s.workspace_status === "error" && <div className="p-3"><ErrorText error="This session's copy of the environment is broken. You can still read the conversation." /></div>}
+          <Announcer c={c} />
           <div className="relative min-h-0 flex-1">
             <div ref={scroller} onScroll={onScroll} className={cx("h-full overflow-y-auto overscroll-contain", !away && "[overflow-anchor:none]")}>
-              <div className={cx("flex flex-col gap-3 px-4 pt-4", resting ? "pb-20" : "pb-5")}><Messages id={id} c={c} /></div>
+              <div className={cx("flex flex-col gap-3 px-4 pt-4", resting ? "pb-20" : "pb-5")}>{broken && <BrokenNotice s={s} />}<Messages id={id} c={c} /></div>
             </div>
             <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 px-3 pb-1.5 *:pointer-events-auto">
               {resting && <NextActions s={s} onMore={() => setSheet("git")} />}
               {away && <button type="button" aria-label="Jump to latest" className={cx(chipCls, "ml-auto w-11 justify-center rounded-pill! px-0!")} onClick={toEnd}><DownIcon /></button>}
             </div>
           </div>
-          {c.offline && (
+          {c.offline && !c.lost && (c.loaded || c.conn === "error") && (
             <p className="flex items-center gap-1.5 px-4 py-1 text-caption text-ink-soft">
-              {c.conn === "error" ? "This session no longer exists." : <><Spinner className="size-3" /> {c.loaded ? "Reconnecting…" : "Loading the conversation…"}</>}
+              {c.conn === "error" ? "This session no longer exists." : <><Spinner className="size-3" /> Reconnecting…</>}
             </p>
           )}
           {pendingPerm && (
-            <div className="shrink-0 px-3 pt-1">
-              <Approval large item={pendingPerm} busy={c.answer.isPending} onShowPlan={() => flip("plan")} onAnswer={(o) => c.answer.mutate({ request_id: pendingPerm.requestId, option_id: o })} />
+            <div className="min-h-0 overflow-y-auto px-3 pt-1">
+              <Approval large id={id} item={pendingPerm} busy={c.answer.isPending || !!c.lost} onShowPlan={() => flip("plan")} onAnswer={(o) => c.answer.mutate({ request_id: pendingPerm.requestId, option_id: o })} />
             </div>
           )}
           {s.moved ? <MovedBar s={s} /> : (
-            <Composer id={id} status={status} running={running} commands={c.st.commands} queue={c.queue} onStop={() => c.cancel.mutate()} stopping={c.cancel.isPending}>
+            <Composer id={id} status={status} running={running} commands={c.st.commands} queue={c.queue} onStop={() => c.cancel.mutate()} stopping={c.cancel.isPending} asks={!!pendingPerm} lost={!!c.lost} broken={broken}>
               <AgentRows c={c} />
               <ModeRow {...c.options} />
             </Composer>
@@ -138,7 +142,8 @@ function View({ s }: { s: Session }) {
       </div>
       {panel && (
         <div className="absolute inset-0 flex flex-col bg-canvas">
-          {panel === "changes" ? <ChangesScreen s={s} /> : panel === "files" ? <FilesScreen s={s} /> : panel === "preview" ? <PreviewScreen s={s} />
+          {filesFreed(s) && panel !== "plan" ? <Panel up={home} title={panel[0].toUpperCase() + panel.slice(1)} sub={title}><FreedPanel title="" /></Panel>
+            : panel === "changes" ? <ChangesScreen s={s} /> : panel === "files" ? <FilesScreen s={s} /> : panel === "preview" ? <PreviewScreen s={s} />
             : panel === "plan" ? <Panel up={home} title="Plan" sub={title}><PlanPanel plan={c.plan} /></Panel>
             : <Panel up={home} title="Terminal" sub={title}><SessionTerminal id={id} keys /></Panel>}
         </div>

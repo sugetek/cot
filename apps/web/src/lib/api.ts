@@ -1,6 +1,8 @@
 // Thin client for cotd's /api/v1. Identity comes from the connection
 // (the browser's local uid); dev builds can impersonate users for testing.
 
+import { answered, unanswered } from "./connection";
+
 export type User = {
   id: string;
   unix_uid?: number;
@@ -96,11 +98,34 @@ export type AutomationSpec = {
   prompt: string;
 };
 
+// What takes the storage of a machine that runs sessions.
+export type MachineStorage = {
+  id: string;
+  name: string;
+  error?: string;
+  used: number;
+  total: number; // 0 if not known
+  state: "ok" | "high" | "full";
+  clean_at: number; // parts of the total
+  full_at: number;
+  builds: { environment: string; size?: number; last_used_at: string }[];
+  sessions: SessionStorage[];
+  others: number;
+  others_size: number;
+};
+
+export type SessionStorage = { id: string; title: string; size?: number; active_at: string; kept?: string };
+
+export type StorageWarning = { state: "ok" | "high" | "full"; used: number };
+
 export type AutomationRun = {
   id: number;
   automation_id: string;
   session_id?: string;
   session_status?: Session["status"]; // missing once the session is deleted
+  session_title?: string;
+  session_failure?: string; // why it did not start, or why its last turn failed
+  unread?: boolean; // finished since the user last looked
   trigger: "schedule" | "manual" | "github" | "slack";
   detail?: string; // the event, such as "Pull request #12 opened by octocat"
   error?: string;
@@ -136,6 +161,7 @@ export type Automation = {
   spec: AutomationSpec;
   next_run_at?: string;
   runs: AutomationRun[]; // newest first
+  waiting?: number; // runs that wait for storage
   created_at: string;
   updated_at: string;
 };
@@ -250,9 +276,11 @@ export type Session = {
   follows?: { repo: string; number: number }[]; // pull requests whose failed checks it is told about; missing in lists
   unread?: boolean; // finished since the user last looked
   step?: string; // what the agent does or asks for right now
+  failure?: string; // why it did not start, or why its last turn failed, in a line
   created_at: string;
   active_at: string; // when something last happened in the conversation
   forked_from?: string; // the session this one was forked from; it may be deleted
+  automation_id?: string; // the automation whose run this is, while that exists
   moved?: { name: string; url?: string; session?: string }; // it went on elsewhere; this copy is only for reading
 };
 
@@ -311,13 +339,22 @@ function mark(path: string, data: any): any {
 }
 
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(addressOf(path), {
-    method,
-    headers: headers(body !== undefined ? { "Content-Type": "application/json" } : undefined),
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let res: Response;
+  let data: any = null;
+  try {
+    res = await fetch(addressOf(path), {
+      method,
+      headers: headers(body !== undefined ? { "Content-Type": "application/json" } : undefined),
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    // No answer, or one of something in between, such as a proxy's error page.
+    unanswered();
+    throw new ApiError(0, "unreachable", "Cot is not reachable.");
+  }
+  answered();
   if (!res.ok) {
     throw new ApiError(res.status, data?.code ?? "error", data?.error ?? res.statusText, data?.findings);
   }
@@ -387,6 +424,7 @@ export function streamSession(
           const { value, done } = await reader.read();
           if (done) break;
           heard = Date.now();
+          answered();
           buf += value;
           let i;
           while ((i = buf.indexOf("\n\n")) >= 0) {

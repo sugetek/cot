@@ -3,7 +3,7 @@
 // network as usual, so the app is never stale. It also shows the alerts that
 // come from the server while the app is closed.
 const OFFLINE = "/offline.html";
-const CACHE = "cot-offline-1";
+const CACHE = "cot-offline-2";
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.add(OFFLINE)).then(() => self.skipWaiting()));
@@ -19,8 +19,16 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("fetch", (e) => {
   if (e.request.mode !== "navigate") return;
-  e.respondWith(fetch(e.request).catch(() => caches.match(OFFLINE)));
+  e.respondWith(fetch(e.request).catch(offline));
 });
+
+// On the computer that runs Cot, Tailscale is not in between.
+const offline = async () => {
+  const page = await caches.match(OFFLINE);
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(self.location.hostname)) return page;
+  const text = (await page.text()).replace(/<p id="why">.*?<\/p>/, "<p>Check that Cot is running on this computer.</p>");
+  return new Response(text, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+};
 
 // Whether the user has this page in front of them.
 const looking = async (path) => {

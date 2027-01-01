@@ -119,6 +119,9 @@ http_is "bob cannot rename alice's session" 404 bob -X POST -H 'X-Cot-Request: 1
 http_is "bob cannot mark alice's session as seen" 404 bob -X POST -H 'X-Cot-Request: 1' "http://$WEB/api/v1/sessions/$SID/seen"
 http_is "bob cannot send alice's waiting messages" 404 bob -X POST -H 'X-Cot-Request: 1' "http://$WEB/api/v1/sessions/$SID/queue/q1/send"
 http_is "bob cannot remove alice's waiting messages" 404 bob -X DELETE -H 'X-Cot-Request: 1' "http://$WEB/api/v1/sessions/$SID/queue/q1"
+http_is "bob cannot remove the files of alice's session" 404 bob -X POST -H 'X-Cot-Request: 1' "http://$WEB/api/v1/sessions/$SID/free"
+http_is "a session in use keeps its files" 400 alice -X POST -H 'X-Cot-Request: 1' "http://$WEB/api/v1/sessions/$SID/free"
+check "the admin sees the size of alice's session, not which one it is" bash -c "curl -s http://$WEB/api/v1/storage | grep -q '\"others\": *1' && ! curl -s http://$WEB/api/v1/storage | grep -q $SID"
 IMG=$(runuser -u alice -- curl -sN --max-time 3 "http://$WEB/api/v1/sessions/$SID/events" | sed -n 's/.*"images": *\["\([^"]*\)".*/\1/p' | head -1 || true) # the stream never ends
 http_is "alice sees the image she sent" 200 alice "http://$WEB/api/v1/sessions/$SID/images/${IMG:-none}"
 http_is "bob cannot see alice's image" 404 bob "http://$WEB/api/v1/sessions/$SID/images/${IMG:-none}"
@@ -184,6 +187,9 @@ run_done() { for _ in $(seq 1 90); do api alice "http://$WEB/api/v1/sessions/$RU
 check "the run's agent does the task and finishes" run_done
 check "the session is named after the automation" bash -c "runuser -u alice -- curl -s http://$WEB/api/v1/sessions/$RUN_SID | grep -q '\"title\": *\"E2E nightly\"'"
 check "the run is listed with its session" bash -c "runuser -u alice -- curl -s http://$WEB/api/v1/automations | grep -q '\"session_id\": *\"$RUN_SID\"'"
+check "its session says which automation it is from" bash -c "runuser -u alice -- curl -s http://$WEB/api/v1/sessions/$RUN_SID | grep -q '\"automation_id\": *\"$AID\"'"
+if AID=$AID RUN_SID=$RUN_SID browse automation; then ok "the run is in the automation's history, not in the session list"; else bad "the run is in the automation's history, not in the session list"; fi
+http_is "bob cannot read the automation's runs" 404 bob "http://$WEB/api/v1/automations/$AID/runs"
 http_is "bob cannot read the run's session" 404 bob "http://$WEB/api/v1/sessions/$RUN_SID"
 http_is "alice deletes the automation" 200 alice -X DELETE -H 'X-Cot-Request: 1' "http://$WEB/api/v1/automations/$AID"
 http_is "its run's session stays" 200 alice "http://$WEB/api/v1/sessions/$RUN_SID"

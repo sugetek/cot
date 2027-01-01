@@ -2,8 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { defaultEnvironment, del, get, post, put, type Environment, type Harness, type Secret } from "../lib/api";
+import { useDraft } from "../lib/draft";
 import { useMe } from "../lib/hooks";
-import { Badge, Button, Card, ConfirmModal, cx, Empty, ErrorText, Field, inputCls, Modal, Page, Spinner, textareaCls, timeAgo, useToast } from "../components/ui";
+import { Badge, Button, Card, ConfirmModal, cx, Empty, ErrorText, Field, inputCls, Modal, Page, Spinner, textareaCls, timeAgo, upLinkCls, useToast, LoadError, SectionTitle, textLinkCls } from "../components/ui";
 
 export const environmentLink = (name: string) => `/settings/environments/${encodeURIComponent(name)}`;
 
@@ -53,11 +54,8 @@ function NewEnvironmentModal({ onClose }: { onClose: () => void }) {
 function Section({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
   return (
     <section aria-label={title}>
-      <Card className="p-4">
-        <h2 className="text-title">{title}</h2>
-        {hint && <p className="mt-1 text-ink-soft">{hint}</p>}
-        <div className="mt-3 space-y-3">{children}</div>
-      </Card>
+      <SectionTitle hint={hint}>{title}</SectionTitle>
+      <Card className="space-y-3 p-4">{children}</Card>
     </section>
   );
 }
@@ -66,7 +64,8 @@ function SaveRow({ dirty, busy, error, onReset }: { dirty: boolean; busy: boolea
   return (
     <>
       <ErrorText error={error} />
-      <div className="flex justify-end gap-2">
+      <div className="flex items-center justify-end gap-2">
+        {dirty && <span className="mr-auto text-caption text-ink-soft">Not saved yet</span>}
         {dirty && <Button type="button" variant="ghost" onClick={onReset}>Discard</Button>}
         <Button type="submit" variant="primary" busy={busy} disabled={!dirty}>Save</Button>
       </div>
@@ -81,14 +80,19 @@ function ScriptForm({ t, which, editable, hint, placeholder, max }: { t: Environ
   const qc = useQueryClient();
   const toast = useToast();
   const saved = { script: t[`${which}_script`], limit: minutes(t[`${which}_timeout`]) };
-  const [script, setScript] = useState(saved.script);
-  const [limit, setLimit] = useState(saved.limit);
+  // Kept while the page is left.
+  const [draft, setDraft] = useDraft<typeof saved | null>(`environment.${t.name}.${which}`, null);
+  const { script, limit } = (editable && draft) || saved;
+  const change = (d: Partial<typeof saved>) => {
+    const next = { script, limit, ...d };
+    setDraft(next.script === saved.script && next.limit === saved.limit ? null : next);
+  };
   const dirty = script !== saved.script || limit !== saved.limit;
   const save = useMutation({
     mutationFn: () => put<Environment>(`/environments/${t.name}`, { [`${which}_script`]: script, [`${which}_timeout`]: Math.round(Number(limit) * 60) }),
     onSuccess: (n) => {
       qc.setQueryData<Environment[]>(["environments"], (xs) => xs?.map((x) => (x.id === n.id ? n : x)));
-      setScript(n[`${which}_script`]);
+      setDraft(null);
       toast(which === "setup" ? "Setup script saved. The next session builds the environment again." : "Startup script saved");
     },
   });
@@ -96,12 +100,12 @@ function ScriptForm({ t, which, editable, hint, placeholder, max }: { t: Environ
   return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
       <Field label={label} hint={hint}>
-        <textarea aria-label={label} className={scriptCls} spellCheck={false} readOnly={!editable} placeholder={editable ? placeholder : "None"} value={script} onChange={(e) => setScript(e.target.value)} />
+        <textarea aria-label={label} className={scriptCls} spellCheck={false} readOnly={!editable} placeholder={editable ? placeholder : "None"} value={script} onChange={(e) => change({ script: e.target.value })} />
       </Field>
       <Field label="Time limit in minutes">
-        <input type="number" min="0.5" max={max} step="0.5" required readOnly={!editable} className={cx(inputCls, "max-w-32 read-only:bg-fill read-only:shadow-none")} aria-label={`${label} time limit in minutes`} value={limit} onChange={(e) => setLimit(e.target.value)} />
+        <input type="number" min="0.5" max={max} step="0.5" required readOnly={!editable} className={cx(inputCls, "max-w-32 read-only:bg-fill read-only:shadow-none")} aria-label={`${label} time limit in minutes`} value={limit} onChange={(e) => change({ limit: e.target.value })} />
       </Field>
-      {editable && <SaveRow dirty={dirty} busy={save.isPending} error={save.error} onReset={() => { setScript(saved.script); setLimit(saved.limit); }} />}
+      {editable && <SaveRow dirty={dirty} busy={save.isPending} error={save.error} onReset={() => setDraft(null)} />}
     </form>
   );
 }
@@ -110,8 +114,13 @@ function NetworkForm({ t, editable }: { t: Environment; editable: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const harnesses = useQuery({ queryKey: ["harnesses"], queryFn: () => get<Harness[]>("/harnesses") });
-  const [mode, setMode] = useState(t.egress_mode);
-  const [allow, setAllow] = useState(t.egress_allow.join("\n"));
+  const saved = { mode: t.egress_mode, allow: t.egress_allow.join("\n") };
+  const [draft, setDraft] = useDraft<typeof saved | null>(`environment.${t.name}.network`, null);
+  const { mode, allow } = (editable && draft) || saved;
+  const change = (d: Partial<typeof saved>) => {
+    const next = { mode, allow, ...d };
+    setDraft(next.mode === saved.mode && next.allow === saved.allow ? null : next);
+  };
   const hosts = allow.split(/[\s,]+/).filter(Boolean);
   const dirty = mode !== t.egress_mode || (mode === "allowlist" && hosts.join("\n") !== t.egress_allow.join("\n"));
   const always = [...new Set((harnesses.data ?? []).flatMap((h) => h.egress ?? []))].sort();
@@ -119,7 +128,7 @@ function NetworkForm({ t, editable }: { t: Environment; editable: boolean }) {
     mutationFn: () => put<Environment>(`/environments/${t.name}/egress`, { mode, allow: hosts }),
     onSuccess: (n) => {
       qc.setQueryData<Environment[]>(["environments"], (xs) => xs?.map((x) => (x.id === n.id ? n : x)));
-      setAllow(n.egress_allow.join("\n"));
+      setDraft(null);
       toast("Network access saved");
     },
   });
@@ -128,18 +137,18 @@ function NetworkForm({ t, editable }: { t: Environment; editable: boolean }) {
       <fieldset className="space-y-2" disabled={!editable}>
         <legend className="sr-only">Where sessions may connect</legend>
         <label className="flex items-start gap-2">
-          <input type="radio" name="egress" className="mt-1" checked={mode === "open"} onChange={() => setMode("open")} />
+          <input type="radio" name="egress" className="mt-1" checked={mode === "open"} onChange={() => change({ mode: "open" })} />
           <span><span className="text-ink">Anywhere on the internet</span><br /><span className="text-caption text-ink-soft">The default.</span></span>
         </label>
         <label className="flex items-start gap-2">
-          <input type="radio" name="egress" className="mt-1" checked={mode === "allowlist"} onChange={() => setMode("allowlist")} />
+          <input type="radio" name="egress" className="mt-1" checked={mode === "allowlist"} onChange={() => change({ mode: "allowlist" })} />
           <span><span className="text-ink">Only the hosts listed here</span><br /><span className="text-caption text-ink-soft">For agents that work without asking. Programs connect through a proxy, so tools that ignore <span className="font-mono">https_proxy</span>, and Docker containers inside the session, cannot connect.</span></span>
         </label>
       </fieldset>
       {mode === "allowlist" && (
         <>
           <Field label="Allowed hosts" hint={<>One per line. <span className="font-mono">*.example.com</span> allows every host under example.com, not example.com itself.</>}>
-            <textarea className={cx(scriptCls, "min-h-32")} spellCheck={false} readOnly={!editable} placeholder={"registry.npmjs.org\npypi.org\nfiles.pythonhosted.org"} value={allow} onChange={(e) => setAllow(e.target.value)} />
+            <textarea className={cx(scriptCls, "min-h-32")} spellCheck={false} readOnly={!editable} placeholder={"registry.npmjs.org\npypi.org\nfiles.pythonhosted.org"} value={allow} onChange={(e) => change({ allow: e.target.value })} />
           </Field>
           {always.length > 0 && (
             <details className="text-caption text-ink-soft">
@@ -149,7 +158,7 @@ function NetworkForm({ t, editable }: { t: Environment; editable: boolean }) {
           )}
         </>
       )}
-      {editable && <SaveRow dirty={dirty} busy={save.isPending} error={save.error} onReset={() => { setMode(t.egress_mode); setAllow(t.egress_allow.join("\n")); }} />}
+      {editable && <SaveRow dirty={dirty} busy={save.isPending} error={save.error} onReset={() => setDraft(null)} />}
     </form>
   );
 }
@@ -196,20 +205,20 @@ function EnvironmentDetail({ name }: { name: string }) {
   const t = q.data?.find((x) => x.name === name);
   const editable = !!t && maintains(t);
   const secrets = useQuery({ queryKey: ["secrets"], queryFn: () => get<Secret[]>("/secrets"), enabled: editable });
-  const back = <Link to="/settings/environments" className="text-ink-soft hover:text-ink phone:hidden">← Environments</Link>;
-  if (q.isLoading) return <Page title={name} subtitle={back}><Spinner /></Page>;
-  if (!t) return <Page title={name} subtitle={back}>{q.error ? <ErrorText error={q.error} /> : <Empty title="No such environment.">It may have been deleted.</Empty>}</Page>;
+  const back = <Link to="/settings/environments" className={upLinkCls}>Environments</Link>;
+  if (q.isLoading) return <Page title={name} up={back}><Spinner /></Page>;
+  if (!t) return <Page title={name} up={back}>{q.error ? <LoadError what="The environment" error={q.error} retry={q.refetch} /> : <Empty title="No such environment.">It may have been deleted.</Empty>}</Page>;
   const secretCount = secrets.data?.filter((x) => x.scope === "environment" && x.environment === t.name).length;
   return (
-    <Page title={t.name} subtitle={<>{back}<span className="mx-2 phone:hidden">·</span>{t.updated_at ? `Changed by ${t.updated_by} ${timeAgo(t.updated_at)}` : `Created ${timeAgo(t.created_at)}`}{!editable && <><span className="mx-2">·</span>Its maintainers and admins can change it.</>}</>}
-      actions={editable && t.name !== defaultEnvironment && <Button variant="danger" onClick={() => setRemoving(true)}>Delete…</Button>}>
+    <Page title={t.name} up={back} subtitle={<>{t.updated_at ? `Changed by ${t.updated_by} ${timeAgo(t.updated_at)}` : `Created ${timeAgo(t.created_at)}`}{!editable && <><span className="mx-2">·</span>Its maintainers and admins can change it.</>}</>}
+      actions={editable && t.name !== defaultEnvironment && <Button variant="ghost" className="text-danger-text!" onClick={() => setRemoving(true)}>Delete…</Button>}>
       {removing && (
         <ConfirmModal title={`Delete ${t.name}?`} action="Delete environment" onClose={() => setRemoving(false)}
           run={() => del(`/environments/${t.name}`).then(() => { qc.invalidateQueries({ queryKey: ["environments"] }); navigate("/settings/environments"); })}>
           New sessions can no longer use it. Its sessions keep running.
         </ConfirmModal>
       )}
-      <div className="space-y-3">
+      <div className="space-y-6">
         <Section title="Setup">
           <ScriptForm key={`setup-${t.setup_script}`} t={t} which="setup" editable={editable} max={120}
             placeholder={"apt-get install -y postgresql-client\ncurl -fsSL https://bun.sh/install | bash"}
@@ -234,7 +243,7 @@ function EnvironmentDetail({ name }: { name: string }) {
                 <dt className="w-28 shrink-0 text-ink-soft">Secrets</dt>
                 <dd className="flex min-w-0 flex-1 items-center gap-3">
                   {secretCount === undefined ? "" : secretCount === 0 ? <span className="text-ink-soft">None</span> : `${secretCount}`}
-                  <Link to={`/settings/secrets#environment-${t.name}`} className="text-ink-soft underline hover:text-ink phone:inline-flex phone:h-11 phone:items-center">Manage</Link>
+                  <Link to={`/settings/secrets#environment-${t.name}`} className={cx(textLinkCls, "text-ink-soft hover:text-ink")}>Manage</Link>
                 </dd>
               </div>
             )}
@@ -257,7 +266,7 @@ function EnvironmentList() {
       actions={<Button variant="primary" onClick={() => setOpen(true)}>New environment</Button>}>
       <div className="space-y-2.5">
         {q.isLoading && <Spinner />}
-        <ErrorText error={q.error} />
+        <LoadError what="The environments" error={q.error} retry={q.refetch} />
         {q.data?.length === 0 && <Empty title="No environments yet." />}
         {q.data?.map((t) => (
           <Link key={t.id} to={environmentLink(t.name)} className="block rounded-card focus-visible:outline-2">

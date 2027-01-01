@@ -71,6 +71,9 @@ type Session struct {
 	ActiveAt string `json:"active_at"`
 	// Step is what the agent does or asks for right now.
 	Step string `json:"step,omitempty"`
+	// Failure is why it did not start, or why its last turn failed, in a line.
+	// It is empty again once the agent works.
+	Failure string `json:"failure,omitempty"`
 	// BriefAfter is set when the agent has not seen the events after this
 	// one, because it took over from another agent.
 	BriefAfter *int64 `json:"-"`
@@ -79,11 +82,15 @@ type Session struct {
 	Moved *Moved `json:"moved,omitempty"`
 	// ForkedFrom is the session this one was forked from. It may be deleted.
 	ForkedFrom string `json:"forked_from,omitempty"`
+	// AutomationID is the automation whose run this is, while that exists. The
+	// UI lists such a session under the automation only.
+	AutomationID string `json:"automation_id,omitempty"`
 }
 
-const sessCols = `e.id, e.sandbox_id, x.name, coalesce(t.name, ''), x.folder, x.status, e.owner_user_id, e.harness_id, e.title, e.title_source, e.cwd, e.status, e.agent_ref, e.agent_acked_seq, e.provider_session_id, e.modes_json, e.mode_id, e.config_json, e.picks_json, e.usage_json, e.changes_json, e.unread, e.branch, e.created_at, e.updated_at, e.active_at, e.step, e.brief_after, e.moved_json, e.forked_from, `
+const sessCols = `e.id, e.sandbox_id, x.name, coalesce(t.name, ''), x.folder, x.status, e.owner_user_id, e.harness_id, e.title, e.title_source, e.cwd, e.status, e.agent_ref, e.agent_acked_seq, e.provider_session_id, e.modes_json, e.mode_id, e.config_json, e.picks_json, e.usage_json, e.changes_json, e.unread, e.branch, e.created_at, e.updated_at, e.active_at, e.step, e.brief_after, e.moved_json, e.forked_from, coalesce(a.id, ''), e.failure, `
 const sessFrom = ` FROM sessions e JOIN sandboxes x ON x.id = e.sandbox_id
-	LEFT JOIN environments t ON t.id = x.environment_id`
+	LEFT JOIN environments t ON t.id = x.environment_id
+	LEFT JOIN automations a ON a.id = e.automation_id`
 
 // selectSessions begins a query for scanSessions. Its last column is the
 // picked repositories, as a JSON list of [url, path].
@@ -102,7 +109,7 @@ func scanSessions(rows *sql.Rows) ([]*Session, error) {
 		var e Session
 		var modes, config, picks, usage, changes, repos, moved string
 		if err := rows.Scan(&e.ID, &e.SandboxID, &e.Sandbox, &e.Environment, &e.Folder, &e.WorkspaceStatus, &e.OwnerUserID, &e.HarnessID, &e.Title, &e.TitleSource, &e.Cwd, &e.Status, &e.AgentRef, &e.AgentAckedSeq,
-			&e.ProviderSessionID, &modes, &e.ModeID, &config, &picks, &usage, &changes, &e.Unread, &e.Branch, &e.CreatedAt, &e.UpdatedAt, &e.ActiveAt, &e.Step, &e.BriefAfter, &moved, &e.ForkedFrom, &repos); err != nil {
+			&e.ProviderSessionID, &modes, &e.ModeID, &config, &picks, &usage, &changes, &e.Unread, &e.Branch, &e.CreatedAt, &e.UpdatedAt, &e.ActiveAt, &e.Step, &e.BriefAfter, &moved, &e.ForkedFrom, &e.AutomationID, &e.Failure, &repos); err != nil {
 			return nil, err
 		}
 		if modes != "" {
@@ -157,8 +164,8 @@ func (s *Store) CreateSession(ctx context.Context, e *Session) error {
 		b, _ := json.Marshal(e.Picks)
 		picks = string(b)
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO sessions (id, sandbox_id, owner_user_id, harness_id, title, title_source, cwd, status, agent_ref, created_at, updated_at, active_at, mode_id, picks_json, branch, forked_from)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, e.ID, e.SandboxID, e.OwnerUserID, e.HarnessID, e.Title, e.TitleSource, e.Cwd, e.Status, e.AgentRef, e.CreatedAt, e.UpdatedAt, e.ActiveAt, e.ModeID, picks, e.Branch, e.ForkedFrom)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO sessions (id, sandbox_id, owner_user_id, harness_id, title, title_source, cwd, status, agent_ref, created_at, updated_at, active_at, mode_id, picks_json, branch, forked_from, automation_id)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, e.ID, e.SandboxID, e.OwnerUserID, e.HarnessID, e.Title, e.TitleSource, e.Cwd, e.Status, e.AgentRef, e.CreatedAt, e.UpdatedAt, e.ActiveAt, e.ModeID, picks, e.Branch, e.ForkedFrom, e.AutomationID)
 	return mapErr(err)
 }
 
@@ -219,6 +226,7 @@ type SessionUpdate struct {
 	Picks             map[string]string
 	Usage             json.RawMessage
 	Step              *string
+	Failure           *string
 }
 
 // UpdateSession applies u. Setting AgentRef resets the acked seq.
@@ -260,6 +268,9 @@ func (s *Store) UpdateSession(ctx context.Context, id string, u SessionUpdate) e
 	}
 	if u.Step != nil {
 		set("step", *u.Step)
+	}
+	if u.Failure != nil {
+		set("failure", *u.Failure)
 	}
 	_, err := s.db.ExecContext(ctx, q+` WHERE id=?`, append(args, id)...)
 	return err

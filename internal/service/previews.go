@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/sugetek/cot/internal/proto"
@@ -68,7 +69,7 @@ func (s *Service) SessionPorts(ctx context.Context, actor *store.User, id string
 	if errors.As(err, &ae) && ae.Code == http.StatusNotFound {
 		return nil, errOldAgent
 	}
-	return out.Ports, err
+	return slices.DeleteFunc(out.Ports, func(p int) bool { return p == 53 || p == 5355 }), err
 }
 
 var errOldAgent = invalid("this session still runs an older version of Cot, without previews; it updates when it is next paused and resumed")

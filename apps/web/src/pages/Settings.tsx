@@ -6,7 +6,7 @@ import { devUser, get, post } from "../lib/api";
 import { useLocal } from "../lib/cloud";
 import { useMe, useUIConfig } from "../lib/hooks";
 import { setThemeChoice, themeChoice, type ThemeChoice } from "../lib/theme";
-import { Button, Card, cx, ErrorText, inputCls, Kbd, Modal, Page, pillSelectCls, Spinner, useToast } from "../components/ui";
+import { Button, Card, cx, ErrorText, inputCls, Kbd, Modal, Page, pillSelectCls, SectionTitle, Spinner, useToast, textLinkCls } from "../components/ui";
 import { runCommand, shortcuts } from "../lib/keys";
 import { usePhone } from "../phone/layout";
 import { AuditPage } from "./Audit";
@@ -17,6 +17,7 @@ import { SecretsPage } from "./Secrets";
 import { McpServersPage } from "./McpServers";
 import { SkillsPage } from "./Skills";
 import { RunnersPage } from "./Runners";
+import { StoragePage } from "./Storage";
 import { UsersPage } from "./Users";
 import { signOut } from "./SignIn";
 
@@ -41,6 +42,7 @@ const icons: Record<string, ReactNode> = {
   skills: icon(<path d="M8 4.2C6.6 3 4.6 2.6 2.5 2.8v9.5c2.1-.2 4.1.2 5.5 1.4 1.4-1.2 3.4-1.6 5.5-1.4V2.8c-2.1-.2-4.1.2-5.5 1.4zM8 4.2v9.5" />),
   mcp: icon(<><path d="M6 2.5v3M10 2.5v3M4.5 5.5h7v2.5a3.5 3.5 0 0 1-7 0z" /><path d="M8 11.5v2" /></>),
   environments: icon(<><path d="M8 1.8 13.5 4.8v6.4L8 14.2 2.5 11.2V4.8z" /><path d="M2.5 4.8 8 7.8l5.5-3M8 7.8v6.4" /></>),
+  storage: icon(<><ellipse cx="8" cy="4" rx="5" ry="2" /><path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2" /></>),
   users: icon(<><circle cx="6" cy="5.5" r="2.5" /><path d="M1.8 13.5a4.2 4.2 0 0 1 8.4 0M10.5 3.2a2.5 2.5 0 0 1 0 4.6M12 9.6a4.2 4.2 0 0 1 2.2 3.9" /></>),
   runners: icon(<><rect x="2.5" y="3" width="11" height="4" rx="1" /><rect x="2.5" y="9" width="11" height="4" rx="1" /><path d="M5 5h.01M5 11h.01" strokeWidth="2" /></>),
   audit: icon(<><path d="M5.5 4h8M5.5 8h8M5.5 12h8" /><path d="M2.5 4h.01M2.5 8h.01M2.5 12h.01" strokeWidth="2" /></>),
@@ -66,7 +68,10 @@ function sections(admin: boolean, local: boolean): Section[][] {
       { id: "skills", label: "Skills", page: () => <SkillsPage /> },
       { id: "mcp", label: "MCP servers", page: () => <McpServersPage /> },
     ],
-    [{ id: "environments", label: "Environments", page: () => <EnvironmentsPage /> }],
+    [
+      { id: "environments", label: "Environments", page: () => <EnvironmentsPage /> },
+      { id: "storage", label: "Storage", page: () => <StoragePage /> },
+    ],
     ...(admin ? [[
       { id: "users", label: "Users", page: () => <UsersPage /> },
       { id: "runners", label: "Runners", page: () => <RunnersPage /> },
@@ -157,7 +162,7 @@ function NotifySelect() {
     : blocked ? "Your browser blocks them. Allow notifications for this page in its settings."
     : choice !== "off" && closed ? "In this browser, also while Cot is closed."
     : choice !== "off" ? "In this browser, while Cot is open in it."
-    : "When a session finishes or needs your approval. This browser only.";
+    : "When a session finishes, fails or needs approval. This browser only.";
   return (
     <Row label="Notifications" hint={hint}>
       <select aria-label="Notifications" className={pillSelectCls} value={choice} disabled={blocked}
@@ -236,7 +241,7 @@ function VersionRow() {
   const hint = st.updating ? `Updating to ${st.updating}. Cot restarts when it is done, in a minute or two.`
     : source ? "Built from source: update it with git."
     : st.error ? st.error
-    : st.available ? <>{st.latest} is out{st.url && <>: <a className="underline" href={st.url} target="_blank" rel="noreferrer">what's new</a></>}.{!st.can_update && " On the machine that runs Cot, run:"}</>
+    : st.available ? <>{st.latest} is out{st.url && <>: <a className={textLinkCls} href={st.url} target="_blank" rel="noreferrer">what's new</a></>}.{!st.can_update && " On the machine that runs Cot, run:"}</>
     : "Up to date.";
   return (
     <>
@@ -294,7 +299,7 @@ export function GeneralSettings() {
         </Card>
         {u && (
           <section>
-            <h2 className="mb-2 text-title">Account</h2>
+            <SectionTitle>Account</SectionTitle>
             <Card className="divide-y divide-line">
               <Row label="Signed in as" hint={u.role === "admin" ? "Admin: you manage users and see the audit log." : "Member."}>
                 <span className="text-ink-soft">{u.display_name && u.display_name !== u.id ? `${u.display_name} (${u.id})` : u.id}</span>

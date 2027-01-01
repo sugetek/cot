@@ -188,6 +188,15 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET "+v+"/quota", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return svc.GetQuota(r.Context(), u)
 	}))
+	m.HandleFunc("GET "+v+"/storage", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return svc.GetStorage(r.Context(), u)
+	}))
+	m.HandleFunc("GET "+v+"/storage/warning", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return svc.GetStorageWarning(r.Context(), u)
+	}))
+	m.HandleFunc("POST "+v+"/sessions/{id}/free", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return nil, svc.FreeSession(context.WithoutCancel(r.Context()), u, r.PathValue("id"))
+	}))
 	m.HandleFunc("GET "+v+"/runners", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return svc.ListRunners(r.Context(), u)
 	}))
@@ -472,6 +481,11 @@ func (s *Server) Handler() http.Handler {
 	}))
 	m.HandleFunc("POST "+v+"/automations/{id}/hook-secret", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return svc.GetHookSecret(r.Context(), u, r.PathValue("id"), true)
+	}))
+	m.HandleFunc("GET "+v+"/automations/{id}/runs", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		return svc.AutomationRuns(r.Context(), u, r.PathValue("id"), before, limit)
 	}))
 	m.HandleFunc("POST "+v+"/automations/{id}/run", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return svc.RunAutomation(r.Context(), u, r.PathValue("id"))

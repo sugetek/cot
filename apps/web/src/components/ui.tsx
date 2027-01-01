@@ -33,6 +33,9 @@ export function Button({ variant = "secondary", size = "md", busy, className, ch
 // The round button that sends a message.
 export const sendCls = "grid size-8 phone:size-11 shrink-0 place-items-center rounded-pill bg-action text-on-action transition duration-150 enabled:gloss enabled:hover:opacity-90 enabled:active:scale-[0.94] disabled:bg-fill-hover disabled:text-ink-soft";
 
+// The same place for Stop, while an approval has the button to press.
+export const quietStopCls = "grid size-8 phone:size-11 shrink-0 place-items-center rounded-pill bg-raised text-ink shadow-edge transition duration-150 enabled:hover:bg-fill enabled:active:scale-[0.94] disabled:opacity-45";
+
 export function SendIcon() {
   return <svg className="size-3.5" viewBox="0 0 14 14" fill="none" aria-hidden><path d="M7 11.5v-9M3.2 6.2 7 2.4l3.8 3.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
@@ -78,7 +81,7 @@ export function Badge({ status, tone = tones[status] ?? "neutral", children }: {
   return (
     <span className={cx("inline-flex shrink-0 items-center gap-1.5 rounded-pill px-2.25 py-0.75 text-caption leading-3.5 whitespace-nowrap", pill || "bg-fill text-ink-medium")}>
       {tone !== "neutral" && tone !== "success" && tone !== "merged" && (
-        <span className={cx("size-1.25 rounded-full", tone === "live" || tone === "busy" ? "bg-live" : "bg-current", tone === "busy" && "animate-live")} />
+        <span className={cx("size-1.25 rounded-full", tone === "live" || tone === "busy" ? "bg-live" : tone === "warning" ? "bg-waiting" : "bg-current", tone === "busy" && "animate-live")} />
       )}
       {children ?? status.charAt(0).toUpperCase() + status.slice(1)}
     </span>
@@ -94,6 +97,21 @@ export function DoneMark() {
     </svg>
   );
 }
+
+// A session or a run that failed.
+export function FailedMark({ label = "Failed" }: { label?: string }) {
+  return (
+    <svg className="size-3.5 shrink-0 text-danger-text" viewBox="0 0 14 14" fill="none" role="img" aria-label={label}>
+      <title>{label}</title>
+      <circle cx="7" cy="7" r="5.6" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M7 4v3.4M7 9.8v.1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+// Something works, or waits for the user.
+export const StateDot = ({ waiting }: { waiting?: boolean }) =>
+  <span aria-hidden className={cx("size-2 shrink-0 rounded-full", waiting ? "bg-waiting" : "animate-live bg-live")} />;
 
 // Text with `code` in backticks, as in hints from the server.
 export function Inline({ text }: { text: string }) {
@@ -117,7 +135,7 @@ export const barCls = "flex min-h-13 shrink-0 flex-wrap items-center gap-x-3 gap
 export const PageSlots = createContext<{ title: HTMLElement | null; actions: HTMLElement | null } | null>(null);
 
 // A page other than a session: it scrolls on the canvas.
-export function Page({ title, subtitle, actions, children }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+export function Page({ title, up, subtitle, actions, children }: { title: string; up?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   const bar = useContext(PageSlots);
   if (bar) {
     return (
@@ -134,6 +152,7 @@ export function Page({ title, subtitle, actions, children }: { title: string; su
       <div className="mx-auto max-w-4xl px-7 py-7 railless:pt-14">
         <div data-tauri-drag-region="deep" className="mb-6 flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl min-w-0 flex-1 basis-72">
+            {up && <p className="mb-1 text-caption text-ink-soft">{up}</p>}
             <h1 className="text-heading">{title}</h1>
             {subtitle && <p className="mt-1 text-ink-soft">{subtitle}</p>}
           </div>
@@ -145,30 +164,35 @@ export function Page({ title, subtitle, actions, children }: { title: string; su
   );
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+export function Field({ label, hint, error, children }: { label: string; hint?: ReactNode; error?: string | false; children: ReactNode }) {
   return (
     <label className="block">
       <span className="mb-1.5 block text-label">{label}</span>
       {children}
-      {hint && <span className="mt-1.5 block text-caption text-ink-soft">{hint}</span>}
+      {error ? <span role="alert" className="mt-1.5 block text-caption text-danger-text">{error}</span>
+        : hint && <span className="mt-1.5 block text-caption text-ink-soft">{hint}</span>}
     </label>
   );
 }
 
+// A switch that stands alone, for a checkbox with role="switch".
+export const switchCls = "relative h-5! w-9! shrink-0 cursor-pointer appearance-none rounded-pill bg-ink-soft/40 transition-colors duration-150 checked:bg-action disabled:opacity-60 before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-on-action before:transition-transform before:duration-150 checked:before:translate-x-4";
+
 // Form fields have the shape of buttons.
-export const inputCls = "w-full rounded-control bg-raised px-3 py-1.5 phone:min-h-11 text-body text-ink shadow-edge";
-export const textareaCls = "block w-full rounded-control bg-raised px-3 py-2 text-body text-ink shadow-edge";
+export const inputCls = "w-full rounded-control bg-raised px-3 py-1.5 phone:min-h-11 text-body text-ink shadow-field";
+export const textareaCls = "block w-full rounded-control bg-raised px-3 py-2 text-body text-ink shadow-field";
 
 // A select that looks like a button.
 // As wide as the chosen option, not the longest one.
-const pillBase = "h-7 phone:h-11 max-w-48 truncate rounded-control px-2.5 [field-sizing:content] text-caption text-ink transition-colors duration-150 enabled:hover:bg-fill disabled:opacity-60";
+const pillBase = "h-7 phone:h-11 max-w-48 truncate rounded-control px-2.5 [field-sizing:content] text-ink transition-colors duration-150 enabled:hover:bg-fill disabled:opacity-60";
 // Outlined, like a secondary button.
-export const pillSelectCls = cx(pillBase, "bg-raised shadow-edge");
+export const pillSelectCls = cx(pillBase, "bg-raised text-body shadow-field");
 // Inside a box that has its own edge, such as the composer: text and a chevron.
-export const quietSelectCls = cx(pillBase, "bg-transparent");
+export const quietSelectCls = cx(pillBase, "bg-transparent text-caption");
 export const quietPillCls = "flex h-7 phone:h-11 max-w-full items-center gap-1.5 rounded-control px-2.5 text-caption text-ink transition-colors duration-150 enabled:hover:bg-fill disabled:opacity-60";
 
-export const floatCls = "glass glass-float text-ink";
+const glassCls = "glass glass-float";
+export const floatCls = `${glassCls} text-ink`;
 
 // On a phone a floating panel rises from the bottom instead, over a scrim.
 export const sheetCls = "phone:fixed! phone:inset-x-0! phone:top-auto! phone:bottom-(--keyboard)! phone:m-0! phone:max-h-[70dvh]! phone:w-full! phone:max-w-none! phone:animate-rise phone:overflow-y-auto! phone:rounded-b-none! phone:p-3! phone:pb-5!";
@@ -353,6 +377,38 @@ export function Kbd({ keys, className }: { keys: string; className?: string }) {
   );
 }
 
+// A text link or button that stands alone: easy to hit, as high as its text.
+export const textLinkCls = "inline-flex min-h-6 items-center underline underline-offset-2 phone:min-h-11";
+
+// To the page above this one.
+export const upLinkCls = "inline-flex min-h-6 items-center transition-colors duration-150 hover:text-ink phone:min-h-11";
+
+// The actions of a row, behind "⋯".
+export type MenuAction = { label: string; danger?: boolean; disabled?: boolean; run: () => void };
+export function RowMenu({ label, items }: { label: string; items: (MenuAction | false | undefined | null)[] }) {
+  const list = items.filter((i): i is MenuAction => !!i);
+  if (!list.length) return null;
+  return (
+    <Popover label={label} panelClass="top-full right-0 mt-1 w-52 p-1.5"
+      buttonClass="grid size-8 phone:size-11 shrink-0 place-items-center rounded-control text-ink-soft transition-colors duration-150 hover:bg-fill hover:text-ink"
+      button={<svg className="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>}>
+      {(close) => list.map((i) => (
+        <button key={i.label} type="button" disabled={i.disabled} className={cx(menuItemCls, i.danger && "text-danger-text")} onClick={() => { close(); i.run(); }}>{i.label}</button>
+      ))}
+    </Popover>
+  );
+}
+
+// The name of a part of a page. Its button, if the page has several lists.
+export function SectionTitle({ id, children, hint, action, className }: { id?: string; children: ReactNode; hint?: ReactNode; action?: ReactNode; className?: string }) {
+  return (
+    <div className={cx("mb-2", className)}>
+      <div className="flex min-h-8 items-center justify-between gap-3"><h2 id={id} className="text-title">{children}</h2>{action}</div>
+      {hint && <p className="text-caption text-ink-soft">{hint}</p>}
+    </div>
+  );
+}
+
 export const menuItemCls = "flex phone:min-h-11 w-full items-center gap-2 rounded-code px-2.5 py-1.5 text-left text-body transition-colors duration-150 hover:bg-fill disabled:opacity-45";
 
 export function CopyButton({ text, label = "Copy", className }: { text: () => string; label?: string; className?: string }) {
@@ -380,9 +436,20 @@ export function Caution({ children, ...rest }: React.HTMLAttributes<HTMLDivEleme
 }
 
 // A native dialog: it keeps the keyboard inside and the page behind it inert.
-// data-autofocus marks what gets the focus, else it is the first field.
+// data-autofocus marks what gets the focus, else it is the first field. What
+// was typed is not lost by accident: then a click beside it does nothing, and
+// closing it asks, unless it is only a line.
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const edited = useRef(new Map<Element, string>()); // fields, with what they held
+  const [asking, setAsking] = useState(false);
+  const changed = () => [...edited.current].filter(([f, was]) => f.isConnected && (f as HTMLInputElement).value !== was).map(([f]) => f);
+  const leave = () => {
+    const fields = changed();
+    if (asking) setAsking(false);
+    else if (fields.length > 1 || fields.some((f) => f.matches("textarea"))) setAsking(true);
+    else onClose();
+  };
   useEffect(() => {
     const d = ref.current!;
     const before = document.activeElement as HTMLElement | null;
@@ -393,18 +460,34 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   return (
     <dialog ref={ref} aria-modal="true" aria-label={title} tabIndex={-1}
       className={cx(floatCls, "m-auto max-h-none w-[calc(100%-2rem)] overflow-hidden p-0", wide ? "max-w-4xl" : "max-w-md", "outline-none backdrop:bg-scrim")}
-      onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onFocus={(e) => {
+        const f = e.target;
+        if (f.matches("textarea, input:not([type=checkbox], [type=radio], [type=file], [type=search])") && !edited.current.has(f)) edited.current.set(f, (f as unknown as HTMLInputElement).value);
+      }}
+      // Before the browser takes the key: it closes the dialog at the second press.
+      onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented && !e.nativeEvent.isComposing) { e.preventDefault(); leave(); } }}
+      // A file picker that is closed sends a cancel of its own.
+      onCancel={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); leave(); } }}
       onMouseDown={(e) => {
         if (e.target !== e.currentTarget) return;
         const r = e.currentTarget.getBoundingClientRect(); // its padding is not the backdrop
-        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) onClose();
+        if ((e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) && !changed().length) onClose();
       }}>
       {/* The dialog itself does not scroll: its glass edge would scroll along. */}
       <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-5">
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-title">{title}</h2>
-          <IconButton label="Close" onClick={onClose}><CloseIcon /></IconButton>
+          <IconButton label="Close" onClick={leave}><CloseIcon /></IconButton>
         </div>
+        {asking && (
+          <div role="alertdialog" aria-label="Discard your changes?" className="sticky top-0 z-10 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-tile bg-raised px-3 py-2 shadow-edge">
+            <span>Discard your changes?</span>
+            <span className="flex gap-2">
+              <Button size="sm" autoFocus onClick={() => setAsking(false)}>Keep editing</Button>
+              <Button size="sm" variant="danger" onClick={onClose}>Discard</Button>
+            </span>
+          </div>
+        )}
         {children}
       </div>
     </dialog>
@@ -438,10 +521,32 @@ export function IconButton({ label, tip, keys, className, children, ...rest }: R
   );
 }
 
-export function ErrorText({ error }: { error: unknown }) {
+// The server's codes in front of a message help nobody.
+export const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error)).replace(/^invalid (request|input): /, "");
+
+export function ErrorText({ error, children }: { error: unknown; children?: ReactNode }) {
   if (!error) return null;
-  const msg = error instanceof Error ? error.message : String(error);
-  return <p role="alert" className="rounded-tile bg-danger-tint px-3 py-2 whitespace-pre-wrap text-danger-text">{msg}</p>;
+  return (
+    <div role="alert" className="rounded-tile bg-danger-tint px-3 py-2 whitespace-pre-wrap text-danger-text [overflow-wrap:anywhere]">
+      {errorMessage(error)}
+      {children}
+    </div>
+  );
+}
+
+// Something the page needs did not load: what, why, and another try. Errors
+// without words of their own are left at what failed.
+export function LoadError({ what, error, retry, className }: { what: string; error: unknown; retry?: () => unknown; className?: string }) {
+  const [busy, setBusy] = useState(false);
+  if (!error) return null;
+  const why = errorMessage(error);
+  const plain = !/^(internal error|internal server error|failed to fetch|load failed|networkerror.*|bad gateway|service unavailable|unexpected token.*)$/i.test(why);
+  return (
+    <div role="alert" className={cx("mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-tile bg-danger-tint px-3 py-2", className)}>
+      <p className="min-w-0 flex-1 basis-56 text-danger-text [overflow-wrap:anywhere]">{what} could not be loaded.{plain && ` ${why}`}</p>
+      {retry && <Button size="sm" busy={busy} onClick={async () => { setBusy(true); try { await retry(); } finally { setBusy(false); } }}>Try again</Button>}
+    </div>
+  );
 }
 
 // Two-tone: what is the case, then what to do about it.
@@ -472,20 +577,23 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback((text: string, kind: Toast["kind"] = "info") => {
     const id = Date.now() + Math.random();
     setToasts((t) => [...t, { id, text, kind }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "error" ? 7000 : 3500);
-  }, []);
+    setTimeout(() => drop(id), kind === "error" ? 7000 : 3500);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const drop = (id: number) => setToasts((t) => t.filter((x) => x.id !== id));
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div role="status" className="pointer-events-none fixed bottom-4 right-4 z-[60] phone:top-16 phone:bottom-auto flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2">
+      {/* Under the header, where nothing waits to be pressed. */}
+      <div role="status" className="pointer-events-none fixed top-16 right-4 z-[60] flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2">
         {toasts.map((t) => (
           <div
             key={t.id}
             className={cx(
-              floatCls, "pointer-events-auto px-4 py-3 whitespace-pre-wrap", t.kind === "error" && "text-danger-text",
+              glassCls, "pointer-events-auto flex items-start gap-2 py-2.5 pr-2 pl-4", t.kind === "error" ? "text-danger-text" : "text-ink",
             )}
           >
-            {t.text}
+            <span className="min-w-0 flex-1 py-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{t.text}</span>
+            <IconButton label="Dismiss" onClick={() => drop(t.id)}><CloseIcon /></IconButton>
           </div>
         ))}
       </div>

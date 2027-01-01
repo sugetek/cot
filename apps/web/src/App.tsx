@@ -1,5 +1,5 @@
-import { AutomationEditor, AutomationsPage } from "./pages/Automations";
-import { useEffect, useState } from "react";
+import { AutomationEditor, AutomationPage, AutomationsPage } from "./pages/Automations";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useMatch } from "react-router";
 import { notifications, syncPush, useAlerts, useCredentialAlerts, useNotificationTaps } from "./lib/alerts";
 import { runCommand, tip, useCommands, useShortcut } from "./lib/keys";
@@ -7,10 +7,11 @@ import { useLocal } from "./lib/cloud";
 import { useMe } from "./lib/hooks";
 import { usePhone } from "./phone/layout";
 import { PhoneApp } from "./phone/App";
-import { cx, Panel, Spinner, Tooltips } from "./components/ui";
+import { Button, cx, errorMessage, floatCls, Panel, Spinner, StateDot, Tooltips } from "./components/ui";
 import { Keyboard } from "./components/Keyboard";
+import { Lost } from "./components/Lost";
 import { NewSessionPage } from "./pages/NewSession";
-import { useSessions } from "./lib/sessions";
+import { useRunWaits, useSessions } from "./lib/sessions";
 import { SessionList, SessionPage } from "./pages/Session";
 import { SignInPage } from "./pages/SignIn";
 import { DevSwitcher, rememberPage, SettingsNav, SettingsPage, settingsLink } from "./pages/Settings";
@@ -94,7 +95,10 @@ export function App() {
   const loc = useLocation();
   const inSettings = loc.pathname.startsWith("/settings");
   useEffect(() => { if (!inSettings) rememberPage(loc.pathname + loc.search); }, [inSettings, loc.pathname, loc.search]);
-  if (me.isLoading) {
+  // Each new try starts out as loading: stay on the page that says what is wrong.
+  const unreachable = useRef(false);
+  if (me.error || me.data) unreachable.current = !me.data && me.error?.status !== 401 && me.error?.status !== 403;
+  if (me.isLoading && !unreachable.current) {
     return (
       <div data-tauri-drag-region className="flex h-full items-center justify-center text-ink-soft">
         <Spinner />
@@ -102,7 +106,20 @@ export function App() {
     );
   }
   if (me.error?.code === "signin") return <SignInPage logo={<Logo />} />;
-  if (me.error) {
+  if (unreachable.current) {
+    return (
+      <div data-tauri-drag-region className="flex h-full items-center justify-center p-4">
+        <Panel className="max-w-lg p-7">
+          <Logo />
+          <h1 className="mt-6 text-display">Cot is not reachable</h1>
+          <p className="mt-4">It may be starting again, or the connection is down. <span className="text-ink-soft">This page keeps trying.</span></p>
+          {me.error && me.error.code !== "unreachable" && <p className="mt-2 text-ink-soft">{errorMessage(me.error)}</p>}
+          <Button variant="primary" className="mt-5" busy={me.isFetching} onClick={() => me.refetch()}>Try again</Button>
+        </Panel>
+      </div>
+    );
+  }
+  if (me.error?.status === 401 || me.error?.status === 403) {
     return (
       <div data-tauri-drag-region className="flex h-full items-center justify-center p-4">
         <Panel className="max-w-lg p-7">
@@ -125,6 +142,7 @@ export function App() {
   return (
     <>
       <Alerts />
+      <Lost />
       <Keyboard />
       <Tooltips />
       {phone ? <PhoneApp /> : <DesktopApp />}
@@ -139,6 +157,9 @@ function DesktopApp() {
   const local = useLocal();
   const loc = useLocation();
   const inSettings = loc.pathname.startsWith("/settings");
+  const runWaits = useRunWaits();
+  const open = useMatch("/sessions/:id/*")?.params.id;
+  const inRun = !!useSessions().data?.find((s) => s.id === open)?.automation_id;
   const [hidden, setHidden] = useState(() => localStorage.getItem(RAIL) === "hidden");
   useEffect(() => localStorage.setItem(RAIL, hidden ? "hidden" : "shown"), [hidden]);
   const sidebar = () => setHidden(!hidden);
@@ -148,6 +169,10 @@ function DesktopApp() {
   return (
     // Empty space moves the window in the Mac app.
     <div data-tauri-drag-region data-rail={hidden ? "hidden" : "shown"} className="flex h-full">
+      {open && (
+        <button type="button" className={cx(floatCls, "sr-only focus-visible:not-sr-only focus-visible:fixed focus-visible:top-2 focus-visible:left-2 focus-visible:z-50 focus-visible:px-3 focus-visible:py-1.5")}
+          onClick={() => document.querySelector<HTMLElement>("textarea[aria-label=Message]")?.focus()}>Skip to message</button>
+      )}
       {/* Stays in the corner whether the sidebar is shown or not; in the Mac
           app, beside the window buttons. */}
       <div data-tauri-drag-region className="fixed top-2.5 left-2.5 z-20 flex titlebar:left-[84px]">
@@ -186,9 +211,10 @@ function DesktopApp() {
             className={cx(iconButtonCls, inSettings && "bg-fill text-ink")}>
             <GearIcon />
           </Link>
-          {!local && <Link to="/automations" aria-label="Automations" {...tip("Automations")}
-            className={cx(iconButtonCls, loc.pathname.startsWith("/automations") && "bg-fill text-ink")}>
+          {!local && <Link to="/automations" aria-label={runWaits ? "Automations: a run needs approval" : "Automations"} {...tip(runWaits ? "Automations: a run needs approval" : "Automations")}
+            className={cx(iconButtonCls, "relative", (inRun || loc.pathname.startsWith("/automations")) && "bg-fill text-ink")}>
             <ClockIcon />
+            {runWaits && <span className="absolute top-1 right-1 flex" data-testid="run-waits"><StateDot waiting /></span>}
           </Link>}
         </nav>
       </aside>
@@ -202,7 +228,9 @@ function DesktopApp() {
           <Route path="/sessions/:id/preview" element={<SessionPage />} />
           <Route path="/sessions/:id/plan" element={<SessionPage />} />
           <Route path="/automations" element={<AutomationsPage />} />
-          <Route path="/automations/:id" element={<AutomationEditor />} />
+          <Route path="/automations/new" element={<AutomationEditor key="new" />} />
+          <Route path="/automations/:id" element={<AutomationPage />} />
+          <Route path="/automations/:id/edit" element={<AutomationEditor key="edit" />} />
           <Route path="/settings" element={<Navigate to={settingsLink("general")} replace />} />
           <Route path="/settings/:section" element={<SettingsPage />} />
           <Route path="/settings/:section/:item" element={<SettingsPage />} />

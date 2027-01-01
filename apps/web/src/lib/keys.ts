@@ -23,7 +23,7 @@ export const shortcuts = {
   newSession: { keys: "n", label: "New session", group: "General" },
   nextSession: { keys: "j", label: "Next session", group: "General" },
   prevSession: { keys: "k", label: "Previous session", group: "General" },
-  waiting: { keys: "g w", label: "Next session waiting on you", group: "General" },
+  waiting: { keys: "g w", label: "Next session that needs approval", group: "General" },
   settings: { keys: "g s", label: "Settings", group: "General" },
   search: { keys: "/", label: "Search sessions", group: "General" },
   // Ctrl+B is the shell's on Linux and Windows.
@@ -31,7 +31,9 @@ export const shortcuts = {
   changes: { keys: "mod+shift+g", label: "Open or close Changes", group: "Session", in: ["fields", "terminal"] },
   files: { keys: "mod+shift+e", label: "Open or close Files", group: "Session", in: ["fields", "terminal"] },
   terminal: { keys: "ctrl+`", label: "Open or close Terminal", group: "Session", in: ["fields", "terminal"] },
+  full: { keys: "mod+shift+f", label: "Side panel in full view, or beside the chat", group: "Session", in: ["fields", "terminal"] },
   compose: { keys: "c", label: "Write a message", group: "Message" },
+  stop: { keys: "mod+.", label: "Stop the agent", group: "Message", in: ["fields", "terminal"] },
   model: { keys: "mod+/", label: "Choose the model", group: "Message", in: ["fields"] },
   allow: { keys: "mod+enter", label: "Allow", group: "Approval", in: ["fields"] },
   deny: { keys: "mod+backspace", label: "Deny", group: "Approval", in: ["fields"] },
@@ -171,7 +173,11 @@ export const tip = (label: string, id?: ShortcutId) => ({
 
 // --- commands of the palette
 
-export type PaletteCommand = { id: string; label: string; group: string; keys?: ShortcutId; run: () => void };
+export type PaletteCommand = {
+  id: string; label: string; group: string; keys?: ShortcutId; run: () => void;
+  note?: string; // at the end of the row, instead of the group; found by it too
+  asked?: boolean; // only for a query
+};
 
 const sources = new Map<symbol, PaletteCommand[]>();
 const listeners = new Set<() => void>();
@@ -187,7 +193,7 @@ export function useCommands(list: PaletteCommand[]) {
   const key = useRef(Symbol()).current;
   const runs = useRef(list);
   runs.current = list;
-  const shape = list.map((c) => `${c.id}\u0000${c.label}\u0000${c.group}`).join("\u0001");
+  const shape = list.map((c) => `${c.id}\u0000${c.label}\u0000${c.group}\u0000${c.note ?? ""}\u0000${c.asked ?? ""}`).join("\u0001");
   useEffect(() => {
     sources.set(key, runs.current.map((c, i) => ({ ...c, run: () => runs.current[i]?.run() })));
     changed();

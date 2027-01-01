@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { choosable } from "../components/Options";
-import { defaultEnvironment, installable, post, type AuthStatus, type Environment, type Harness, type HarnessOptions, type RepoPick, type Session } from "./api";
+import { defaultEnvironment, installable, isCloud, post, type AuthStatus, type Environment, type Harness, type HarnessOptions, type RepoPick, type Session } from "./api";
 import { useCloud, useCloudTrouble, useShared, type Side } from "./cloud";
 import { useDraft } from "./draft";
 import { useUIConfig } from "./hooks";
@@ -42,15 +42,24 @@ export function modeChoices(m: NonNullable<HarnessOptions[string]["modes"]>) {
   return [{ id: "", name: usual ? usual.name : "Default mode" }, ...m.availableModes.filter((x) => x !== usual)];
 }
 
+// Another session like one there is, to change before it starts.
+export type Again = { side: Side; environment: string; repos: RepoPick[]; harness: string; config?: Record<string, string>; mode?: string; prompt?: string; folder?: string };
+export const againOf = (s: Session, prompt?: string): Again => ({
+  side: isCloud(s.id) ? "cloud" : "here", environment: s.environment, repos: (s.repos ?? []).map((repo) => ({ repo })), harness: s.harness,
+  config: s.config && Object.fromEntries(choosable(s.config).map((o) => [o.id, o.currentValue])), mode: s.mode_id, prompt, folder: s.folder,
+});
+
 export type NewSession = ReturnType<typeof useNewSession>;
 
 export function useNewSession() {
   const qc = useQueryClient();
   const nav = useNavigate();
   const ui = useUIConfig();
+  const given = useLocation().state as { folder?: string; again?: Again } | null;
+  const again = given?.again;
   // A local Cot starts sessions here or, once connected, on the server.
   const both = !!ui.data?.local;
-  const [side, setSide] = useState<Side>(remember.get("side") === "cloud" ? "cloud" : "here");
+  const [side, setSide] = useState<Side>(again?.side ?? (remember.get("side") === "cloud" ? "cloud" : "here"));
   const local = both && side === "here";
   const cloud = useCloud().data;
   const linked = !!cloud?.url;
@@ -60,18 +69,18 @@ export function useNewSession() {
   const at = useShared(both ? side : "here");
   const asks = !ui.isLoading && !unlinked;
   const [folders] = useState(rememberedFolders);
-  const [folder, setFolder] = useState(folders[0] ?? "");
+  const [folder, setFolder] = useState(again?.folder ?? folders[0] ?? "");
   const [worktree, setWorktree] = useState(false);
   // "Open folder" of the desktop app comes here with one.
-  const opened = (useLocation().state as { folder?: string } | null)?.folder;
+  const opened = given?.folder;
   useEffect(() => { if (opened) { setSide("here"); setFolder(opened); } }, [opened]);
   const environments = useQuery({ queryKey: at.key("environments"), queryFn: () => at.get<Environment[]>("/environments"), enabled: asks });
   const harnesses = useQuery({ queryKey: at.key("harnesses"), queryFn: () => at.get<Harness[]>("/harnesses"), enabled: asks });
   const auth = useQuery({ queryKey: at.key("auth"), queryFn: () => at.get<AuthStatus[]>("/auth"), enabled: asks });
   const [prompt, setPrompt] = useDraft("new", "");
   const img = useImages();
-  const [envPick, setEnv] = useState(remember.get("environment"));
-  const [agentPick, setAgent] = useState(remember.get("agent"));
+  const [envPick, setEnv] = useState(again?.environment ?? remember.get("environment"));
+  const [agentPick, setAgent] = useState(again?.harness ?? remember.get("agent"));
 
   const envs = (environments.data ?? []).map((t) => t.name);
   const env = envs.includes(envPick) ? envPick : envs.includes(defaultEnvironment) ? defaultEnvironment : envs[0];
@@ -81,7 +90,10 @@ export function useNewSession() {
   const agent = agents.find((h) => h.id === agentPick) ?? agents.find((h) => h.id === "claude") ?? agents.find(installable) ?? agents[0];
 
   const [repos, setRepos] = useState<RepoPick[]>([]);
-  useEffect(() => { if (env) setRepos(rememberedRepos(env)); }, [env]);
+  useEffect(() => {
+    if (env) setRepos(again && (env === again.environment || !envs.includes(again.environment)) ? again.repos : rememberedRepos(env));
+  }, [env, again]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (again?.prompt) setPrompt(again.prompt); }, [again]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The agent's options are known after its first session. Model and effort
   // start as last used; the permission mode does not.
@@ -89,7 +101,10 @@ export function useNewSession() {
   const options = agent && known.data?.[agent.id];
   const [config, setConfig] = useState<Record<string, string>>({});
   const [mode, setMode] = useState("");
-  useEffect(() => { setConfig({}); setMode(""); }, [agent?.id, side]);
+  useEffect(() => {
+    const same = again && agent?.id === again.harness;
+    setConfig(same ? again.config ?? {} : {}); setMode(same ? again.mode ?? "" : "");
+  }, [agent?.id, side, again]);
 
   const ready = asks && (local ? !!folder.trim() : !!env) && !!agent && connected(agent);
 
@@ -119,6 +134,8 @@ export function useNewSession() {
       nav(`/sessions/${s.id}`);
     },
   });
+  // The start was refused for want of storage, perhaps: then the page says so.
+  useEffect(() => { if (start.error) qc.invalidateQueries({ queryKey: ["storage-warning"] }); }, [start.error, qc]);
   const submit = () => ready && !start.isPending && start.mutate();
 
   return {

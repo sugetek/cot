@@ -6,6 +6,8 @@ import { ApiError, get, post, put, type Session, type TextFile } from "../lib/ap
 import { tip } from "../lib/keys";
 import { editKey, fileEntries, fileTree, foldersOf, getEdit, setEdit, useEdits, type FileEntry, type Folder } from "../lib/files";
 import { Button, Caution, Chevron, cx, ErrorText, Field, IconButton, inputCls, Modal, Spinner, useToast } from "./ui";
+import type { Picked } from "./CodeEditor";
+import { AddToMessage } from "./Quotes";
 
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
@@ -141,6 +143,8 @@ export function OpenFile({ s, path, onBack }: { s: Session; path: string; onBack
   const newer = !!edit && !!q.data && !gone && q.data.version !== edit.version && !save.isPending;
   const text = edit?.text ?? q.data?.content;
   const phone = useContext(PanelSlot) !== undefined;
+  const [pick, setPick] = useState<Picked | null>(null);
+  const lines = pick && (pick.from === pick.to ? `${pick.from}` : `${pick.from}-${pick.to}`);
   const saving = (
     <>
       {edit && <span className="text-caption text-ink-soft">Unsaved</span>}
@@ -171,15 +175,16 @@ export function OpenFile({ s, path, onBack }: { s: Session; path: string; onBack
             : <p className="flex items-center gap-2 text-ink-soft"><Spinner /> Opening…</p>}
         </div>
       ) : (
-        <div className="on-machine mx-1.5 mb-1.5 min-h-0 flex-1 overflow-hidden rounded-tile bg-machine shadow-machine phone:m-0 phone:rounded-none phone:shadow-none">
+        <div className="on-machine relative mx-1.5 mb-1.5 min-h-0 flex-1 overflow-hidden rounded-tile bg-machine shadow-machine phone:m-0 phone:rounded-none phone:shadow-none">
           <Suspense fallback={<p className="flex items-center gap-2 p-3.5 text-machine-ink-soft"><Spinner /> Opening…</p>}>
-            <CodeEditor path={path} text={text} onSave={doSave} phone={phone}
+            <CodeEditor path={path} text={text} onSave={doSave} phone={phone} onPick={phone ? undefined : setPick}
               onChange={(t) => {
                 const e = getEdit(key);
                 // Back at what is saved: nothing to save.
                 setEdit(key, t === q.data?.content && (!e || e.version === q.data.version) ? null : { text: t, version: e?.version ?? q.data?.version ?? "" });
               }} />
           </Suspense>
+          {pick && <AddToMessage session={s.id} quote={{ label: `${base(path)}:${lines}`, where: `${path}:${lines}${edit ? " (with edits that are not saved yet)" : ""}`, text: pick.text }} at={pick.at} />}
         </div>
       )}
     </div>

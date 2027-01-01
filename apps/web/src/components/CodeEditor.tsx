@@ -7,6 +7,7 @@ import { tags as t } from "@lezer/highlight";
 import { basicSetup } from "codemirror";
 import { useEffect, useRef } from "react";
 import { ansi } from "../lib/theme";
+import type { PickEnd } from "./Quotes";
 
 // Loaded on demand: it is larger than the rest of the app.
 
@@ -59,17 +60,45 @@ export const lineEnd = (text: string) => (text.includes("\n") && !/(^|[^\r])\n/.
 
 // phone: long lines wrap, the text is large enough that Safari does not zoom in,
 // and the keyboard waits for a tap.
-export default function CodeEditor({ path, text, phone, onChange, onSave }: { path: string; text: string; phone?: boolean; onChange: (text: string) => void; onSave: () => void }) {
+// onPick gets what is selected, if anything: whole lines, or part of one.
+export type Picked = { text: string; from: number; to: number; at?: PickEnd };
+
+// Where the selection ends. The start of the next line counts as the end of
+// the last one.
+function endOf(v: EditorView): PickEnd | undefined {
+  const { from, to } = v.state.selection.main;
+  const line = v.state.doc.lineAt(to);
+  const c = v.coordsAtPos(line.from === to && line.from > from ? to - 1 : to);
+  return c ? { x: c.left, top: c.top, bottom: c.bottom } : undefined;
+}
+
+function picked(state: EditorState): Picked | null {
+  const { from, to, empty } = state.selection.main;
+  if (empty) return null;
+  const first = state.doc.lineAt(from);
+  let last = state.doc.lineAt(to);
+  if (last.from === to && last.number > first.number) last = state.doc.line(last.number - 1); // up to the start of the next one
+  const text = first.number === last.number && to <= last.to ? state.sliceDoc(from, to) : state.doc.sliceString(first.from, last.to);
+  return text.trim() ? { text, from: first.number, to: last.number } : null;
+}
+
+export default function CodeEditor({ path, text, phone, onChange, onSave, onPick }: { path: string; text: string; phone?: boolean; onChange: (text: string) => void; onSave: () => void; onPick?: (p: Picked | null) => void }) {
   const el = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
-  const on = useRef({ onChange, onSave });
-  on.current = { onChange, onSave };
+  const on = useRef({ onChange, onSave, onPick });
+  on.current = { onChange, onSave, onPick };
   const first = useRef(text);
   const end = lineEnd(text);
   first.current = text;
 
   useEffect(() => {
     const language = new Compartment();
+    // Positions can be read only after the editor has drawn.
+    const report = (v: EditorView) => {
+      const p = picked(v.state);
+      if (!p) return on.current.onPick?.(null);
+      v.requestMeasure({ key: report, read: endOf, write: (at) => on.current.onPick?.({ ...p, at }) });
+    };
     const v = new EditorView({
       parent: el.current!,
       state: EditorState.create({
@@ -81,7 +110,10 @@ export default function CodeEditor({ path, text, phone, onChange, onSave }: { pa
           EditorView.contentAttributes.of({ "aria-label": `Contents of ${path}` }),
           EditorView.updateListener.of((u) => {
             if (u.docChanged && !u.transactions.some((tr) => tr.annotation(fromOutside))) on.current.onChange(u.state.sliceDoc());
+            if (u.docChanged || u.selectionSet) report(u.view);
+            else if (u.geometryChanged && !u.state.selection.main.empty) report(u.view);
           }),
+          EditorView.domEventHandlers({ scroll: (_, v) => { if (!v.state.selection.main.empty) report(v); } }),
         ],
       }),
     });
