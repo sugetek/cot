@@ -96,6 +96,26 @@ export type AutomationSpec = {
   prompt: string;
 };
 
+// What takes the storage of a machine that runs sessions.
+export type MachineStorage = {
+  id: string;
+  name: string;
+  error?: string;
+  used: number;
+  total: number; // 0 if not known
+  state: "ok" | "high" | "full";
+  clean_at: number; // parts of the total
+  full_at: number;
+  builds: { environment: string; size?: number; last_used_at: string }[];
+  sessions: SessionStorage[];
+  others: number;
+  others_size: number;
+};
+
+export type SessionStorage = { id: string; title: string; size?: number; active_at: string; kept?: string };
+
+export type StorageWarning = { state: "ok" | "high" | "full"; used: number };
+
 export type AutomationRun = {
   id: number;
   automation_id: string;
@@ -136,6 +156,7 @@ export type Automation = {
   spec: AutomationSpec;
   next_run_at?: string;
   runs: AutomationRun[]; // newest first
+  waiting?: number; // runs that wait for storage
   created_at: string;
   updated_at: string;
 };

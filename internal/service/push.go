@@ -158,14 +158,6 @@ func (s *Service) sendAlert(ctx context.Context, sessionID string) error {
 	if err != nil || u.Status != store.UserActive {
 		return err
 	}
-	to, err := s.Store.ListPushSubscriptions(ctx, u.ID)
-	if err != nil || len(to) == 0 {
-		return err
-	}
-	k, err := s.pushKey(ctx)
-	if err != nil {
-		return err
-	}
 	p := pushed{Title: e.Title, Body: "Finished", Tag: e.ID, Path: "/sessions/" + e.ID}
 	if p.Title == "" {
 		p.Title = "New session"
@@ -176,21 +168,34 @@ func (s *Service) sendAlert(ctx context.Context, sessionID string) error {
 			p.Body += ": " + e.Step
 		}
 	}
+	return s.push(ctx, u.ID, p, webpush.Message{Topic: e.ID, Urgent: needs, TTL: 12 * time.Hour})
+}
+
+// push sends p to a user's browsers; those that want only what needs the user
+// get it if it is urgent.
+func (s *Service) push(ctx context.Context, userID string, p pushed, m webpush.Message) error {
+	to, err := s.Store.ListPushSubscriptions(ctx, userID)
+	if err != nil || len(to) == 0 {
+		return err
+	}
+	k, err := s.pushKey(ctx)
+	if err != nil {
+		return err
+	}
 	for _, b := range to {
-		if b.NeedsOnly && !needs {
+		if b.NeedsOnly && !m.Urgent {
 			continue
 		}
 		sub := webpush.Subscription{Endpoint: b.Endpoint, P256DH: b.P256DH, Auth: b.Auth}
 		p.Always = sub.Apple()
-		body, err := json.Marshal(p)
-		if err != nil {
+		if m.Body, err = json.Marshal(p); err != nil {
 			return err
 		}
-		err = s.Push.Send(ctx, k, sub, webpush.Message{Body: body, Topic: e.ID, Urgent: needs, TTL: 12 * time.Hour})
+		err = s.Push.Send(ctx, k, sub, m)
 		if errors.Is(err, webpush.ErrGone) {
-			_, _ = s.Store.DeletePushSubscription(ctx, u.ID, b.Endpoint)
+			_, _ = s.Store.DeletePushSubscription(ctx, userID, b.Endpoint)
 		} else if err != nil {
-			s.Log.Warn("send alert", "session", e.ID, "service", sub.Service(), "err", err)
+			s.Log.Warn("send alert", "about", p.Tag, "service", sub.Service(), "err", err)
 		}
 	}
 	return nil

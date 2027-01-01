@@ -60,7 +60,7 @@ export const repoNames = (s: Session) => (s.repos?.length ? s.repos : (s.changes
 export const place = (s: Session) => (repoNames(s).length ? baseName(repoNames(s)[0]) : s.cwd && s.cwd !== "/home/dev" ? baseName(s.cwd) : s.environment);
 
 // A session in a folder of this computer has no sandbox to copy.
-export const canFork = (s: Session) => !s.folder && !s.moved && s.workspace_status !== "error";
+export const canFork = (s: Session) => !s.folder && !s.moved && !["error", "destroyed"].includes(s.workspace_status);
 
 // Sessions that work on this computer have a folder; one that moved is in the
 // cloud.

@@ -64,3 +64,13 @@ func TestAgentSumCoversSystemFiles(t *testing.T) {
 		t.Error("a changed system file does not change the sum")
 	}
 }
+
+func TestReferenced(t *testing.T) {
+	out := "Qgroupid    Referenced    Exclusive   Path \n--------    ----------    ---------   ---- \n0/258        722513920       106496   containers/bld-6db31a1a07f7\n"
+	if got := referenced(out); got != 722513920 {
+		t.Errorf("got %d", got)
+	}
+	if got := referenced("ERROR: quotas not enabled\n"); got != 0 {
+		t.Errorf("without quotas: %d", got)
+	}
+}

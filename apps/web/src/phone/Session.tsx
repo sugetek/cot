@@ -10,6 +10,7 @@ import { Messages } from "../components/Messages";
 import { ContextMeter, optionList, useAgents } from "../components/Options";
 import { PlanMeter } from "../components/PlanLimits";
 import { DeleteSessionModal, RenameModal } from "../components/SessionDialogs";
+import { filesFreed, FreedPanel } from "../components/Storage";
 import { PlanPanel } from "../components/Thread";
 import { cx, Empty, ErrorText, Spinner } from "../components/ui";
 import { ApiError, cloudID, get, isCloud, serverID, type Session } from "../lib/api";
@@ -138,7 +139,8 @@ function View({ s }: { s: Session }) {
       </div>
       {panel && (
         <div className="absolute inset-0 flex flex-col bg-canvas">
-          {panel === "changes" ? <ChangesScreen s={s} /> : panel === "files" ? <FilesScreen s={s} /> : panel === "preview" ? <PreviewScreen s={s} />
+          {filesFreed(s) && panel !== "plan" ? <Panel up={home} title={panel[0].toUpperCase() + panel.slice(1)} sub={title}><FreedPanel title="" /></Panel>
+            : panel === "changes" ? <ChangesScreen s={s} /> : panel === "files" ? <FilesScreen s={s} /> : panel === "preview" ? <PreviewScreen s={s} />
             : panel === "plan" ? <Panel up={home} title="Plan" sub={title}><PlanPanel plan={c.plan} /></Panel>
             : <Panel up={home} title="Terminal" sub={title}><SessionTerminal id={id} keys /></Panel>}
         </div>

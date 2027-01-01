@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { PRMark } from "../components/Changes";
+import { StorageNote } from "../components/Storage";
 import { PlaceIcon } from "../components/rows";
 import { Badge, cx, DoneMark, ErrorText, sendCls, SendIcon, Spinner, timeAgo } from "../components/ui";
 import type { Session } from "../lib/api";
@@ -57,7 +58,7 @@ export function Home() {
       </Bar>
       <div ref={list} className="min-h-0 flex-1 overflow-y-auto pb-4" data-testid="session-list" onScroll={(e) => { scrolled = e.currentTarget.scrollTop; }}>
         <ErrorText error={q.error} />
-        <div className="px-2"><CloudNote /></div>
+        <div className="px-2"><CloudNote /><StorageNote /></div>
         {!q.data && !q.error && <p className="p-4 text-ink-soft"><Spinner /></p>}
         {q.data && sessions.length === 0 && <p className="px-4 py-5 text-prose">No sessions yet. <span className="text-ink-soft">Say below what the agent should work on.</span></p>}
         {groups.map((g) => {
