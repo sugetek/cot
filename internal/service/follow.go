@@ -169,7 +169,7 @@ func (s *Service) checkFollow(ctx context.Context, f store.Follow) {
 			fs, err := s.Store.ListFollows(ctx, f.SessionID)
 			return err == nil && slices.Contains(fs, was)
 		}
-		has, err := s.prompt(ctx, owner, f.SessionID, failedMessage(f, pr, failed), nil, still)
+		has, err := s.prompt(ctx, owner, f.SessionID, Message{Text: failedMessage(f, pr, failed)}, still)
 		switch {
 		case has:
 			f.ToldSHA, f.Attempts = pr.Head, f.Attempts+1

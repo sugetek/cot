@@ -194,16 +194,20 @@ func (s *Service) brief(ctx context.Context, e *store.Session) string {
 	}
 	for _, ev := range evs {
 		var t struct {
-			Text    string            `json:"text"`
-			Title   string            `json:"title"`
-			Error   string            `json:"error"`
-			From    string            `json:"from"`
-			To      string            `json:"to"`
-			Entries []json.RawMessage `json:"entries"`
+			Text    string             `json:"text"`
+			Title   string             `json:"title"`
+			Error   string             `json:"error"`
+			From    string             `json:"from"`
+			To      string             `json:"to"`
+			Entries []json.RawMessage  `json:"entries"`
+			Files   []store.Attachment `json:"files"`
 		}
 		_ = json.Unmarshal(ev.Payload, &t)
 		switch ev.Kind {
 		case proto.KindUserMessage:
+			for _, f := range t.Files {
+				t.Text += "\n(attached: " + f.Name + ")"
+			}
 			add("User", t.Text)
 		case proto.KindAgentMessage:
 			add(agentLabel(name(cur)), t.Text)

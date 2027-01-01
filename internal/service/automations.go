@@ -163,10 +163,11 @@ func (s *Service) checkAutomation(ctx context.Context, actor *store.User, req *A
 		return err
 	}
 	sp := &req.Spec
-	var err error
-	if sp.Prompt, err = checkMessage(sp.Prompt, nil); err != nil {
+	m, err := checkMessage(Message{Text: sp.Prompt})
+	if err != nil {
 		return err
 	}
+	sp.Prompt = m.Text
 	if strings.TrimSpace(sp.Prompt) == "" {
 		return invalid("write the task that the agent gets at each run")
 	}

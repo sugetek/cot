@@ -375,9 +375,10 @@ func TestImportDropsPermissionEvents(t *testing.T) {
 	p := newPair(t)
 	x := &service.Transfer{Environment: "myapp", Harness: "echo", Repo: "https://github.com/acme/app.git", Bundle: []byte("junk")}
 	x.Images = []service.TransferImage{{ID: "i1", MimeType: "image/png", Data: []byte("x")}}
+	x.Files = []service.TransferFile{{ID: "f1", Name: "../spec.md", Data: []byte("x")}}
 	x.Events = []*store.SessionEvent{
 		{TS: "2026-01-02T03:04:05Z", Kind: proto.KindPermissionReq, Payload: json.RawMessage(`{"request_id":"r","environment":{}}`)},
-		{TS: "2026-01-02T03:04:05Z", Kind: proto.KindUserMessage, Payload: json.RawMessage(`{"text":"look","images":["i1","i-of-someone-else"]}`)},
+		{TS: "2026-01-02T03:04:05Z", Kind: proto.KindUserMessage, Payload: json.RawMessage(`{"text":"look","images":["i1","i-of-someone-else"],"files":[{"id":"f1","name":"spec.md","size":1},{"id":"f-of-someone-else","name":"x","size":1}]}`)},
 	}
 	r, err := p.server.Svc().ImportSession(ctx, p.server.Alice(), *x)
 	if err != nil {
@@ -391,17 +392,28 @@ func TestImportDropsPermissionEvents(t *testing.T) {
 			t.Error("took a permission request over")
 		}
 	}
-	var m struct{ Images []string }
+	var m struct {
+		Images []string
+		Files  []store.Attachment
+	}
 	if err := json.Unmarshal(evs[0].Payload, &m); err != nil || len(m.Images) != 1 || m.Images[0] == "i1" {
 		t.Errorf("images: %v %v", m.Images, err)
 	}
 	if _, err := p.server.Svc().SessionImage(ctx, p.server.Alice(), r.Session, m.Images[0]); err != nil {
 		t.Errorf("the image: %v", err)
 	}
+	if len(m.Files) != 1 || m.Files[0].ID == "f1" {
+		t.Errorf("files: %v", m.Files)
+	} else if f, err := p.server.Svc().SessionAttachment(ctx, p.server.Alice(), r.Session, m.Files[0].ID); err != nil || f.Name != "spec.md" {
+		t.Errorf("the file: %v %v", f, err)
+	}
 	for name, mod := range map[string]func(*service.Transfer){
 		"a folder outside": func(x *service.Transfer) { x.Dir = "../../etc" },
 		"no work":          func(x *service.Transfer) { x.Bundle = nil },
-		"a script image":   func(x *service.Transfer) { x.Images[0].MimeType = "image/svg+xml" },
+		"a program": func(x *service.Transfer) {
+			x.Files = []service.TransferFile{{ID: "f1", Name: "x", Data: []byte("\x7fELF\x00")}}
+		},
+		"a script image": func(x *service.Transfer) { x.Images[0].MimeType = "image/svg+xml" },
 	} {
 		y := *x
 		y.Images = append([]service.TransferImage{}, x.Images...)

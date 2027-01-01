@@ -165,7 +165,7 @@ func (s *Service) fillFork(ctx context.Context, e, f *store.Session) error {
 		return err
 	}
 	var t Transfer
-	if t.Events, t.Images, err = s.conversation(ctx, e.ID, 0); err != nil {
+	if err = s.conversation(ctx, &t, e.ID, 0); err != nil {
 		return err
 	}
 	im, err := received(&t)

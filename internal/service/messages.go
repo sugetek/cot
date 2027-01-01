@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,17 +22,18 @@ import (
 const KindQueue = "session.queue"
 
 const (
-	maxPrompt      = 1 << 20
-	maxQueue       = 20
-	maxImages      = 8
-	maxImageBytes  = 5 << 20
-	maxImagesBytes = 20 << 20
+	maxPrompt        = 1 << 20
+	maxQueue         = 20
+	maxAttached      = 8 // images and files
+	maxImageBytes    = 5 << 20
+	maxAttachedBytes = 20 << 20
 )
 
 // userMessage is the payload of proto.KindUserMessage.
 type userMessage struct {
-	Text   string   `json:"text"`
-	Images []string `json:"images,omitempty"` // image ids
+	Text   string             `json:"text"`
+	Images []string           `json:"images,omitempty"` // image ids
+	Files  []store.Attachment `json:"files,omitempty"`  // without their data
 }
 
 func titleFrom(text string) string {
@@ -70,8 +72,9 @@ func (s *Service) agentTitle(ctx context.Context, sessionID, title string) {
 // repeatsPrompt reports whether a title is only the prompt, whole or cut off:
 // agents send that when they could not make a title.
 func repeatsPrompt(title, prompt string) bool {
+	title, _, _ = strings.Cut(title, filesTag) // what attached files add
 	title, prompt = strings.Join(strings.Fields(title), " "), strings.Join(strings.Fields(prompt), " ")
-	if title == prompt || strings.HasPrefix(title, handoverTag) || strings.HasPrefix(title, memoryTag) {
+	if title == "" || title == prompt || strings.HasPrefix(title, handoverTag) || strings.HasPrefix(title, memoryTag) {
 		return true
 	}
 	head := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(title, "…"), "..."))
@@ -79,36 +82,47 @@ func repeatsPrompt(title, prompt string) bool {
 	return (head != title || len([]rune(title)) >= 100) && strings.HasPrefix(prompt, head)
 }
 
-func checkMessage(text string, images []proto.Image) (string, error) {
-	text = strings.TrimSpace(text)
-	if len(text) > maxPrompt {
-		return "", invalid("prompt too long")
+func checkMessage(m Message) (Message, error) {
+	m.Text = strings.TrimSpace(m.Text)
+	if len(m.Text) > maxPrompt {
+		return m, invalid("prompt too long")
 	}
-	if len(images) > maxImages {
-		return "", invalid("at most %d images fit in one message", maxImages)
+	if len(m.Images)+len(m.Files) > maxAttached {
+		return m, invalid("at most %d files fit in one message", maxAttached)
 	}
 	total := 0
-	for _, i := range images {
+	for _, i := range m.Images {
 		switch i.MimeType {
 		case "image/png", "image/jpeg", "image/gif", "image/webp":
 		default:
-			return "", invalid("only PNG, JPEG, GIF and WebP images can be attached")
+			return m, invalid("only PNG, JPEG, GIF and WebP images can be attached")
 		}
 		// They are served again later: never store anything else as an image.
 		if http.DetectContentType(i.Data) != i.MimeType {
-			return "", invalid("an attached file is not a valid %s image", strings.TrimPrefix(i.MimeType, "image/"))
+			return m, invalid("an attached file is not a valid %s image", strings.TrimPrefix(i.MimeType, "image/"))
 		}
-		if total += len(i.Data); len(i.Data) > maxImageBytes || total > maxImagesBytes {
-			return "", invalid("images can be up to %d MB each and %d MB together", maxImageBytes>>20, maxImagesBytes>>20)
+		if total += len(i.Data); len(i.Data) > maxImageBytes || total > maxAttachedBytes {
+			return m, invalid("images can be up to %d MB each and %d MB together", maxImageBytes>>20, maxAttachedBytes>>20)
 		}
 	}
-	return text, nil
+	m.Files = slices.Clone(m.Files)
+	for i, f := range m.Files {
+		f.Name = fileName(f.Name)
+		if err := checkFile(f.Name, f.Data); err != nil {
+			return m, err
+		}
+		if total += len(f.Data); total > maxAttachedBytes {
+			return m, invalid("files can be up to %d MB together", maxAttachedBytes>>20)
+		}
+		m.Files[i] = f
+	}
+	return m, nil
 }
 
-// newMessage stores the images of a checked message.
-func (s *Service) newMessage(ctx context.Context, sessionID, text string, images []proto.Image) (store.QueuedMessage, error) {
-	m := store.QueuedMessage{ID: "q" + ident.Random(8), Text: text}
-	for _, i := range images {
+// newMessage stores the images and files of a checked message.
+func (s *Service) newMessage(ctx context.Context, sessionID string, c Message) (store.QueuedMessage, error) {
+	m := store.QueuedMessage{ID: "q" + ident.Random(8), Text: c.Text}
+	for _, i := range c.Images {
 		id := "i" + ident.Random(8)
 		if err := s.Store.PutImage(ctx, sessionID, store.Image{ID: id, MimeType: i.MimeType, Data: i.Data}); err != nil {
 			s.dropMessage(ctx, sessionID, m)
@@ -116,13 +130,25 @@ func (s *Service) newMessage(ctx context.Context, sessionID, text string, images
 		}
 		m.Images = append(m.Images, id)
 	}
+	for _, f := range c.Files {
+		a := store.Attachment{ID: "f" + ident.Random(8), Name: f.Name, Size: len(f.Data), Data: f.Data}
+		if err := s.Store.PutAttachment(ctx, sessionID, a); err != nil {
+			s.dropMessage(ctx, sessionID, m)
+			return m, err
+		}
+		a.Data = nil
+		m.Files = append(m.Files, a)
+	}
 	return m, nil
 }
 
-// dropMessage forgets the images of a message that will not be sent.
+// dropMessage forgets the images and files of a message that will not be sent.
 func (s *Service) dropMessage(ctx context.Context, sessionID string, m store.QueuedMessage) {
 	for _, id := range m.Images {
 		_ = s.Store.DeleteImage(context.WithoutCancel(ctx), sessionID, id)
+	}
+	for _, f := range m.Files {
+		_ = s.Store.DeleteAttachment(context.WithoutCancel(ctx), sessionID, f.ID)
 	}
 }
 
@@ -138,22 +164,27 @@ func working(status string) bool {
 // the end of the turn. A paused sandbox is resumed and an ended session is
 // restarted first, resuming the conversation when the harness supports it.
 func (s *Service) Prompt(ctx context.Context, actor *store.User, id, text string, images ...proto.Image) error {
-	_, err := s.prompt(ctx, actor, id, text, images, nil)
+	return s.SendMessage(ctx, actor, id, Message{Text: text, Images: images})
+}
+
+// SendMessage is Prompt for a message with files.
+func (s *Service) SendMessage(ctx context.Context, actor *store.User, id string, c Message) error {
+	_, err := s.prompt(ctx, actor, id, c, nil)
 	return err
 }
 
 // prompt is Prompt. It also reports whether the session has the message now,
 // in its thread or its queue, which may be so even after an error. If still is
 // set, nothing is sent once it returns false.
-func (s *Service) prompt(ctx context.Context, actor *store.User, id, text string, images []proto.Image, still func() bool) (bool, error) {
+func (s *Service) prompt(ctx context.Context, actor *store.User, id string, c Message, still func() bool) (bool, error) {
 	_, x, err := s.ownSession(ctx, actor, id)
 	if err != nil {
 		return false, err
 	}
-	if text, err = checkMessage(text, images); err != nil {
+	if c, err = checkMessage(c); err != nil {
 		return false, err
 	}
-	if text == "" && len(images) == 0 {
+	if c.empty() {
 		return false, invalid("empty prompt")
 	}
 	defer s.lockWorkspace(x.ID)()
@@ -170,7 +201,7 @@ func (s *Service) prompt(ctx context.Context, actor *store.User, id, text string
 	if len(e.Queue) >= maxQueue {
 		return false, invalid("%d messages are waiting already; remove one or wait for the agent", maxQueue)
 	}
-	m, err := s.newMessage(ctx, id, text, images)
+	m, err := s.newMessage(ctx, id, c)
 	if err != nil {
 		return false, err
 	}
@@ -244,7 +275,11 @@ func (s *Service) send(ctx context.Context, x *store.Sandbox, e *store.Session, 
 		req.Images = append(req.Images, proto.Image{MimeType: i.MimeType, Data: i.Data})
 	}
 	if record && e.Title == "" && !strings.HasPrefix(m.Text, "/") {
-		_, _ = s.Store.SuggestSessionTitle(ctx, e.ID, titleFrom(m.Text), store.TitlePrompt)
+		title := m.Text
+		if title == "" && len(m.Files) > 0 {
+			title = m.Files[0].Name
+		}
+		_, _ = s.Store.SuggestSessionTitle(ctx, e.ID, titleFrom(title), store.TitlePrompt)
 	}
 	// The summary is made before the message is recorded, which the agent gets
 	// anyway. A command goes as it is: the summary waits for a message.
@@ -253,6 +288,11 @@ func (s *Service) send(ctx context.Context, x *store.Sandbox, e *store.Session, 
 		if b := s.brief(ctx, e); b != "" {
 			req.Text = b + "\n\n" + req.Text
 		}
+	}
+	// What the summary mentions may not be on this machine, or not any more.
+	var earlier []store.Attachment
+	if briefed {
+		earlier = s.sentFiles(ctx, e)
 	}
 	// A conversation begins with the user's memory, before all else.
 	remind := false
@@ -264,11 +304,15 @@ func (s *Service) send(ctx context.Context, x *store.Sandbox, e *store.Session, 
 		}
 	}
 	if record {
-		s.record(ctx, e.ID, proto.KindUserMessage, userMessage{Text: m.Text, Images: m.Images})
+		s.record(ctx, e.ID, proto.KindUserMessage, userMessage{Text: m.Text, Images: m.Images, Files: m.Files})
 	}
 	// Before the agent says so: the next message has to wait already.
 	s.setSessionStatus(ctx, e.ID, store.SessionRunning)
-	err := s.agentDo(ctx, x, "POST", "/v1/sessions/"+e.AgentRef+"/prompt", req, nil)
+	note, err := s.giveFiles(ctx, x, e, m.Files, earlier)
+	if err == nil {
+		req.Text = strings.TrimSpace(req.Text + "\n\n" + note)
+		err = s.agentDo(ctx, x, "POST", "/v1/sessions/"+e.AgentRef+"/prompt", req, nil)
+	}
 	if err == nil {
 		if briefed {
 			_ = s.Store.BriefSent(ctx, e.ID)
@@ -420,6 +464,18 @@ func (s *Service) SessionImage(ctx context.Context, actor *store.User, id, image
 		return store.Image{}, err
 	}
 	return s.Store.GetImage(ctx, id, imageID)
+}
+
+// SessionAttachment returns a file of one of the actor's sessions.
+func (s *Service) SessionAttachment(ctx context.Context, actor *store.User, id, fileID string) (*NewFile, error) {
+	if _, _, err := s.ownSession(ctx, actor, id); err != nil {
+		return nil, err
+	}
+	a, err := s.Store.GetAttachment(ctx, id, fileID)
+	if err != nil {
+		return nil, err
+	}
+	return &NewFile{Name: a.Name, Data: a.Data}, nil
 }
 
 // RenameSession changes a session's title.

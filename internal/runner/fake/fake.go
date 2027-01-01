@@ -206,6 +206,7 @@ func (r *Runner) DialAgent(ctx context.Context, ref string) (net.Conn, error) {
 			return nil, err
 		}
 		mgr, _ := agentd.NewManager("")
+		mgr.Files = filepath.Join(dir, "files")
 		cmd, env := r.HarnessCommand, r.HarnessEnv
 		mgr.Prepare = func(req *proto.StartSessionReq) {
 			if cmd != nil {

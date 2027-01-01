@@ -129,6 +129,7 @@ http_is "bob cannot see alice's image" 404 bob "http://$WEB/api/v1/sessions/$SID
 http_is "admin cannot read alice's conversation either" 404 root "http://$WEB/api/v1/sessions/$SID"
 SBX=$(runuser -u alice -- curl -s "http://$WEB/api/v1/sessions/$SID" | sed -n 's/.*"sandbox": *"\([^"]*\)".*/\1/p')
 REF=$(runuser -u alice -- cot --json sandbox show "$SBX" | sed -n 's/.*"driver_ref": *"\([^"]*\)".*/\1/p')
+check "the agent's user can read an attached file, which is not in a repository" test "$(incus exec "$REF" --user 1000 -- sh -c 'tail -n 1 /var/lib/cot-files/*/notes.md' </dev/null)" = "The door is blue."
 check "agent token is root-only inside the sandbox" test "$(incus exec "$REF" -- stat -c '%U %a' /etc/cot/agent-token)" = "root 600"
 check "agent token is not in instance config" bash -c "! incus config show $REF | grep -qi token"
 check "agent refuses calls without the token" bash -c "curl -s -o /dev/null -w '%{http_code}' --unix-socket /run/cot/agents/$REF.sock http://agent/v1/sessions | grep -q 401"

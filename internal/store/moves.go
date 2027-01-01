@@ -33,6 +33,7 @@ func (s *Store) SetSessionMoved(ctx context.Context, id string, m *Moved) error 
 type Import struct {
 	Events []*SessionEvent
 	Images []Image
+	Files  []Attachment
 	Dir    string
 	Bundle []byte // applied when the repository is ready; nil if it is already
 }
@@ -54,6 +55,11 @@ func (s *Store) ImportIntoSession(ctx context.Context, id string, im Import) (in
 		}
 		for _, i := range im.Images {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO session_images (id, session_id, mime_type, data) VALUES (?,?,?,?)`, i.ID, id, i.MimeType, i.Data); err != nil {
+				return mapErr(err)
+			}
+		}
+		for _, f := range im.Files {
+			if _, err := tx.ExecContext(ctx, putAttachment, f.ID, id, f.Name, f.Data); err != nil {
 				return mapErr(err)
 			}
 		}

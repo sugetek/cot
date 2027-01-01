@@ -414,7 +414,7 @@ func (s *Service) ContinueInCloud(ctx context.Context, actor *store.User, id, en
 	}
 	t := Transfer{From: computerName(), Environment: environment, Harness: e.HarnessID, Title: e.Title, ModeID: e.ModeID, Config: e.Picks,
 		Repo: repo, Base: work.Base, Dir: filepath.ToSlash(work.Dir), Bundle: work.Bundle}
-	if t.Events, t.Images, err = s.conversation(ctx, id, 0); err != nil {
+	if err = s.conversation(ctx, &t, id, 0); err != nil {
 		return nil, err
 	}
 	var res ImportResult

@@ -30,7 +30,7 @@ export function AddToMessage({ session, quote, at }: { session: string; quote: L
   );
 }
 
-const removeCls = "grid size-7 shrink-0 place-items-center rounded-control text-ink-soft transition-colors duration-150 hover:text-ink phone:size-11";
+export const removeCls = "grid size-7 shrink-0 place-items-center rounded-control text-ink-soft transition-colors duration-150 hover:text-ink phone:size-11";
 
 // What goes along, in the message box.
 export function Quotes({ quotes, onRemove }: { quotes: Quote[]; onRemove: (at: number) => void }) {

@@ -46,7 +46,7 @@ export default async function ({ page, url, shot, step, writeState }) {
   for (const m of ["Not this one", "Queued with a picture"]) {
     await box.fill(m);
     if (m.includes("picture")) {
-      await page.getByTestId("image-input").setInputFiles({ name: "dot.png", mimeType: "image/png", buffer: png });
+      await page.getByTestId("file-input").setInputFiles({ name: "dot.png", mimeType: "image/png", buffer: png });
       await page.getByAltText("Image 1").waitFor();
     }
     await box.press("Enter");
@@ -158,15 +158,21 @@ export default async function ({ page, url, shot, step, writeState }) {
   await page.getByRole("link", { name: "Terminal" }).click(); // closes it
   await page.getByLabel("Mode", { exact: true }).selectOption("ask");
   await box.fill("Look at this");
-  await page.getByTestId("image-input").setInputFiles({ name: "dot.png", mimeType: "image/png", buffer: png });
+  await page.getByTestId("file-input").setInputFiles({ name: "dot.png", mimeType: "image/png", buffer: png });
   await page.getByAltText("Image 1").waitFor();
+  for (const [name, body] of [["program.bin", "a\0b"], ["notes.md", "# Notes\nThe door is blue."], ["spec.pdf", "%PDF-1.7\0"]])
+    await page.getByTestId("file-input").setInputFiles({ name, mimeType: "", buffer: Buffer.from(body) });
+  await page.getByRole("button", { name: "Remove spec.pdf" }).waitFor();
+  await page.getByText("program.bin cannot be attached").waitFor({ state: "detached" }); // the next ones were fine
+  await shot("05-files-attached");
   await box.press("Enter");
   await allow.waitFor({ timeout: 30000 });
   if (!(await page.getByAltText("Attached image 1").evaluate((i) => i.complete && i.naturalWidth === 5))) throw new Error("the image is not shown");
   await shot("05-image");
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await page.getByText("Stopped", { exact: true }).waitFor({ timeout: 20000 });
-  step("an image was sent, and Stop stopped the agent");
+  await page.getByTestId("user-message").last().getByText("notes.md").waitFor();
+  step("an image and files were sent, and Stop stopped the agent");
   await page.getByLabel("Mode", { exact: true }).selectOption("yolo");
   await box.fill("Say something with the image gone");
   await box.press("Enter");

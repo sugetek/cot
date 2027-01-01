@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useToast } from "../components/ui";
-import { get, isCloud, post, streamSession, type Command, type Session, type SessionEvent, type Usage } from "./api";
+import { get, isCloud, post, streamSession, type Command, type SentFile, type Session, type SessionEvent, type Usage } from "./api";
 import { useShared } from "./cloud";
 import { useLost } from "./connection";
-import { loadImages } from "./images";
+import { attached, loadAttached } from "./attachments";
 
 // A session's conversation, whatever shows it: its events as a list of items,
 // what the agent waits for, and the actions on it.
@@ -27,7 +27,7 @@ export type EnvChange = { environment: string; setup_script?: string; startup_sc
 export type PlanEntry = { content: string; status: string; priority?: string };
 
 export type Item =
-  | { t: "user"; key: string; text: string; images?: string[] }
+  | { t: "user"; key: string; text: string; images?: string[]; files?: SentFile[] }
   | { t: "agent"; key: string; text: string }
   | { t: "thought"; key: string; text: string }
   | { t: "plan"; key: string; entries: PlanEntry[] }
@@ -121,7 +121,7 @@ function reduce(s: State, e: SessionEvent): State {
       next.live = { ...s.live, thought: s.live.thought + (p.text ?? "") };
       return next;
     case "user.message":
-      push({ t: "user", key, text: p.text, images: p.images });
+      push({ t: "user", key, text: p.text, images: p.images, files: p.files });
       next.planKey = undefined;
       return next;
     case "agent.message":
@@ -357,7 +357,7 @@ export function useConversation(id: string) {
   const retry = useMutation({
     mutationFn: async () => {
       if (queue[0] && !st.items.some((it) => it.t === "turn")) return post(`/sessions/${id}/queue/${queue[0].id}/send`);
-      if (last?.t === "user") await post(`/sessions/${id}/prompt`, { text: last.text, images: await loadImages(id, last.images) });
+      if (last?.t === "user") await post(`/sessions/${id}/prompt`, { text: last.text, ...attached(await loadAttached(id, last)) });
     },
     onSettled: () => { qc.invalidateQueries({ queryKey: ["session", id] }); qc.invalidateQueries({ queryKey: ["sessions"] }); },
     onError: (e) => toast((e as Error).message, "error"),

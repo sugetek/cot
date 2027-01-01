@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 import { del, get, installable, put, type Harness, type Skill } from "../lib/api";
+import { sizeText } from "../lib/attachments";
 import { useMe } from "../lib/hooks";
 import { Button, Card, ConfirmModal, cx, ErrorText, Field, inputCls, textareaCls, Modal, Page, Spinner, timeAgo, useToast, LoadError, RowMenu, SectionTitle } from "../components/ui";
 
@@ -9,7 +10,6 @@ const query = (scope: Skill["scope"], name: string) => new URLSearchParams({ sco
 // The skill's own name rule; the server checks it again.
 const maxZip = 10 << 20; // the server's limit
 
-const size = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.round(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`);
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 function base64(f: File): Promise<string> {
@@ -57,7 +57,7 @@ function SkillModal({ scope, skill, onClose }: { scope: Skill["scope"]; skill?: 
             <p className="text-label">Files</p>
             <ul className="mt-1 max-h-40 overflow-y-auto rounded-tile bg-fill px-3 py-2 font-mono text-code">
               {skill.files.map((f) => (
-                <li key={f.path} className="flex gap-3"><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{f.path}</span><span className="text-ink-soft">{size(f.size)}</span></li>
+                <li key={f.path} className="flex gap-3"><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{f.path}</span><span className="text-ink-soft">{sizeText(f.size)}</span></li>
               ))}
             </ul>
             <p className="mt-1 text-caption text-ink-soft">To change them, upload the skill again as a .zip.</p>
