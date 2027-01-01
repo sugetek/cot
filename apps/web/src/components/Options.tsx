@@ -48,11 +48,11 @@ export function AgentPicker({ harness, disabled, onPick }: { harness?: string; d
   const { all, ready: agents, limit } = useAgents();
   const cur = all.find((h) => h.id === harness);
   if (!cur) return null;
-  if (!agents.some((h) => h.id !== cur.id)) return <span title={cur.display_name} className={cx(quietPillCls, "min-w-0 text-ink-soft")}><BrandMark id={cur.id} className="hidden size-3.5 shrink-0 @max-xl/composer:block" /><span className="truncate @max-xl/composer:sr-only">{cur.display_name}</span></span>;
+  if (!agents.some((h) => h.id !== cur.id)) return <span title={cur.display_name} className={cx(quietPillCls, "min-w-0 text-ink-soft")}><BrandMark id={cur.id} className="hidden size-3.5 shrink-0 @max-xl/composer:block" fallback={<span className="hidden @max-xl/composer:block">{cur.display_name.split(" ")[0]}</span>} /><span className="truncate @max-xl/composer:sr-only">{cur.display_name}</span></span>;
   return (
     <Popover label={`Agent: ${cur.display_name}`} tip={disabled ? "Stop the turn to switch agents" : `${cur.display_name}: switch agents`} disabled={disabled}
       panelClass="bottom-full left-0 mb-2 w-72 max-w-[calc(100vw-3rem)] p-1.5" buttonClass={quietPillCls}
-      button={<><BrandMark id={cur.id} className="size-3.5 shrink-0" /><span className="truncate @max-xl/composer:hidden">{cur.display_name}</span><Chevron open={false} className="rotate-90" /></>}>
+      button={<><BrandMark id={cur.id} className="size-3.5 shrink-0" fallback={<span className="hidden @max-xl/composer:block">{cur.display_name.split(" ")[0]}</span>} /><span className="truncate @max-xl/composer:hidden">{cur.display_name}</span><Chevron open={false} className="rotate-90" /></>}>
       {(close) => (
         <div role="radiogroup" aria-label="Continue with">
           <p className="px-2.5 pt-1 pb-1.5 text-caption text-ink-soft">Continue with</p>

@@ -26,10 +26,12 @@ import (
 // directory, where github.com is a directory of bare repositories.
 type gitEnvironment struct {
 	*env
-	t    *testing.T
-	home string
-	hub  string // <hub>/acme/app.git
-	mu   sync.Mutex
+	t      *testing.T
+	home   string
+	hub    string // <hub>/acme/app.git
+	mu     sync.Mutex
+	execs  sync.WaitGroup
+	closed bool // no more execs; the folders go away
 	// homes are those of forks, by sandbox; all others share home.
 	homes map[string]string
 	prs   []map[string]any
@@ -42,7 +44,13 @@ func newGitEnv(t *testing.T) *gitEnvironment {
 	g := &gitEnvironment{env: setup(t), t: t, home: t.TempDir(), hub: t.TempDir()}
 	g.echoHarness(t)
 	g.environment(t, g.alice, "myapp")
-	t.Cleanup(g.svc.Shutdown)
+	t.Cleanup(func() {
+		g.svc.Shutdown()
+		g.mu.Lock()
+		g.closed = true
+		g.mu.Unlock()
+		g.execs.Wait() // work in the background still writes to the folders
+	})
 	_ = os.WriteFile(filepath.Join(g.home, ".gitconfig"), []byte("[url \""+g.hub+"/\"]\n\tinsteadOf = https://github.com/\n[protocol \"file\"]\n\tallow = always\n"), 0o600)
 	g.sh(`mkdir -p acme other seed
 for r in acme/app acme/web other/app; do git init -q --bare -b main $r.git; done
@@ -64,6 +72,14 @@ git switch -qc dev; echo dev >dev.txt; git add .; git commit -qm dev; git push -
 		return nil
 	}
 	g.fr.ExecHook = func(ref string, req runner.ExecReq) (runner.ExecResult, error) {
+		g.mu.Lock()
+		if g.closed {
+			g.mu.Unlock()
+			return runner.ExecResult{}, context.Canceled
+		}
+		g.execs.Add(1)
+		g.mu.Unlock()
+		defer g.execs.Done()
 		home := g.homeOf(ref)
 		c := exec.Command(req.Command[0], req.Command[1:]...)
 		c.Dir = home
