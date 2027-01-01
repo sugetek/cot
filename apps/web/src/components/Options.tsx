@@ -5,9 +5,9 @@ import { useShared, type Side } from "../lib/cloud";
 import { tip, useCommands } from "../lib/keys";
 import { usageRowCls } from "./rows";
 import { BrandMark } from "./BrandIcon";
-import { blockers, meters, resets, useResets } from "./PlanLimits";
+import { blockers, level, meters, resets, useResets } from "./PlanLimits";
 
-const boxedPickerCls = "flex items-center gap-1.5 rounded-control bg-raised px-3 py-1.5 phone:h-11 text-body text-ink shadow-edge transition-colors duration-150 enabled:hover:bg-fill";
+const boxedPickerCls = "flex items-center gap-1.5 rounded-control bg-raised px-3 py-1.5 phone:h-11 text-body text-ink shadow-field transition-colors duration-150 enabled:hover:bg-fill";
 
 // Model, effort, mode: whatever the agent offers.
 
@@ -48,11 +48,11 @@ export function AgentPicker({ harness, disabled, onPick }: { harness?: string; d
   const { all, ready: agents, limit } = useAgents();
   const cur = all.find((h) => h.id === harness);
   if (!cur) return null;
-  if (!agents.some((h) => h.id !== cur.id)) return <span className={cx(quietPillCls, "text-ink-soft")}>{cur.display_name}</span>;
+  if (!agents.some((h) => h.id !== cur.id)) return <span title={cur.display_name} className={cx(quietPillCls, "min-w-0 text-ink-soft")}><BrandMark id={cur.id} className="hidden size-3.5 shrink-0 @max-xl/composer:block" /><span className="truncate @max-xl/composer:sr-only">{cur.display_name}</span></span>;
   return (
-    <Popover label={`Agent: ${cur.display_name}`} tip={disabled ? "Stop the turn to switch agents" : "Switch agents"} disabled={disabled}
+    <Popover label={`Agent: ${cur.display_name}`} tip={disabled ? "Stop the turn to switch agents" : `${cur.display_name}: switch agents`} disabled={disabled}
       panelClass="bottom-full left-0 mb-2 w-72 max-w-[calc(100vw-3rem)] p-1.5" buttonClass={quietPillCls}
-      button={<><BrandMark id={cur.id} className="size-3.5 shrink-0" /><span className="truncate">{cur.display_name}</span><Chevron open={false} className="rotate-90" /></>}>
+      button={<><BrandMark id={cur.id} className="size-3.5 shrink-0" /><span className="truncate @max-xl/composer:hidden">{cur.display_name}</span><Chevron open={false} className="rotate-90" /></>}>
       {(close) => (
         <div role="radiogroup" aria-label="Continue with">
           <p className="px-2.5 pt-1 pb-1.5 text-caption text-ink-soft">Continue with</p>
@@ -195,7 +195,8 @@ export function ContextMeter({ usage, onCompact, busy, inline }: { inline?: bool
   if (!usage?.size) return null;
   const part = Math.min(1, usage.used / usage.size);
   const pct = Math.round(part * 100);
-  const color = part > 0.85 ? "text-danger-text" : part > 0.65 ? "text-warning-text" : "text-ink-medium";
+  const at = level(pct);
+  const color = at === "danger" ? "text-danger-text" : at === "warning" ? "text-warning-text" : "text-ink-medium";
   const r = 7;
   const len = 2 * Math.PI * r;
   const ring = (size: string) => (
@@ -213,16 +214,16 @@ export function ContextMeter({ usage, onCompact, busy, inline }: { inline?: bool
           <span className="block truncate text-caption text-ink-soft">{tokens(usage.used)} of {tokens(usage.size)}</span>
         </span>
         {onCompact && <Button size="sm" disabled={busy} {...tip("Summarize the conversation to free context")} onClick={onCompact}>Compact</Button>}
-        <span className={cx("w-9 text-right text-caption tabular-nums", part > 0.65 ? color : "text-ink-soft")}>{pct}%</span>
+        <span className={cx("w-9 text-right text-caption tabular-nums", at !== "ok" ? color : "text-ink-soft")}>{pct}%</span>
       </div>
     );
   }
   return (
-    <Popover testId="context" label={`Context ${pct}% used`} panelClass="right-0 bottom-full mb-2 w-max max-w-72 p-3.5"
+    <Popover testId="context" label={`Context ${pct}% used`} tip={`Context: ${pct}% used`} panelClass="right-0 bottom-full mb-2 w-max max-w-72 p-3.5"
       buttonClass="flex items-center gap-1.5 rounded-control px-2 py-1 text-caption text-ink-soft tabular-nums transition-colors duration-150 hover:bg-fill hover:text-ink"
       button={<>
         {ring("size-3.5")}
-        {pct}% context
+        <span className="whitespace-nowrap @max-3xl/composer:hidden">{pct}% context</span>
       </>}>
       {(close) => (
         <>

@@ -36,7 +36,7 @@ export function SidePanel({ width, change, full, className, children }: {
   children: ReactNode;
 }) {
   return (
-    <section data-side-panel className={cx("relative min-h-0 min-w-0 border-line bg-canvas", full ? "isolate border-t pb-16" : "border-l", className)}>
+    <section data-side-panel className={cx("relative min-h-0 min-w-0 border-line bg-canvas", full ? "isolate border-t pb-(--chat-space,4rem)" : "border-l", className)}>
       {!full && <div role="separator" aria-orientation="vertical" aria-label="Resize side panel" tabIndex={0}
         aria-valuenow={Math.round(width)} aria-valuemin={25} aria-valuemax={75} title="Drag to resize, double-click to reset"
         // Wider than the line, to be easy to grab.
@@ -55,7 +55,7 @@ export function SidePanel({ width, change, full, className, children }: {
         <span className="absolute top-1/2 left-1/2 h-8 w-0.75 -translate-1/2 rounded-pill bg-ink-soft opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 group-active:opacity-100" />
       </div>}
       {/* Lines its top row up with the header beside it. */}
-      <div className={cx("h-full", !full && "pt-1")}>{children}</div>
+      <div className={cx("flex h-full flex-col *:last:min-h-0 *:last:flex-1", !full && "pt-1")}>{children}</div>
     </section>
   );
 }

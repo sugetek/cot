@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useToast } from "../components/ui";
 import { get, post, type Changes, type Session } from "./api";
 import { commentsMessage, type Comment } from "./comments";
 import { useDraft } from "./draft";
+import { parsePatch } from "./patch";
 
 // Reading what a session changed, and commenting on it. Layouts only draw it.
 
@@ -25,6 +26,8 @@ export function useChanges(s: Session, onSent?: () => void) {
   const reload = () => qc.invalidateQueries({ queryKey: ["changes", s.id] });
   const busy = s.status === "running" || s.status === "waiting_permission" || s.status === "starting";
   const repos = q.data?.repos ?? [];
+  const files = useMemo(() => (q.data?.repos ?? []).map((r) => parsePatch(r.patch)), [q.data]); // of each repository
+  const count = files.reduce((n, l) => n + l.length, 0);
   const toast = useToast();
   const [comments, setComments] = useDraft<Comment[]>(`review.${s.id}`, []);
   const review: Review = {
@@ -42,5 +45,5 @@ export function useChanges(s: Session, onSent?: () => void) {
     },
     onError: (e) => toast((e as Error).message, "error"),
   });
-  return { q, repos, scope, setScope, reload, review, send, discard: () => setComments([]) };
+  return { q, repos, files, count, scope, setScope, reload, review, send, discard: () => setComments([]) };
 }

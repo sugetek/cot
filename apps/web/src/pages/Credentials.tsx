@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useLocation, useNavigate } from "react-router";
 import { del, get, post, put, type AuthStatus, type HarnessOptions } from "../lib/api";
 import { BrandIcon } from "../components/BrandIcon";
 import { PlanMeters, useResets } from "../components/PlanLimits";
 import { Terminal } from "../components/Terminal";
 import { modelChoices, useAgents } from "../components/Options";
-import { Badge, barCls, Button, quietSelectCls, ConfirmModal, ErrorText, Inline, inputCls, menuItemCls, Modal, Page, Popover, Spinner, timeAgo, useToast } from "../components/ui";
+import { Badge, barCls, Button, quietSelectCls, ConfirmModal, ErrorText, Inline, inputCls, Modal, Page, Spinner, timeAgo, useToast, LoadError, RowMenu, SectionTitle } from "../components/ui";
 
 type Conn = NonNullable<AuthStatus["connection"]>;
 
@@ -28,16 +29,8 @@ function meta(h: AuthStatus, c: Conn) {
   return c.account_label ? s : s.charAt(0).toUpperCase() + s.slice(1); // an account keeps its own case
 }
 
-function Dots() {
-  return (
-    <svg className="size-3.5" viewBox="0 0 14 14" fill="currentColor" aria-hidden>
-      <circle cx="2.5" cy="7" r="1.25" /><circle cx="7" cy="7" r="1.25" /><circle cx="11.5" cy="7" r="1.25" />
-    </svg>
-  );
-}
-
 // How to connect: the provider's own instructions, its sign-in, and a token field.
-function ConnectModal({ h, replace, signIn, onClose }: { h: AuthStatus; replace?: boolean; signIn: () => void; onClose: () => void }) {
+export function ConnectModal({ h, replace, signIn, onClose }: { h: AuthStatus; replace?: boolean; signIn: () => void; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [token, setToken] = useState("");
@@ -94,16 +87,12 @@ function Row({ h, c, signIn, replace }: { h: AuthStatus; c: Conn; signIn: () => 
       </div>
       {/* Only a broken one asks for it; otherwise it waits in the menu. */}
       {broken(c) && <Button size="sm" variant="primary" onClick={h.login_cmd ? signIn : replace}>Reconnect</Button>}
-      <Popover label={`More for ${h.display_name}`} panelClass="top-full right-0 mt-1 w-44 p-1.5" buttonClass="grid size-7 phone:size-11 place-items-center rounded-control text-ink-soft transition-colors duration-150 hover:bg-fill hover:text-ink" button={<Dots />}>
-        {(close) => (
-          <>
-            {!broken(c) && <button className={menuItemCls} onClick={() => { close(); (h.login_cmd ? signIn : replace)(); }}>Reconnect</button>}
-            {h.checkable && <button className={menuItemCls} disabled={check.isPending} onClick={() => { close(); check.mutate(); }}>Check again</button>}
-            {tokenBased && h.login_cmd && <button className={menuItemCls} onClick={() => { close(); replace(); }}>Replace token</button>}
-            <button className={menuItemCls} onClick={() => { close(); setRemoving(true); }}>Disconnect</button>
-          </>
-        )}
-      </Popover>
+      <RowMenu label={`More for ${h.display_name}`} items={[
+        !broken(c) && { label: "Reconnect", run: h.login_cmd ? signIn : replace },
+        h.checkable && { label: "Check again", disabled: check.isPending, run: () => check.mutate() },
+        tokenBased && !!h.login_cmd && { label: "Replace token…", run: replace },
+        { label: "Disconnect…", danger: true, run: () => setRemoving(true) },
+      ]} />
       {removing && (
         <ConfirmModal title={`Disconnect ${h.display_name}?`} action="Disconnect" onClose={() => setRemoving(false)}
           run={() => del(`/auth/${h.id}`).then(() => qc.invalidateQueries({ queryKey: ["auth"] }))}>
@@ -114,7 +103,7 @@ function Row({ h, c, signIn, replace }: { h: AuthStatus; c: Conn; signIn: () => 
   );
 }
 
-// The agent's own sign-in, in a temporary sandbox that Cot deletes after it.
+// The agent's own sign-in, on a temporary machine that Cot deletes after it.
 function SignIn({ h, onClose }: { h: AuthStatus; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -140,6 +129,11 @@ export function CredentialsPage() {
   useResets(q.data);
   const [signingIn, setSigningIn] = useState<AuthStatus | null>(null);
   const [connecting, setConnecting] = useState<{ h: AuthStatus; replace?: boolean } | null>(null);
+  // The first page sends its "Sign in" here, and gets the user back after it.
+  const nav = useNavigate();
+  const wanted = (useLocation().state as { signIn?: string } | null)?.signIn;
+  const first = wanted && q.data?.find((h) => h.id === wanted);
+  if (first) return <SignIn h={first} onClose={() => nav(-1)} />;
   if (signingIn) return <SignIn h={signingIn} onClose={() => setSigningIn(null)} />;
   const all = q.data ?? [];
   // What needs fixing comes first.
@@ -148,7 +142,7 @@ export function CredentialsPage() {
   return (
     <Page title="Credentials" subtitle="Logins and keys for your agents. Only your own sessions use them.">
       {q.isLoading && <Spinner />}
-      <ErrorText error={q.error} />
+      <LoadError what="The credentials" error={q.error} retry={q.refetch} />
       {connected.length > 0 && (
         <div className="rounded-tile bg-raised shadow-hairline">
           {connected.map((h) => (
@@ -161,7 +155,7 @@ export function CredentialsPage() {
         { name: "Keys and tools", title: connected.length ? "Add a key or tool" : "Connect a key or tool", list: rest.filter((h) => !h.acp_command) },
       ].map((g) => g.list.length > 0 && (
         <section key={g.name}>
-          <h2 className="mt-6 mb-2 text-label text-ink-soft">{g.title}</h2>
+          <SectionTitle className="mt-6">{g.title}</SectionTitle>
           <div className="flex flex-wrap gap-2">
             {g.list.map((h) => (
               <button key={h.id} type="button" onClick={() => setConnecting({ h })}
@@ -203,6 +197,8 @@ function Fallback() {
     onError: (e) => toast((e as Error).message, "error"),
   });
   if (q.isLoading || loading) return null;
+  // With one agent there is nothing to continue with.
+  if (!q.data?.on && ready.filter((h) => h.strategy !== "none").length < 2) return null;
   const cur = (save.isPending ? save.variables : q.data) ?? { on: false, agents: [] };
   const list = cur.agents;
   const continuing = cur.on;
@@ -217,8 +213,7 @@ function Fallback() {
   const iconCls = "grid size-7 phone:size-11 place-items-center rounded-code text-ink-soft transition-colors duration-150 enabled:hover:bg-fill enabled:hover:text-ink disabled:opacity-30";
   return (
     <section className="mt-8" aria-labelledby="fallback-title">
-      <h2 id="fallback-title" className="text-title">When a limit runs out</h2>
-      <p className="mt-0.5 mb-3 text-caption text-ink-soft">Continue with another agent when one's plan limit is used up. Sessions and automations both follow this.</p>
+      <SectionTitle id="fallback-title" hint="Continue with another agent when one's plan limit is used up. Sessions and automations both follow this.">When a limit runs out</SectionTitle>
       <ErrorText error={q.error} />
       <div className="space-y-2">
         <label className="flex items-center gap-2">

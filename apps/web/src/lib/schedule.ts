@@ -1,3 +1,8 @@
+// Every time of day in Cot: with or without AM and PM, as the browser's
+// language writes it.
+export const clock = { hour: "numeric", minute: "2-digit" } as const;
+const clockText = (time: string) => { const { h, m } = hm(time); return new Date(2000, 0, 1, h, m).toLocaleTimeString(undefined, clock); };
+
 // Schedules as people pick them, and the cron expressions Cot stores.
 
 export type Every = "hour" | "day" | "weekdays" | "week" | "custom";
@@ -46,18 +51,18 @@ export function describe(cron: string): string {
   const p = fromCron(cron);
   switch (p.every) {
     case "hour": return p.minute === 0 ? "Every hour" : `Every hour at :${pad(p.minute)}`;
-    case "day": return `Every day at ${p.time}`;
-    case "weekdays": return `Weekdays at ${p.time}`;
-    case "week": return `${days[p.day]}s at ${p.time}`;
+    case "day": return `Every day at ${clockText(p.time)}`;
+    case "weekdays": return `Weekdays at ${clockText(p.time)}`;
+    case "week": return `${days[p.day]}s at ${clockText(p.time)}`;
     default: return cron;
   }
 }
 
 export const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
-// A run time in the automation's own zone, such as "Mon 14 Dec, 09:00".
+// A run time in the automation's own zone, such as "Mon, 14 Dec, 09:00".
 export function runTime(iso: string, zone: string): string {
-  return new Intl.DateTimeFormat(undefined, { timeZone: zone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+  return new Intl.DateTimeFormat(undefined, { timeZone: zone, weekday: "short", day: "numeric", month: "short", ...clock }).format(new Date(iso));
 }
 
 // When a run started, in the reader's zone: "Yesterday at 19:56".
@@ -66,5 +71,5 @@ export function startedAt(iso: string): string {
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const ago = Math.round((day(now) - day(d)) / 86_400_000);
   const date = ago === 0 ? "Today" : ago === 1 ? "Yesterday" : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-  return `${date} at ${d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`;
+  return `${date} at ${d.toLocaleTimeString(undefined, { ...clock })}`;
 }

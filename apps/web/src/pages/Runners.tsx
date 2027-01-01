@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { del, get, post, put, type PendingRunner, type Runner, type RunnerInvite, type User } from "../lib/api";
-import { Badge, Button, Card, ConfirmModal, CopyButton, Empty, ErrorText, Field, inputCls, Modal, Page, Spinner, timeAgo, useToast } from "../components/ui";
+import { clock } from "../lib/schedule";
+import { Badge, Button, Card, ConfirmModal, CopyButton, Empty, ErrorText, Field, inputCls, Modal, Page, Spinner, timeAgo, useToast, LoadError, RowMenu, SectionTitle } from "../components/ui";
 
 // Who may use a runner: everyone, or the users ticked.
 function UsersChoice({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
@@ -112,12 +113,12 @@ export function RunnersPage() {
   return (
     <Page title="Runners" subtitle="The machines that run sessions." actions={<Button variant="primary" onClick={() => setAdding(true)}>Add runner</Button>}>
       {q.isLoading && <Spinner />}
-      <ErrorText error={q.error} />
+      <LoadError what="The runners" error={q.error} retry={q.refetch} />
       {q.data && (
         <Card className="divide-y divide-line">
           {q.data.map((r) => (
-            <div key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-              <div className="min-w-0 flex-1 basis-60">
+            <div key={r.id} className="flex items-center gap-3 py-3 pr-2 pl-4">
+              <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-label">{r.mode === "embedded" ? "This machine" : r.name}</span>
                   <Badge status={r.status} tone={r.status === "online" ? "success" : "danger"} />
@@ -129,10 +130,7 @@ export function RunnersPage() {
                 {r.status !== "online" && r.error && <p className="mt-1 text-caption text-danger-text">{r.error}</p>}
               </div>
               {r.mode === "remote" && (
-                <div className="flex gap-1.5">
-                  <Button size="sm" variant="ghost" onClick={() => setAccess(r)}>Access</Button>
-                  <Button size="sm" variant="ghost" onClick={() => setRemoving(r)}>Remove</Button>
-                </div>
+                <RowMenu label={`More for ${r.name}`} items={[{ label: "Access…", run: () => setAccess(r) }, { label: "Remove…", danger: true, run: () => setRemoving(r) }]} />
               )}
             </div>
           ))}
@@ -140,17 +138,17 @@ export function RunnersPage() {
       )}
       {!!pending.data?.length && (
         <section className="mt-6">
-          <h2 className="mb-2 text-title">Waiting to join</h2>
+          <SectionTitle>Waiting to join</SectionTitle>
           <Card className="divide-y divide-line">
             {pending.data.map((p) => (
-              <div key={p.name} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-                <div className="min-w-0 flex-1 basis-60">
+              <div key={p.name} className="flex items-center gap-3 py-3 pr-2 pl-4">
+                <div className="min-w-0 flex-1">
                   <span className="text-label">{p.name}</span>
                   <p className="mt-0.5 text-caption text-ink-soft">
-                    {[`invited by ${p.created_by}`, p.users?.length ? `for ${p.users.join(", ")}` : "for everyone", `the join command works until ${new Date(p.expires_at).toLocaleString()}`].join(" · ")}
+                    {[`invited by ${p.created_by}`, p.users?.length ? `for ${p.users.join(", ")}` : "for everyone", `the join command works until ${new Date(p.expires_at).toLocaleTimeString(undefined, clock)}`].join(" · ")}
                   </p>
                 </div>
-                <Button size="sm" variant="ghost" onClick={() => setCancelling(p.name)}>Cancel invitation</Button>
+                <RowMenu label={`More for ${p.name}`} items={[{ label: "Cancel invitation…", danger: true, run: () => setCancelling(p.name) }]} />
               </div>
             ))}
           </Card>

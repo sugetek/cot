@@ -59,7 +59,7 @@ export function ContinueModal({ s, onClose }: { s: Session; onClose: () => void 
       <div className="space-y-4">
         {cloud.isLoading ? <Spinner /> : !ready ? (
           <>
-            <p>{cloud.data?.state === "error" ? cloud.data.error : cloud.data?.state === "signin" ? "Your sign-in to the server has ended." : "Connect your Cot server first. The session then goes on there, in a sandbox, also while this computer is off."}</p>
+            <p>{cloud.data?.state === "error" ? cloud.data.error : cloud.data?.state === "signin" ? "Your sign-in to the server has ended." : "Connect your Cot server first. The session then goes on there, also while this computer is off."}</p>
             <div className="flex justify-end"><Link className="link" to={settingsLink("cloud")} onClick={onClose}>Open the cloud settings</Link></div>
           </>
         ) : (

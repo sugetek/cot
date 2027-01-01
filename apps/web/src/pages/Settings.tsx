@@ -6,7 +6,7 @@ import { devUser, get, post } from "../lib/api";
 import { useLocal } from "../lib/cloud";
 import { useMe, useUIConfig } from "../lib/hooks";
 import { setThemeChoice, themeChoice, type ThemeChoice } from "../lib/theme";
-import { Button, Card, cx, ErrorText, inputCls, Kbd, Modal, Page, pillSelectCls, Spinner, useToast } from "../components/ui";
+import { Button, Card, cx, ErrorText, inputCls, Kbd, Modal, Page, pillSelectCls, SectionTitle, Spinner, useToast, textLinkCls } from "../components/ui";
 import { runCommand, shortcuts } from "../lib/keys";
 import { usePhone } from "../phone/layout";
 import { AuditPage } from "./Audit";
@@ -162,7 +162,7 @@ function NotifySelect() {
     : blocked ? "Your browser blocks them. Allow notifications for this page in its settings."
     : choice !== "off" && closed ? "In this browser, also while Cot is closed."
     : choice !== "off" ? "In this browser, while Cot is open in it."
-    : "When a session finishes or needs your approval. This browser only.";
+    : "When a session finishes, fails or needs approval. This browser only.";
   return (
     <Row label="Notifications" hint={hint}>
       <select aria-label="Notifications" className={pillSelectCls} value={choice} disabled={blocked}
@@ -241,7 +241,7 @@ function VersionRow() {
   const hint = st.updating ? `Updating to ${st.updating}. Cot restarts when it is done, in a minute or two.`
     : source ? "Built from source: update it with git."
     : st.error ? st.error
-    : st.available ? <>{st.latest} is out{st.url && <>: <a className="underline" href={st.url} target="_blank" rel="noreferrer">what's new</a></>}.{!st.can_update && " On the machine that runs Cot, run:"}</>
+    : st.available ? <>{st.latest} is out{st.url && <>: <a className={textLinkCls} href={st.url} target="_blank" rel="noreferrer">what's new</a></>}.{!st.can_update && " On the machine that runs Cot, run:"}</>
     : "Up to date.";
   return (
     <>
@@ -299,7 +299,7 @@ export function GeneralSettings() {
         </Card>
         {u && (
           <section>
-            <h2 className="mb-2 text-title">Account</h2>
+            <SectionTitle>Account</SectionTitle>
             <Card className="divide-y divide-line">
               <Row label="Signed in as" hint={u.role === "admin" ? "Admin: you manage users and see the audit log." : "Member."}>
                 <span className="text-ink-soft">{u.display_name && u.display_name !== u.id ? `${u.display_name} (${u.id})` : u.id}</span>

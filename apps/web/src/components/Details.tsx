@@ -96,7 +96,7 @@ export function Details({ s, related, usageRef, onContinue, onBring }: { s: Sess
     <aside aria-label="Details" className="h-fit max-h-full glass" data-testid="details">
       <div className="p-1.5" data-testid="where">
         {s.folder ? <div className={rowCls} title={s.folder}><RepoIcon /><span className="truncate">{baseName(s.folder)}</span><span className="ml-auto shrink-0 text-caption text-ink-soft">This computer</span></div>
-          : s.environment ? <SharedLink to={environmentLink(s.environment)} className={rowCls} {...tip("Environment settings")}><BoxIcon /><span className="truncate">{s.environment}</span>{cloud && <span className="ml-auto shrink-0 text-caption text-ink-soft">Cloud</span>}</SharedLink>
+          : s.environment ? <SharedLink to={environmentLink(s.environment)} className={rowCls} {...tip("Environment settings")}><BoxIcon /><span className="truncate">{s.environment} <span className="text-ink-soft">environment</span></span>{cloud && <span className="ml-auto shrink-0 text-caption text-ink-soft">Cloud</span>}</SharedLink>
           : <div className={cx(rowCls, "text-ink-soft")}><BoxIcon />Environment deleted</div>}
         {!s.folder && s.repos?.map((r) => <div key={r} className={rowCls} title={r}><RepoIcon /><span className="truncate">{r}</span></div>)}
         {branch && (

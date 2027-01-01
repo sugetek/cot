@@ -29,6 +29,7 @@
   --color-on-ink: #fafafa;
   --color-line: #e4e4e7;
   --color-edge: #d4d4d8;
+  --color-field: #8f8f98;
   --color-fill: #18181b0a;
   --color-fill-hover: #18181b14;
   --color-scrim: #09090b52;
@@ -39,6 +40,7 @@
   --color-machine-ink-soft: #63636c;
   --color-machine-line: #e4e4e7;
   --color-live: #10b981;
+  --color-waiting: #d97706;
   --color-success-text: #047857;
   --color-success-tint: #10b9811f;
   --color-warning-text: #a8460b;
@@ -99,6 +101,7 @@
 
   --shadow-hairline: inset 0 0 0 1px var(--color-line);
   --shadow-edge: inset 0 0 0 1px var(--color-edge);
+  --shadow-field: inset 0 0 0 1px var(--color-field);
   --shadow-machine: inset 0 0 0 1px var(--color-machine-line);
   --shadow-float: 0 0 0 1px var(--color-line), 0 12px 32px -8px var(--float);
 
@@ -109,8 +112,8 @@
     from { translate: 0 100%; }
   }
   @keyframes live {
-    0%, 50%, 100% { opacity: 0.3; }
-    25% { opacity: 0.85; }
+    0%, 50%, 100% { opacity: 0.6; }
+    25% { opacity: 1; }
   }
 }
 
@@ -156,6 +159,7 @@
   --color-on-ink: #0a0a0a;
   --color-line: #ffffff1a;
   --color-edge: #ffffff29;
+  --color-field: #6b6b6b;
   --color-fill: #ffffff12;
   --color-fill-hover: #ffffff1f;
   --color-scrim: #000000a6;
@@ -166,6 +170,7 @@
   --color-machine-ink-soft: #a3a3a3;
   --color-machine-line: #ffffff1a;
   --color-live: #34d399;
+  --color-waiting: #fbbf24;
   --color-success-text: #34d399;
   --color-success-tint: #10b98126;
   --color-warning-text: #fbbf24;
@@ -216,6 +221,10 @@
   button:disabled, select:disabled { cursor: not-allowed; }
   ::placeholder { color: var(--color-ink-soft); opacity: 1; }
   :focus-visible { outline: 1px solid var(--color-ink-soft); outline-offset: 1px; }
+  /* What is there, not how it looks: "===" stays three characters. */
+  :is(code, pre, kbd, .font-mono, .on-machine, .xterm, .cm-editor) { font-variant-ligatures: none; }
+  /* Without a connection nobody knows whether anything still runs. */
+  :root[data-offline] .animate-live { animation: none; opacity: 0.6; }
   .on-machine :focus-visible { outline-color: var(--color-machine-ink); outline-offset: -1px; }
   .on-machine .off-machine :focus-visible { outline-color: var(--color-ink-soft); outline-offset: 1px; }
   input:is([type="checkbox"], [type="radio"]) { accent-color: var(--color-action); }

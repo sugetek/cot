@@ -3,8 +3,10 @@ import { Link } from "react-router";
 import { Attachments } from "../components/Attachments";
 import { optionList } from "../components/Options";
 import { RepoChip, RepoList, pickKey } from "../components/RepoPicker";
+import { FirstRun, useFirstRun } from "../components/FirstRun";
+import { StorageFull } from "../components/Storage";
 import { SharedLink } from "../components/SharedLink";
-import { cx, ErrorText, Inline, sendCls, SendIcon, Spinner } from "../components/ui";
+import { cx, ErrorText, Inline, sendCls, SendIcon, Spinner, textLinkCls } from "../components/ui";
 import type { Harness } from "../lib/api";
 import { SideContext } from "../lib/cloud";
 import { modeChoices, type NewSession } from "../lib/newSession";
@@ -23,6 +25,7 @@ export function NewSessionSheet({ n, onClose }: { n: NewSession; onClose: () => 
   const { both, side, setSide, local, unlinked, away, trouble, at, envs, env, setEnv, repos, setRepos,
     agents, agent, setAgent, connected, options, config, setConfig, mode, setMode, prompt, setPrompt, img, ready, start, submit } = n;
   const [sheet, setSheet] = useState<"repos" | "more" | null>(null);
+  const first = useFirstRun() && !!agent && !connected(agent);
   const box = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
   useGrow(box, 200);
@@ -38,7 +41,7 @@ export function NewSessionSheet({ n, onClose }: { n: NewSession; onClose: () => 
           {!unlinked && !away && <ErrorText error={n.error} />}
           {local ? <div className="px-2 pb-2"><FolderPlace n={n} /></div>
             : unlinked ? <p className="px-3 pb-2 text-ink-soft">Sessions in the cloud run on your Cot server, also while this computer is off. <Link className="link" to={settingsLink("cloud")}>Connect your server</Link> first.</p>
-            : away ? <p className="px-3 pb-2 text-warning-text">{trouble} <Link className="underline underline-offset-2" to={settingsLink("cloud")}>Open the cloud settings</Link></p>
+            : away ? <p className="px-3 pb-2 text-warning-text">{trouble} <Link className={textLinkCls} to={settingsLink("cloud")}>Open the cloud settings</Link></p>
             : (
               <>
                 <Row label="Repositories" note={repoNote} more onClick={() => setSheet("repos")} />
@@ -57,10 +60,11 @@ export function NewSessionSheet({ n, onClose }: { n: NewSession; onClose: () => 
             </div>
           </div>
           <ImageInput input={files} onFiles={img.add} />
-          {agent && n.signedIn && !connected(agent) && (
-            <p className="px-3 pt-2 text-warning-text">{agent.display_name} is not connected. <SharedLink className="underline underline-offset-2" to={settingsLink("credentials")}>Connect it</SharedLink> first.</p>
+          {first ? <FirstRun className="px-3 pt-3" /> : agent && n.signedIn && !connected(agent) && (
+            <p className="px-3 pt-2 text-warning-text">{agent.display_name} is not connected. <SharedLink className={textLinkCls} to={settingsLink("credentials")}>Connect it</SharedLink> first.</p>
           )}
-          {!local && agent?.strategy === "dir_mount_rw" && !n.hasLogin(agent.id) && <p className="px-3 pt-2 text-ink-soft">First time with {agent.display_name}? <Inline text={agent.login_hint ?? ""} /></p>}
+          {!first && !local && agent?.strategy === "dir_mount_rw" && !n.hasLogin(agent.id) && <p className="px-3 pt-2 text-ink-soft">First time with {agent.display_name}? <Inline text={agent.login_hint ?? ""} /></p>}
+          {!both && <StorageFull className="px-3 pt-2" />}
           <div className="pt-2 empty:hidden"><ErrorText error={start.error ?? img.error} /></div>
         </form>
         {sheet === "repos" && (
@@ -77,7 +81,7 @@ export function NewSessionSheet({ n, onClose }: { n: NewSession; onClose: () => 
           <Sheet title="Agent and options" heading onClose={() => setSheet(null)}>
             <SelectRow label="Agent" value={agent?.id} onChange={setAgent} options={agents.map((h) => ({ value: h.id, name: `${name(h)}${connected(h) ? "" : " (not connected)"}`, short: name(h) }))} />
             {options ? <OptionRows config={options.config} values={config} modes={modes} mode={mode} onConfig={(id, v) => setConfig((c) => ({ ...c, [id]: v }))} onMode={setMode} />
-              : n.optionsKnown && agent && <><Divider /><p className="px-3 py-2 text-ink-soft">Models load after you start the session.</p></>}
+              : n.optionsKnown && agent && connected(agent) && <><Divider /><p className="px-3 py-2 text-ink-soft">Models load after you start the session.</p></>}
           </Sheet>
         )}
       </Sheet>

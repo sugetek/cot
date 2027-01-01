@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 import { del, get, installable, put, type Harness, type Skill } from "../lib/api";
 import { useMe } from "../lib/hooks";
-import { Button, Card, ConfirmModal, cx, ErrorText, Field, inputCls, textareaCls, Modal, Page, Spinner, timeAgo, useToast } from "../components/ui";
+import { Button, Card, ConfirmModal, cx, ErrorText, Field, inputCls, textareaCls, Modal, Page, Spinner, timeAgo, useToast, LoadError, RowMenu, SectionTitle } from "../components/ui";
 
 const query = (scope: Skill["scope"], name: string) => new URLSearchParams({ scope, name }).toString();
 
@@ -35,7 +35,7 @@ function SkillModal({ scope, skill, onClose }: { scope: Skill["scope"]; skill?: 
   });
   const badName = name.trim() !== "" && !validName(name.trim());
   return (
-    <Modal title={skill ? `Edit ${skill.name}` : scope === "global" ? "Add a skill for everyone" : "Add a skill"} onClose={onClose}>
+    <Modal title={skill ? `Edit ${skill.name}` : scope === "global" ? "Add skill for everyone" : "Add skill"} onClose={onClose}>
       <form className="space-y-4" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         {!skill && (
           <Field label="Name" hint={badName ? "Lowercase letters, digits and single hyphens." : undefined}>
@@ -90,27 +90,24 @@ function Group({ title, hint, scope, skills, editable, replaced, empty }: {
     onSuccess: (s) => { qc.invalidateQueries({ queryKey: ["skills"] }); toast(`${s.name} uploaded`); },
   });
   return (
-    <Card className="p-4">
-      <div className="flex items-center gap-2">
-        <h2 className="text-title">{title}</h2>
-        {editable && (
-          <span className="ml-auto flex gap-1">
-            <Button size="sm" variant="ghost" busy={upload.isPending} aria-label={`Upload a skill: ${title}`} title="A .zip with SKILL.md and the files it uses"
-              onClick={() => { upload.reset(); input.current?.click(); }}>Upload .zip</Button>
-            <Button size="sm" aria-label={`Add a skill: ${title}`} onClick={() => setEditing({})}>New skill</Button>
-            <input ref={input} type="file" hidden accept=".zip,application/zip" data-testid={`skill-zip-${scope}`}
-              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) upload.mutate(f); }} />
-          </span>
-        )}
-      </div>
-      <p className="mt-1 text-ink-soft">{hint}</p>
-      {upload.error != null && <div className="mt-3"><ErrorText error={upload.error} /></div>}
-      {skills.length === 0 && empty && <p className="mt-3 text-caption text-ink-soft">{empty}</p>}
+    <section>
+      <SectionTitle hint={hint} action={editable && (
+        <span className="flex gap-1">
+          <Button size="sm" variant="ghost" busy={upload.isPending} aria-label={`Upload a skill: ${title}`} title="A .zip with SKILL.md and the files it uses"
+            onClick={() => { upload.reset(); input.current?.click(); }}>Upload .zip</Button>
+          <Button size="sm" aria-label={`Add skill: ${title}`} onClick={() => setEditing({})}>Add skill</Button>
+          <input ref={input} type="file" hidden accept=".zip,application/zip" data-testid={`skill-zip-${scope}`}
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) upload.mutate(f); }} />
+        </span>
+      )}>{title}</SectionTitle>
+      {upload.error != null && <div className="mb-3"><ErrorText error={upload.error} /></div>}
+      <Card>
+      {skills.length === 0 && empty && <p className="px-4 py-3 text-caption text-ink-soft">{empty}</p>}
       {skills.length > 0 && (
-        <ul className="mt-3 divide-y divide-line">
+        <ul className="divide-y divide-line">
           {skills.map((s) => (
-            <li key={s.name} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2 first:pt-0 last:pb-0">
-              <div className="min-w-0 flex-1 basis-64">
+            <li key={s.name} className="flex items-start gap-3 py-2.5 pr-2 pl-4">
+              <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   <span className="font-mono text-code [overflow-wrap:anywhere]">{s.name}</span>
                   {replaced?.has(s.name) && <span className="text-caption text-ink-soft">replaced by yours</span>}
@@ -121,16 +118,12 @@ function Group({ title, hint, scope, skills, editable, replaced, empty }: {
                   {s.files.length > 0 && ` · ${plural(s.files.length, "file")}`}
                 </p>
               </div>
-              {editable && (
-                <span className="flex gap-1">
-                  <Button size="sm" variant="ghost" aria-label={`Edit ${s.name}`} onClick={() => setEditing({ skill: s })}>Edit</Button>
-                  <Button size="sm" variant="ghost" aria-label={`Delete ${s.name}`} onClick={() => setRemoving(s.name)}>Delete</Button>
-                </span>
-              )}
+              {editable && <RowMenu label={`More for ${s.name}`} items={[{ label: "Edit…", run: () => setEditing({ skill: s }) }, { label: "Delete…", danger: true, run: () => setRemoving(s.name) }]} />}
             </li>
           ))}
         </ul>
       )}
+      </Card>
       {editing && <SkillModal scope={scope} skill={editing.skill} onClose={() => setEditing(null)} />}
       {removing && (
         <ConfirmModal title={`Delete ${removing}?`} action="Delete" onClose={() => setRemoving(null)}
@@ -138,7 +131,7 @@ function Group({ title, hint, scope, skills, editable, replaced, empty }: {
           {scope === "global" ? "Nobody's sessions get it when they next start." : "Your sessions no longer get it when they next start."}
         </ConfirmModal>
       )}
-    </Card>
+    </section>
   );
 }
 
@@ -156,9 +149,9 @@ export function SkillsPage() {
       Playbooks the agent loads when a task calls for one, such as how to write release notes.
       {agents.length > 0 && <span className="mt-1 block text-caption">Used by {list(agents)}.</span>}
     </>}>
-      <div className="space-y-2.5">
+      <div className="space-y-6">
         {q.isLoading && <Spinner />}
-        <ErrorText error={q.error ?? harnesses.error} />
+        <LoadError what="The skills" error={q.error ?? harnesses.error} retry={() => Promise.all([q.refetch(), harnesses.refetch()])} />
         {q.data && (
           <>
             <Group title="Yours" hint="Only in your sessions. One with the same name as a shared skill replaces it." scope="personal"
