@@ -270,6 +270,9 @@
 
   .link { color: var(--color-ink); text-decoration: underline; text-underline-offset: 2px; }
 
+  /* The passage that a reply is written for, while the field has the selection. */
+  ::highlight(reply) { background-color: color-mix(in srgb, var(--color-action) 30%, transparent); }
+
   .markdown { overflow-wrap: anywhere; text-wrap: pretty; }
   /* Text keeps a readable measure; code and tables use the full width. */
   .markdown :is(p, ul, ol, blockquote, h1, h2, h3, h4) { max-width: 72ch; }

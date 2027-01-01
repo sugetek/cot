@@ -8,6 +8,7 @@ import { ForkModal } from "../components/Fork";
 import { BringBackModal, ContinueModal, MovedBar } from "../components/Handoff";
 import { Announcer, BrokenNotice, Messages } from "../components/Messages";
 import { ContextMeter, optionList, useAgents } from "../components/Options";
+import { Selectable } from "../components/Reply";
 import { PlanMeter } from "../components/PlanLimits";
 import { DeleteSessionModal, RenameModal } from "../components/SessionDialogs";
 import { filesFreed, FreedPanel } from "../components/Storage";
@@ -116,7 +117,7 @@ function View({ s }: { s: Session }) {
           <Announcer c={c} />
           <div className="relative min-h-0 flex-1">
             <div ref={scroller} onScroll={onScroll} className={cx("h-full overflow-y-auto overscroll-contain", !away && "[overflow-anchor:none]")}>
-              <div className={cx("flex flex-col gap-3 px-4 pt-4", resting ? "pb-20" : "pb-5")}>{broken && <BrokenNotice s={s} />}<Messages id={id} c={c} /></div>
+              <Selectable session={id} off={!!panel || broken || !!s.moved} sheet={Sheet} className={cx("flex flex-col gap-3 px-4 pt-4", resting ? "pb-20" : "pb-5")}>{broken && <BrokenNotice s={s} />}<Messages id={id} c={c} /></Selectable>
             </div>
             <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 px-3 pb-1.5 *:pointer-events-auto">
               {resting && <NextActions s={s} onMore={() => setSheet("git")} />}

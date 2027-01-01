@@ -91,6 +91,21 @@ export default async function ({ page, url, shot, step }) {
   if (await box.evaluate((e) => e === document.activeElement)) throw new Error("the keyboard stays over the answer");
   step("the conversation has most of the screen; a mode picked behind + applied");
 
+  // Text selected with a finger: the handles send no pointer events.
+  await page.getByTestId("agent-message").first().locator("p").first().evaluate((e) => getSelection().selectAllChildren(e));
+  await page.getByRole("button", { name: "Reply", exact: true }).tap();
+  await page.getByLabel("Reply to the selected text").fill("From the phone");
+  await roomy("a reply");
+  await shot("54-phone-reply");
+  await page.getByRole("button", { name: "Add to message" }).tap();
+  const added = page.getByRole("list", { name: "Added to the message" });
+  await added.getByText("From the phone").waitFor();
+  await roomy("a reply in the message box");
+  await shot("54-phone-replies");
+  await added.getByRole("button", { name: "Remove reply 1" }).tap();
+  await added.waitFor({ state: "detached" });
+  step("a reply to selected text was added and removed");
+
   // Review: a tap on a line comments on it.
   await page.getByTestId("git-actions").getByRole("link", { name: /Review/ }).tap({ timeout: 30000 });
   const changes = page.getByTestId("changes");
