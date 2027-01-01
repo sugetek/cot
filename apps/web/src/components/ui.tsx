@@ -481,7 +481,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div role="status" className="pointer-events-none fixed bottom-4 right-4 z-[60] phone:top-16 phone:bottom-auto flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2">
+      <div role="status" className="pointer-events-none fixed right-4 bottom-4 in-[body:has([data-chat])]:bottom-20 z-[60] phone:top-16 phone:bottom-auto flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2">
         {toasts.map((t) => (
           <div
             key={t.id}

@@ -4,7 +4,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useConversation, type PlanDoc } from "../lib/conversation";
 import { useFollow } from "../lib/follow";
-import { useCommands } from "../lib/keys";
+import { tip, useCommands } from "../lib/keys";
 import { Approval } from "./Approval";
 import { Composer } from "./Composer";
 import { GitActions } from "./GitActions";
@@ -13,7 +13,7 @@ import { markdownParts, Messages } from "./Messages";
 import { AgentPicker, ContextMeter, OptionSelects } from "./Options";
 import { PlanMeter } from "./PlanLimits";
 import { PanelBar } from "./SidePanel";
-import { Badge, Chevron, CopyButton, cx, Empty, floatCls, Spinner } from "./ui";
+import { Badge, Chevron, CopyButton, cx, Empty, floatCls, IconButton, Spinner } from "./ui";
 
 // The newest plan, in full and with room to read it.
 export function PlanPanel({ plan }: { plan?: PlanDoc }) {
@@ -34,7 +34,17 @@ export function PlanPanel({ plan }: { plan?: PlanDoc }) {
   );
 }
 
-export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, panelOpen }: {
+// What the agent does now, or how its last answer starts.
+function nowText(c: ReturnType<typeof useConversation>) {
+  if (c.pendingPerm) return "Waiting for your approval";
+  if (c.status === "starting") return "Setting up…";
+  if (c.running) return c.sess?.step || "Working…";
+  const last = [...c.st.items].reverse().find((i) => i.t === "agent");
+  // Plain text: no marks of headings, lists, code or links.
+  return last?.t === "agent" ? last.text.trim().split("\n", 1)[0].replace(/^(#+|[-*>]|\d+\.)\s+/, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*`]/g, "") : "";
+}
+
+export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, panelOpen, float, onFloat }: {
   id: string;
   details?: boolean; // shown beside the chat: they have the plan and context usage
   usageSlot?: HTMLElement | null; // where in the details
@@ -43,6 +53,10 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
   onPlan?: (p: PlanDoc | undefined) => void;
   planShown?: boolean;
   onShowPlan?: () => void;
+  // The panel takes the space of the chat, which floats over it: one line to
+  // write in, or a card with the whole conversation.
+  float?: "line" | "card";
+  onFloat?: (to: "line" | "card") => void;
 }) {
   const c = useConversation(id);
   const { st, sess, conn, loaded, offline, status, queue, running, pendingPerm, plan, answer, cancel, switchAgent, compact, hasCompact, canCompact, options } = c;
@@ -69,24 +83,46 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
     </>
   );
 
+  const line = float === "line";
+  const now = line && nowText(c);
   return (
-    <div className="flex h-full flex-col">
+    <div data-testid={float && "floating-chat"} data-chat={float}
+      className={cx("flex flex-col", !float ? "h-full" : "pointer-events-auto relative w-[min(40rem,calc(100%-1.5rem))]", float === "card" && "glass glass-float mb-2.5 h-[min(38rem,calc(100%-4rem))]")}
+      onKeyDown={(e) => {
+        // A menu or the suggestions in it take the key first.
+        if (float !== "card" || e.key !== "Escape" || e.defaultPrevented) return;
+        e.preventDefault();
+        onFloat?.("line");
+        document.querySelector<HTMLElement>("textarea[aria-label=Message]")?.focus();
+      }}>
       {details && usageSlot && createPortal(meters, usageSlot)}
-      <div className="relative min-h-0 flex-1">
+      {float === "card" && (
+        <div className="flex min-h-10 items-center pr-2 pl-4">
+          <h2 className="text-title">Chat</h2>
+          <IconButton label="Make the chat one line" className="ml-auto" aria-expanded onClick={() => onFloat?.("line")}><Chevron open /></IconButton>
+        </div>
+      )}
+      {now && (
+        // Beside the line, where the window has the room.
+        <button type="button" className="absolute right-full bottom-5 mr-4 hidden max-w-[calc((100cqw-40rem)/2-2rem)] truncate text-caption text-ink-soft transition-colors duration-150 hover:text-ink @min-[62rem]/float:block"
+          data-testid="chat-now" {...tip("Open the chat")} onClick={() => onFloat?.("card")}>{now}</button>
+      )}
+      {/* Behind the line it keeps the size it has in the card, unseen, and so its place. */}
+      <div inert={line} className={line ? "invisible absolute inset-x-0 bottom-0 h-96" : "relative min-h-0 flex-1"}>
       <div
         ref={scroller}
         // Following the end and the browser's own anchoring would fight.
         className={cx("h-full overflow-y-auto [scrollbar-gutter:stable_both-edges]", !away && "[overflow-anchor:none]")}
         onScroll={onScroll}
       >
-        <div className="mx-auto flex max-w-3xl flex-col gap-3 px-5 pt-6 pb-16">
+        <div className={cx("mx-auto flex max-w-3xl flex-col gap-3 pb-16", float ? "px-4 pt-2" : "px-5 pt-6")}>
           <Messages id={id} c={c} />
         </div>
       </div>
       {/* Floats over the messages; the space below the last one keeps it readable. */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 @container">
       {/* "Jump to latest" is centered, and moves right if the left side needs the room. */}
-      <div className={cx("mx-auto grid w-full max-w-3xl items-end gap-2 px-5 pb-2", away && "grid-cols-[1fr_auto_1fr]")}>
+      <div className={cx("mx-auto grid w-full max-w-3xl items-end gap-2 pb-2", float ? "px-3" : "px-5", away && "grid-cols-[1fr_auto_1fr]")}>
       {away && (
         <button type="button" className={cx(floatCls, "pointer-events-auto col-start-2 row-start-1 inline-flex h-8 items-center gap-1.5 rounded-pill! px-3.5 text-label font-normal")}
           onClick={toEnd}>
@@ -99,9 +135,9 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
       </div>
 
       {(pendingPerm || offline) && (
-        <div className="mx-auto w-full max-w-3xl px-5 pt-1">
+        <div className={cx("mx-auto w-full max-w-3xl pt-1", line ? "*:data-[testid=permission]:glass-float" : float ? "px-3" : "px-5")}>
           {offline && (
-            <p className="flex items-center gap-1.5 pb-2 text-caption text-ink-soft">
+            <p className={cx("flex items-center gap-1.5 text-caption text-ink-soft", line ? cx(floatCls, "w-fit rounded-control! px-2.5 py-1") : "pb-2")}>
               {conn === "error" ? "This session no longer exists." : <><Spinner className="size-3" /> {loaded ? "Reconnecting…" : "Loading the conversation…"}</>}
             </p>
           )}
@@ -116,6 +152,8 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
         queue={queue}
         onStop={() => cancel.mutate()}
         stopping={cancel.isPending}
+        float={float}
+        onOpen={() => onFloat?.("card")}
         left={<OptionSelects part="mode" {...options} />}
       >
         {!details && !panelOpen && meters}

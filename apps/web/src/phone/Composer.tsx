@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Attachments } from "../components/Attachments";
+import { Quotes } from "../components/Quotes";
 import { Queue } from "../components/Composer";
 import { cx, ErrorText, floatCls, sendCls, SendIcon, Spinner, StopIcon } from "../components/ui";
 import type { QueuedMessage, Command } from "../lib/api";
@@ -15,7 +16,7 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
   id: string; status?: string; running: boolean; commands: Command[]; queue: QueuedMessage[]; onStop: () => void; stopping: boolean;
   children?: ReactNode; // rows under "+"
 }) {
-  const { box, text, img, send, starting, submit, edit, empty, canStop, options, sel, accept, change, setAt, suggestKey } = useComposer({ id, status, running, commands });
+  const { box, text, img, quotes, unquote, send, starting, submit, edit, empty, canStop, options, sel, accept, change, setAt, suggestKey } = useComposer({ id, status, running, commands });
   const [more, setMore] = useState(false);
   const files = useRef<HTMLInputElement>(null);
   useGrow(box, 176);
@@ -41,6 +42,7 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
         )}
         <div className="glass p-1 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft" {...img.drop}>
           <Attachments images={img.images} onRemove={img.remove} />
+          <Quotes quotes={quotes} onRemove={unquote} />
           <div className="flex items-end">
             <button type="button" aria-label="Images and options" aria-haspopup="dialog" className={cx(iconCls, "rounded-pill!")} onClick={() => setMore(true)}><PlusIcon /></button>
             <textarea ref={box} aria-label="Message" rows={1} enterKeyHint="enter" className="min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-prose leading-6 outline-none"

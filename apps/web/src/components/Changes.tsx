@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 import { tip, useShortcut } from "../lib/keys";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 import { useChanges, type Review } from "../lib/changes";
 import { isOn, lineOf, type Comment } from "../lib/comments";
 import { PanelBar } from "./SidePanel";
@@ -200,8 +200,7 @@ export function Repo({ s, r, review, File }: { s: Session; r: RepoChanges; revie
 }
 
 export function ChangesPanel({ s }: { s: Session }) {
-  const nav = useNavigate();
-  const { q, repos, scope, setScope, reload, review, send, discard } = useChanges(s, () => { if (innerWidth < 1280) nav(`/sessions/${s.id}`); }); // the chat is hidden
+  const { q, repos, scope, setScope, reload, review, send, discard } = useChanges(s);
   const { comments } = review;
   // ] and [ move between the files, from the one with the focus.
   const list = useRef<HTMLDivElement>(null);
