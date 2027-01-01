@@ -21,7 +21,7 @@ function Details({ e }: { e: AuditEvent }) {
   if (!all.length) return null;
   return (
     <>
-      <button type="button" aria-expanded={open} aria-label={`Details of ${e.action}`} onClick={() => setOpen(!open)} className="flex w-full items-center gap-1.5 rounded-code text-left hover:text-ink">
+      <button type="button" aria-expanded={open} aria-label={`Details of ${e.action}`} onClick={() => setOpen(!open)} className="flex w-full items-center gap-1.5 rounded-code text-left hover:text-ink phone:h-11">
         <Chevron open={open} />
         {!open && <span className="min-w-0 truncate">{all.map(([k, v]) => [k, v].filter(Boolean).join(": ")).join(", ")}</span>}
       </button>
@@ -89,21 +89,21 @@ export function AuditPage() {
       {q.data && shown.length === 0 && <p className="text-ink-soft">{all.length ? "Nothing matches these filters." : "Nothing recorded yet."}</p>}
       {days.length > 0 && (
         <Card className="overflow-x-auto">
-          <table className="w-full min-w-3xl table-fixed">
+          <table className="w-full min-w-3xl table-fixed phone:block phone:min-w-0">
             <colgroup><col className="w-24" /><col className="w-24" /><col className="w-60" /><col className="w-52" /><col /></colgroup>
-            <thead className="text-left text-caption text-ink-soft">
+            <thead className="text-left text-caption text-ink-soft phone:hidden">
               <tr className="border-b border-line"><th className={th}>Time</th><th className={th}>Who</th><th className={th}>What</th><th className={th}>On</th><th className={th}>Details</th></tr>
             </thead>
             {days.map((d) => (
-              <tbody key={d.day}>
-                <tr className="border-b border-line bg-fill"><th colSpan={5} className="px-4 py-1.5 text-left text-caption font-medium text-ink-medium">{d.day}</th></tr>
+              <tbody key={d.day} className="phone:block">
+                <tr className="border-b border-line bg-fill phone:flex"><th colSpan={5} className="px-4 py-1.5 text-left text-caption font-medium text-ink-medium phone:flex-1">{d.day}</th></tr>
                 {d.events.map((e) => (
-                  <tr key={e.id} className="border-b border-line align-baseline last:border-0">
-                    <td className="px-4 py-1.5 text-caption whitespace-nowrap text-ink-soft tabular-nums" title={new Date(e.ts).toLocaleString()}>{new Date(e.ts).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</td>
-                    <td className="truncate px-4 py-1.5">{e.actor_user_id}</td>
-                    <td className="px-4 py-1.5" title={e.action}>{phrase(e.action)}</td>
-                    <td className="px-4 py-1.5 text-caption text-ink-medium [overflow-wrap:anywhere]">{e.resource_id}</td>
-                    <td className="px-4 py-1.5 font-mono text-code-small text-ink-soft"><Details e={e} /></td>
+                  <tr key={e.id} className="border-b border-line align-baseline last:border-0 phone:flex phone:flex-wrap phone:items-baseline phone:gap-x-2 phone:px-4 phone:pt-2.5">
+                    <td className="px-4 py-1.5 text-caption whitespace-nowrap text-ink-soft tabular-nums phone:p-0" title={new Date(e.ts).toLocaleString()}>{new Date(e.ts).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</td>
+                    <td className="truncate px-4 py-1.5 phone:p-0 phone:text-caption phone:text-ink-soft">{e.actor_user_id}</td>
+                    <td className="px-4 py-1.5 phone:order-first phone:basis-full phone:p-0" title={e.action}>{phrase(e.action)}</td>
+                    <td className="px-4 py-1.5 text-caption text-ink-medium [overflow-wrap:anywhere] phone:p-0">{e.resource_id}</td>
+                    <td className="px-4 py-1.5 font-mono text-code-small text-ink-soft phone:min-w-0 phone:basis-full phone:p-0 phone:pb-1"><Details e={e} /></td>
                   </tr>
                 ))}
               </tbody>

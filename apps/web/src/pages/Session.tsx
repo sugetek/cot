@@ -87,9 +87,8 @@ const toggleCls = (open: boolean) => cx(
 // can be changed.
 function Where({ s }: { s: Session }) {
   const copy = useCopyBranch();
-  const repo = s.repos?.[0];
   const branch = s.changes?.branch;
-  if (!s.environment && !repo && !branch) return null;
+  if (!s.environment && !branch) return null;
   return (
     <p className="flex min-w-0 items-center gap-1.5 text-caption text-ink-soft" data-testid="where">
       {s.environment && (
@@ -98,10 +97,7 @@ function Where({ s }: { s: Session }) {
           {s.environment}
         </SharedLink>
       )}
-      {s.environment && (repo || branch) && <span aria-hidden className={cx(!branch && "sm:hidden")}>·</span>}
-      {/* Wide enough, the title has it. */}
-      {repo && <span className="truncate sm:hidden" title={s.repos!.join("\n")}>{repo}{s.repos!.length > 1 && ` +${s.repos!.length - 1}`}</span>}
-      {repo && branch && <span aria-hidden className="sm:hidden">·</span>}
+      {s.environment && branch && <span aria-hidden>·</span>}
       {branch && (
         <button type="button" className="min-w-0 truncate font-mono text-code-small transition-colors duration-150 hover:text-ink" {...tip("Copy the branch name")}
           onClick={() => copy(branch)}>
@@ -224,16 +220,16 @@ function SessionView({ id }: { id: string }) {
     { id: "delete", label: "Delete session…", group: "Session", run: () => setDialog("delete") },
   ] : []);
 
-  if (q.isLoading) return <div className="h-full p-7 text-ink-soft md:railless:pt-14"><Spinner /></div>;
+  if (q.isLoading) return <div className="h-full p-7 text-ink-soft railless:pt-14"><Spinner /></div>;
   if (!q.data && !(q.error instanceof ApiError && q.error.status === 404))
     return (
-      <div className="h-full p-7 md:railless:pt-14">
+      <div className="h-full p-7 railless:pt-14">
         <Empty title="This session cannot be shown now." action={shared.cloud && <Link className="link" to={settingsLink("cloud")}>Open the cloud settings</Link>}>{q.error?.message}</Empty>
       </div>
     );
   if (!q.data)
     return (
-      <div className="h-full p-7 md:railless:pt-14">
+      <div className="h-full p-7 railless:pt-14">
         <Empty title="Session not found." action={<Link className="link" to="/">Start a new session</Link>}>It may have been deleted.</Empty>
       </div>
     );
@@ -258,7 +254,7 @@ function SessionView({ id }: { id: string }) {
       <header data-tauri-drag-region="deep" className={cx(barCls.replace("flex-wrap", "flex-nowrap"), "col-start-1 row-start-1", details && "col-span-2")}>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="hidden min-w-0 shrink items-center gap-2 text-ink-soft sm:flex" title={repoNames(s).join("\n")}>
+            <span className="flex min-w-0 shrink items-center gap-2 text-ink-soft" title={repoNames(s).join("\n")}>
               <PlaceIcon cloud={inCloud(s)} /><span className="truncate">{place(s)}</span>
               {repoNames(s).length > 1 && <span className="shrink-0 text-caption">+{repoNames(s).length - 1}</span>}
               <span aria-hidden className="mx-0.5">/</span>
@@ -278,13 +274,9 @@ function SessionView({ id }: { id: string }) {
                 </>
               )}
             </Popover>
-            <span className="ml-1 hidden shrink-0 sm:block"><SessionBadge s={s.status} /></span>
+            <span className="ml-1 shrink-0"><SessionBadge s={s.status} /></span>
           </div>
-          {/* On a phone the status has no room beside the title. */}
-          <div className="flex items-center gap-1.5">
-            <span className="contents sm:hidden"><SessionBadge s={s.status} /></span>
-            {!details && <div className={cx("min-w-0", s.status !== "idle" && s.status !== "ended" && "hidden sm:block")}><Where s={s} /></div>}
-          </div>
+          {!details && <Where s={s} />}
         </div>
         {/* Beside a wide side panel the buttons stay in the top-right corner,
             where they are when it is closed. */}

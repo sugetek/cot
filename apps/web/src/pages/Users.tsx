@@ -114,31 +114,31 @@ export function UsersPage() {
         {q.isLoading && <Spinner />}
         <ErrorText error={q.error} />
         <Card className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="text-left text-caption text-ink-soft">
+          <table className="w-full phone:block">
+            <thead className="text-left text-caption text-ink-soft phone:hidden">
               <tr className="border-b border-line">
                 <th className="px-4 py-2 font-medium">User</th><th className="px-4 py-2 font-medium">Role</th><th className="px-4 py-2 font-medium">Signs in with</th><th className="px-4 py-2 font-medium whitespace-nowrap">Sessions at once</th><th />
               </tr>
             </thead>
-            <tbody>
+            <tbody className="phone:block">
               {q.data?.map((u) => (
-                <tr key={u.id} className="border-b border-line last:border-0">
-                  <td className="px-4 py-2">
+                <tr key={u.id} className="border-b border-line last:border-0 phone:relative phone:block phone:py-2 phone:pr-12">
+                  <td className="px-4 py-2 phone:block phone:py-1 phone:[overflow-wrap:anywhere]">
                     <div className="flex items-center gap-2">{u.display_name || u.id}{u.status !== "active" && <Badge status={u.status} tone="neutral">{u.status.charAt(0).toUpperCase() + u.status.slice(1)}</Badge>}</div>
                     <div className="text-caption text-ink-soft">{[u.id, u.unix_uid != null && `uid ${u.unix_uid}`, u.git_email].filter(Boolean).join(" · ")}</div>
                   </td>
-                  <td className="px-4 py-2"><Badge status={u.role} /></td>
-                  <td className="px-4 py-2">
+                  <td className="px-4 py-2 phone:block phone:py-1"><Badge status={u.role} /></td>
+                  <td className="px-4 py-2 phone:block phone:py-1 phone:[overflow-wrap:anywhere]">
                     {u.tailscale_login || u.signin_email ? <>
                       {u.tailscale_login && <div>{u.tailscale_login} <span className="text-caption text-ink-soft">Tailscale</span></div>}
                       {u.signin_email && <div>{u.signin_email} <span className="text-caption text-ink-soft">Google</span></div>}
                     </> : <span className="text-ink-soft">{u.unix_uid != null ? "This machine only" : "Nothing"}</span>}
                   </td>
-                  <td className="px-4 py-2 tabular-nums">{u.max_running_sandboxes || <span className="text-ink-soft">No limit</span>}</td>
-                  <td className="px-2 py-2 text-right">
+                  <td className="px-4 py-2 tabular-nums phone:block phone:py-1"><span className="hidden text-ink-soft phone:inline">Sessions at once: </span>{u.max_running_sandboxes || <span className="text-ink-soft">No limit</span>}</td>
+                  <td className="px-2 py-2 text-right phone:absolute phone:top-1 phone:right-0 phone:p-1">
                     {u.status === "active" && (
                       <Popover label={`Change ${u.id}`} panelClass="top-full right-0 mt-1 w-52 p-1.5"
-                        buttonClass="grid size-7 place-items-center rounded-control text-ink-soft transition-colors duration-150 hover:bg-fill hover:text-ink"
+                        buttonClass="grid size-7 phone:size-11 place-items-center rounded-control text-ink-soft transition-colors duration-150 hover:bg-fill hover:text-ink"
                         button={<svg className="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden><circle cx="3.5" cy="8" r="1.2" /><circle cx="8" cy="8" r="1.2" /><circle cx="12.5" cy="8" r="1.2" /></svg>}>
                         {(close) => (
                           <>

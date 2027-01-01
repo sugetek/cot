@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router";
+import { PageSlots } from "../components/ui";
 import { useLocal } from "../lib/cloud";
 import { useMe } from "../lib/hooks";
 import { AutomationEditor, AutomationsPage } from "../pages/Automations";
@@ -21,10 +22,10 @@ export function PhoneApp() {
         <Route path="/" element={<Home />} />
         <Route path="/sessions/:id" element={<SessionScreen />} />
         {["changes", "files", "terminal", "preview", "plan"].map((p) => <Route key={p} path={`/sessions/:id/${p}`} element={<SessionScreen />} />)}
-        <Route path="/automations" element={<Under up="/" label="Sessions"><AutomationsPage /></Under>} />
-        <Route path="/automations/:id" element={<Under up="/automations" label="Automations"><AutomationEditor /></Under>} />
+        <Route path="/automations" element={<Under up="/"><AutomationsPage /></Under>} />
+        <Route path="/automations/:id" element={<Under up="/automations"><AutomationEditor /></Under>} />
         <Route path="/settings" element={<SettingsHome />} />
-        <Route path="/settings/:section" element={<Under up="/settings" label="Settings"><SettingsPage /></Under>} />
+        <Route path="/settings/:section" element={<Under up="/settings"><SettingsPage /></Under>} />
         <Route path="/settings/:section/:item" element={<SettingsItem />} />
         {["environments", "credentials", "secrets", "users", "audit"].map((p) => <Route key={p} path={`/${p}`} element={<Moved section={p} />} />)}
         <Route path="*" element={<Navigate to="/" replace />} />
@@ -38,12 +39,19 @@ function Moved({ section }: { section: string }) {
   return <Navigate to={settingsLink(section) + useLocation().search} replace />;
 }
 
-// A page with a title of its own: the bar only leads back.
-function Under({ up, label, children }: { up: string; label: string; children: ReactNode }) {
+// A page that the layouts share: it puts its title and its button into the bar.
+function Under({ up, children }: { up: string; children: ReactNode }) {
+  const [title, setTitle] = useState<HTMLElement | null>(null);
+  const [actions, setActions] = useState<HTMLElement | null>(null);
+  const slots = useMemo(() => ({ title, actions }), [title, actions]);
   return (
     <>
-      <Bar><Back to={up} label={label} /></Bar>
-      <main className="min-h-0 flex-1">{children}</main>
+      <Bar>
+        <Back to={up} />
+        <h1 ref={setTitle} className="min-w-0 flex-1 truncate text-title" />
+        <div ref={setActions} className="flex shrink-0 items-center gap-1 pr-1 pl-2" />
+      </Bar>
+      <main className="min-h-0 flex-1"><PageSlots.Provider value={slots}>{children}</PageSlots.Provider></main>
     </>
   );
 }
@@ -51,8 +59,7 @@ function Under({ up, label, children }: { up: string; label: string; children: R
 const useSections = () => settingsSections(useMe().data?.role === "admin", useLocal());
 
 function SettingsItem() {
-  const { section = "" } = useParams();
-  return <Under up={settingsLink(section)} label={useSections().find((s) => s.id === section)?.label ?? "Settings"}><SettingsPage /></Under>;
+  return <Under up={settingsLink(useParams().section!)}><SettingsPage /></Under>;
 }
 
 function SettingsHome() {

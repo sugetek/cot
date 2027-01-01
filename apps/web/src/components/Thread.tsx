@@ -86,7 +86,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
       {/* Floats over the messages; the space below the last one keeps it readable. */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 @container">
       {/* "Jump to latest" is centered, and moves right if the left side needs the room. */}
-      <div className={cx("mx-auto grid w-full max-w-3xl items-end gap-2 px-3 pb-2 sm:px-5", away && "grid-cols-[1fr_auto_1fr]")}>
+      <div className={cx("mx-auto grid w-full max-w-3xl items-end gap-2 px-5 pb-2", away && "grid-cols-[1fr_auto_1fr]")}>
       {away && (
         <button type="button" className={cx(floatCls, "pointer-events-auto col-start-2 row-start-1 inline-flex h-8 items-center gap-1.5 rounded-pill! px-3.5 text-label font-normal")}
           onClick={toEnd}>
@@ -99,7 +99,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
       </div>
 
       {(pendingPerm || offline) && (
-        <div className="mx-auto w-full max-w-3xl px-3 pt-1 sm:px-5">
+        <div className="mx-auto w-full max-w-3xl px-5 pt-1">
           {offline && (
             <p className="flex items-center gap-1.5 pb-2 text-caption text-ink-soft">
               {conn === "error" ? "This session no longer exists." : <><Spinner className="size-3" /> {loaded ? "Reconnecting…" : "Loading the conversation…"}</>}

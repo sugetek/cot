@@ -219,6 +219,8 @@
   .on-machine :focus-visible { outline-color: var(--color-machine-ink); outline-offset: -1px; }
   .on-machine .off-machine :focus-visible { outline-color: var(--color-ink-soft); outline-offset: 1px; }
   input:is([type="checkbox"], [type="radio"]) { accent-color: var(--color-action); }
+  /* A finger hits the whole line, not the 13px box. */
+  [data-layout="phone"] label:has(> input:is([type="checkbox"], [type="radio"])) { min-height: 44px; padding-block: 11px; }
   /* Safari zooms in on fields with smaller text. */
   [data-layout="phone"] :is(input:not([type="checkbox"], [type="radio"]), textarea, select) { font-size: 16px !important; }
   :root[data-switching] * { transition: none !important; }

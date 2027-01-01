@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { GitHubRepo, RepoPick } from "../lib/api";
 import { useShared } from "../lib/cloud";
 import { SharedLink } from "./SharedLink";
-import { Button, CloseIcon, cx, floatCls, IconButton, inputCls, Spinner } from "./ui";
+import { Button, CloseIcon, cx, floatCls, IconButton, inputCls, PhoneScrim, sheetCls, Spinner } from "./ui";
 import { settingsLink } from "../pages/Settings";
 
 const ghName = (url?: string) => url?.match(/github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?\/?$/)?.[1];
@@ -98,9 +98,7 @@ export function RepoList({ value, onChange, github, listClass }: { value: RepoPi
 }
 
 // Picks the repositories to work on: the user's on GitHub, or any https URL.
-// inRow: on a phone the list opens at the start of the row the picker sits in
-// (which must be positioned), so it stays on screen.
-export function RepoPicker({ value, onChange, github, inRow }: { value: RepoPick[]; onChange: (v: RepoPick[]) => void; github: boolean; inRow?: boolean }) {
+export function RepoPicker({ value, onChange, github }: { value: RepoPick[]; onChange: (v: RepoPick[]) => void; github: boolean }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
@@ -114,15 +112,16 @@ export function RepoPicker({ value, onChange, github, inRow }: { value: RepoPick
   const remove = (p: RepoPick) => onChange(value.filter((v) => v !== p));
 
   return (
-    <div ref={box} className={inRow ? "sm:relative" : "relative"} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+    <div ref={box} className="relative" onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
       <div className="flex flex-wrap items-center gap-2">
         {value.map((p, i) => (
           <RepoChip key={pickKey(p)} pick={p} first={i === 0} many={value.length > 1} onRemove={() => remove(p)} onChange={(n) => onChange(value.map((v) => (v === p ? n : v)))} />
         ))}
         <Button type="button" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>{value.length ? "+ Add" : "+ Add repositories"}</Button>
       </div>
+      {open && <PhoneScrim onClose={() => setOpen(false)} />}
       {open && (
-        <div role="dialog" aria-label="Repositories" className={cx(floatCls, "absolute top-full left-0 z-30 mt-1.5 w-64 max-w-[calc(100vw-2rem)] p-2")}>
+        <div role="dialog" aria-label="Repositories" className={cx(floatCls, "absolute top-full left-0 z-30 mt-1.5 w-64 max-w-[calc(100vw-2rem)] p-2", sheetCls)}>
           <RepoList value={value} onChange={onChange} github={github} />
         </div>
       )}

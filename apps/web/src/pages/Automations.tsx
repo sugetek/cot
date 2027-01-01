@@ -63,7 +63,7 @@ function RunLine({ run }: { run: AutomationRun }) {
       {when}
       {status ? (
         <>
-          <Link className="underline underline-offset-2" to={`/sessions/${run.session_id}`}>Open the session</Link>
+          <Link className="underline underline-offset-2 phone:inline-flex phone:min-h-11 phone:items-center" to={`/sessions/${run.session_id}`}>Open the session</Link>
           {status === "waiting_permission" ? <Badge status={status}>Waits for you</Badge> : status === "running" || status === "starting" ? <Badge status={status} /> : null}
         </>
       ) : <span className="text-ink-soft">session deleted</span>}
@@ -91,7 +91,7 @@ function AutomationCard({ a, agents }: { a: Automation; agents: Harness[] }) {
     <Card className="p-4">
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1 basis-64">
-          <Link to={`/automations/${a.id}`} className="text-title hover:underline hover:underline-offset-2">{a.name}</Link>
+          <Link to={`/automations/${a.id}`} className="text-title hover:underline hover:underline-offset-2 phone:-my-3 phone:inline-flex phone:min-h-11 phone:items-center">{a.name}</Link>
           <p className="text-ink-soft">
             {triggerText(a)}
             {a.enabled ? a.next_run_at && <> · next {runTime(a.next_run_at, a.timezone)}{a.timezone !== localZone() && ` (${a.timezone})`}</> : " · paused"}
@@ -118,7 +118,7 @@ export function AutomationsPage() {
   const harnesses = useQuery({ queryKey: ["harnesses"], queryFn: () => get<Harness[]>("/harnesses") });
   return (
     <Page title="Automations" subtitle="Sessions that start on a schedule or on a GitHub or Slack event. Each run appears in your session list, where you can take over."
-      actions={<Link to="/automations/new" className="inline-flex h-8 items-center gloss rounded-control bg-action px-3 text-label text-on-action transition-opacity duration-150 hover:opacity-90">New automation</Link>}>
+      actions={<Link to="/automations/new" className="inline-flex h-8 phone:h-11 items-center gloss rounded-control bg-action px-3 text-label text-on-action transition-opacity duration-150 hover:opacity-90">New automation</Link>}>
       {q.isLoading && <Spinner />}
       <ErrorText error={q.error} />
       {q.data?.length === 0 && <Empty title="No automations yet.">For example, update dependencies every night, or fix the build when a workflow fails on GitHub.</Empty>}
@@ -392,7 +392,7 @@ export function AutomationEditor() {
     return <Page title="Automation"><ErrorText error={list.error ?? environments.error} />{list.data && !a ? <p>This automation does not exist. <Link className="underline" to="/automations">See all automations</Link></p> : <Spinner />}</Page>;
   }
   return (
-    <Page title={isNew ? "New automation" : a!.name} subtitle={<Link className="underline underline-offset-2" to="/automations">All automations</Link>}
+    <Page title={isNew ? "New automation" : a!.name} subtitle={<Link className="underline underline-offset-2 phone:hidden" to="/automations">All automations</Link>}
       actions={!isNew && <Button variant="ghost" onClick={() => setRemoving(true)}>Delete</Button>}>
       <form className="max-w-2xl space-y-4" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         <Field label="Name">

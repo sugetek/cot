@@ -7,7 +7,7 @@ import { useLocal } from "./lib/cloud";
 import { useMe } from "./lib/hooks";
 import { usePhone } from "./phone/layout";
 import { PhoneApp } from "./phone/App";
-import { Button, cx, Panel, Spinner, Tooltips } from "./components/ui";
+import { cx, Panel, Spinner, Tooltips } from "./components/ui";
 import { Keyboard } from "./components/Keyboard";
 import { NewSessionPage } from "./pages/NewSession";
 import { useSessions } from "./lib/sessions";
@@ -86,7 +86,6 @@ function Alerts() {
 }
 
 const RAIL = "cot.sidebar";
-const WIDE = "(min-width: 48rem)"; // md
 
 export function App() {
   const me = useMe();
@@ -139,24 +138,18 @@ function DesktopApp() {
   const local = useLocal();
   const loc = useLocation();
   const inSettings = loc.pathname.startsWith("/settings");
-  // Narrow windows show the rail or the page, not both.
-  const [rail, setRail] = useState(false);
-  const { key } = useLocation();
-  useEffect(() => setRail(false), [key]);
-  // Wide windows can hide it, and remember that.
   const [hidden, setHidden] = useState(() => localStorage.getItem(RAIL) === "hidden");
   useEffect(() => localStorage.setItem(RAIL, hidden ? "hidden" : "shown"), [hidden]);
-  const sidebar = () => (matchMedia(WIDE).matches ? setHidden(!hidden) : setRail(!rail));
-  const shown = matchMedia(WIDE).matches ? !hidden : rail;
+  const sidebar = () => setHidden(!hidden);
   useShortcut("sidebar", sidebar);
-  useCommands([{ id: "sidebar", label: shown ? "Hide the sidebar" : "Show the sidebar", group: "Appearance", keys: "sidebar", run: sidebar }]);
+  useCommands([{ id: "sidebar", label: hidden ? "Show the sidebar" : "Hide the sidebar", group: "Appearance", keys: "sidebar", run: sidebar }]);
 
   return (
     // Empty space moves the window in the Mac app.
-    <div data-tauri-drag-region data-rail={shown ? "shown" : "hidden"} className="flex h-full flex-col md:flex-row">
+    <div data-tauri-drag-region data-rail={hidden ? "hidden" : "shown"} className="flex h-full">
       {/* Stays in the corner whether the sidebar is shown or not; in the Mac
           app, beside the window buttons. */}
-      <div data-tauri-drag-region className="fixed top-2.5 left-2.5 z-20 hidden md:flex titlebar:left-[84px]">
+      <div data-tauri-drag-region className="fixed top-2.5 left-2.5 z-20 flex titlebar:left-[84px]">
         <button type="button" className={iconButtonCls} aria-label={hidden ? "Show the sidebar" : "Hide the sidebar"} aria-expanded={!hidden}
           {...tip(hidden ? "Show the sidebar" : "Hide the sidebar", "sidebar")} onClick={() => setHidden(!hidden)}>
           <SidebarIcon />
@@ -168,13 +161,9 @@ function DesktopApp() {
           </button>
         )}
       </div>
-      <div data-tauri-drag-region="deep" className="flex h-12 shrink-0 items-center justify-between border-b border-line bg-ground px-3 titlebar:pl-[78px] md:hidden">
-        <Logo />
-        <Button size="sm" aria-expanded={rail} {...tip(rail ? "Close the sidebar" : "Open the sidebar", "sidebar")} onClick={() => setRail(!rail)}>{rail ? "Close" : inSettings ? "Sections" : "Sessions"}</Button>
-      </div>
       {/* A column of its own; its top row leaves room for the corner's button. */}
-      <aside data-tauri-drag-region className={cx("min-h-0 flex-1 flex-col bg-ground px-2 pt-2 pb-2 md:w-68 md:flex-none md:border-r md:border-line md:pt-0", rail ? "flex" : "hidden", hidden ? "md:hidden" : "md:flex")}>
-        <div data-tauri-drag-region="deep" className="hidden h-13 shrink-0 items-center pl-10 md:flex titlebar:pl-[116px]">
+      <aside data-tauri-drag-region className={cx("min-h-0 w-68 shrink-0 flex-col border-r border-line bg-ground px-2 pb-2", hidden ? "hidden" : "flex")}>
+        <div data-tauri-drag-region="deep" className="flex h-13 shrink-0 items-center pl-10 titlebar:pl-[116px]">
           <span className="text-title">Cot</span>
         </div>
         {inSettings ? <SettingsNav /> : (
@@ -202,7 +191,7 @@ function DesktopApp() {
           </Link>}
         </nav>
       </aside>
-      <main className={cx("lit min-h-0 min-w-0 flex-1 md:block", rail && "hidden")}>
+      <main className="lit min-h-0 min-w-0 flex-1">
         <Routes>
           <Route path="/" element={<NewSessionPage />} />
           <Route path="/sessions/:id" element={<SessionPage />} />

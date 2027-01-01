@@ -314,7 +314,7 @@ Phones have a layout of their own, in `apps/web/src/phone`. It shares colours, g
 - **Files:** the list, then the file over the whole screen, with Save in the bar. Lines wrap, and the keyboard waits for a tap.
 - **Terminal:** a row of the keys that a phone's keyboard lacks: Esc, Tab, Ctrl (for the next key), the arrows, | and ~. Tapping them keeps the keyboard.
 - **Preview:** the app gets the screen; the bar holds its address, and "⋯" the rest.
-- Until they have screens of their own, Automations and the settings show their desktop content under the phone's bar.
+- **Settings and Automations:** a list, then one screen each. The page's title and its button sit in the bar. Tables become rows with one thing under another, and the page about keyboard shortcuts is left out. A tap anywhere on a checkbox's line counts.
 
 ## Elevation & Depth
 

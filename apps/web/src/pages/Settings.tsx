@@ -8,6 +8,7 @@ import { useMe, useUIConfig } from "../lib/hooks";
 import { setThemeChoice, themeChoice, type ThemeChoice } from "../lib/theme";
 import { Button, Card, cx, ErrorText, inputCls, Kbd, Modal, Page, pillSelectCls, Spinner, useToast } from "../components/ui";
 import { runCommand, shortcuts } from "../lib/keys";
+import { usePhone } from "../phone/layout";
 import { AuditPage } from "./Audit";
 import { CloudPage } from "./Cloud";
 import { CredentialsPage } from "./Credentials";
@@ -152,8 +153,8 @@ function NotifySwitch() {
   const [blocked, setBlocked] = useState(notifications.blocked);
   return (
     <Row label="Notifications" hint={blocked ? "Your browser blocks them. Allow notifications for this page in its settings." : "When a session finishes or needs your approval. This browser only."}>
-      <input type="checkbox" aria-label="Notifications" checked={on} disabled={blocked}
-        onChange={async (e) => { setOn(await notifications.set(e.target.checked)); setBlocked(notifications.blocked); }} />
+      <label className="flex items-center phone:px-4"><input type="checkbox" aria-label="Notifications" checked={on} disabled={blocked}
+        onChange={async (e) => { setOn(await notifications.set(e.target.checked)); setBlocked(notifications.blocked); }} /></label>
     </Row>
   );
 }
@@ -263,17 +264,18 @@ function RunningRow() {
 
 export function GeneralSettings() {
   const u = useMe().data;
+  const phone = usePhone();
   const dev = useUIConfig().data?.dev;
   return (
     <Page title="General">
       <div className="space-y-6">
         <Card className="divide-y divide-line">
-          <Row label="Theme" hint="In this browser. System follows your computer's light or dark mode."><ThemeSelect /></Row>
+          <Row label="Theme" hint="In this browser. System follows your device's light or dark mode."><ThemeSelect /></Row>
           <NotifySwitch />
           {u?.role === "admin" && <VersionRow />}
-          <Row label="Keyboard shortcuts" hint={<>Most actions have a key; hover over a button to see it. <Kbd keys={shortcuts.palette.keys} /> finds the rest.</>}>
+          {!phone && <Row label="Keyboard shortcuts" hint={<>Most actions have a key; hover over a button to see it. <Kbd keys={shortcuts.palette.keys} /> finds the rest.</>}>
             <Button size="sm" onClick={() => runCommand("help")}>Show all</Button>
-          </Row>
+          </Row>}
         </Card>
         {u && (
           <section>

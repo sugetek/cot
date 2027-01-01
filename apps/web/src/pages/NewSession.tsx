@@ -60,11 +60,11 @@ export function NewSessionPage() {
     </option>
   );
 
-  if (n.loading) return <div className="h-full p-7 text-ink-soft md:railless:pt-14"><Spinner /></div>;
+  if (n.loading) return <div className="h-full p-7 text-ink-soft railless:pt-14"><Spinner /></div>;
   return (
     <SideContext.Provider value={at.cloud ? "cloud" : "here"}>
     <div className="h-full overflow-y-auto">
-      <div data-tauri-drag-region className="mx-auto flex min-h-full max-w-2xl flex-col justify-center px-5 py-10 sm:px-7">
+      <div data-tauri-drag-region className="mx-auto flex min-h-full max-w-2xl flex-col justify-center px-7 py-10">
         <>
             <h1 className="mb-7 text-center text-display text-balance">What should the agent work on?</h1>
             <form
@@ -94,7 +94,7 @@ export function NewSessionPage() {
                   </label>
                 )}
                 {envs.length === 1 && env && <SharedLink to={environmentLink(env)} className="text-caption text-ink-soft hover:text-ink">Environment {env}</SharedLink>}
-                <RepoPicker value={repos} onChange={setRepos} github={n.github} inRow />
+                <RepoPicker value={repos} onChange={setRepos} github={n.github} />
               </div>}
               <div className="glass p-2 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft" {...img.drop}>
                 <Attachments images={img.images} onRemove={img.remove} />
