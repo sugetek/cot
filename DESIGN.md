@@ -191,8 +191,6 @@ components:
 
 Cot is where people start coding agents, follow their work, approve actions and review changes. The interface is crisp, quiet and almost monochrome: neutral greys on near-white in light, on true black in dark, with one blue for the main action. The few things that come forward are glass, with an edge that catches the light. The agent's work is the most colourful thing on screen.
 
-The look and the layout take after [T3 Code](https://github.com/pingdotgg/t3code): its greys, its sidebar of sessions, its details card and its composer. Cot keeps its own name, logo and icons, and is not affiliated with T3 Code. Never copy that project's name, logo or artwork.
-
 People work with sessions. Never show or name the sandbox behind one.
 
 ## Colors
