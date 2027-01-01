@@ -13,7 +13,7 @@ import { usePhone } from "../phone/layout";
 import { below } from "../phone/Bar";
 import { FileIcon } from "./Attachments";
 import { PRMark } from "./Changes";
-import { Command, Diff } from "./Messages";
+import { Diff } from "./Messages";
 import { OptionSelects } from "./Options";
 import { Button, Chevron, cx, DoneMark, IconButton, pillSelectCls, RowMenu, StateDot } from "./ui";
 
@@ -240,7 +240,7 @@ export function AutomationBody({ a }: { a: NewAutomation }) {
   return (
     <>
       <p className="text-caption text-machine-ink-soft">{describe(a.schedule)} · {a.timezone}{a.repos?.length ? ` · ${a.repos.join(", ")}` : ""}</p>
-      <Command text={a.task} />
+      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{a.task}</p>
     </>
   );
 }

@@ -119,6 +119,21 @@ Cot shares environments across a team while strictly isolating each user's crede
   - Maintainers can set an environment's network policy to an **allowlist** of hostnames (agent and GitHub hosts remain allowed). Restricted sandboxes have no network interface and route solely through the per-sandbox proxy, so tools that ignore `https_proxy`, and Docker containers, cannot connect. `*.example.com` covers every host under example.com, not example.com itself; blocked hosts surface as notices in the session.
 - **Role-based access & audit log:** Two roles (`admin`, `member`) plus per-environment maintainers, enforced by one centralized policy (`authz.Can`). Sandboxes, sessions, and credentials are strictly owner-only—even admins receive `404` on another user's session. Security-relevant actions write to an append-only audit log. Offboarding a user revokes access, removes their sandboxes, and wipes their vault.
 
+## Projects
+
+A project is one conversation that plans a larger piece of work and runs several sessions for it, its **threads**. Each thread has a sandbox, branches and an agent of its own.
+
+- **Make one:** **New project** beside Projects in the sidebar asks for a name, and if you like a goal, instructions, an environment, repositories, and the agents of the conversation and of its threads. Or choose **Add to project…** in the menu of a session.
+- **Talk to the project:** say what you want. Its agent splits the work, starts threads, reads what they did, answers them, and tells you. When a thread finishes, fails or has news of its pull request, the conversation hears of it by itself.
+- **The overview** beside it lists what was suggested, what needs you, what is ready for review, what works, and what is done. Click a thread to read and answer it beside the project, or open it as a full session, with its changes, files and terminal. Threads stay out of your session list.
+- **Ask before starting threads** (in the project's settings) makes the agent only suggest them; each starts when you press **Start**. Threads count towards your limit of running sessions: one that finds no room waits, and the overview says why. There is no limit on how many a project has.
+- **Goal, instructions and memory** go to each new thread. The agents add to the project's memory, with **Undo** in the thread, as with [yours](#memory). The project's agent can propose other instructions or repositories, and only you apply them.
+- **Files:** add files that all threads get, or let a thread share its results there. At most 10 MB each.
+- **Automations:** agents in a project can read your automations and their results, and propose a new one. It is a normal automation: you add it, and it shows on the Automations page.
+- **Share it:** add other users of this Cot by user name in the project's settings. They see the whole project, talk to it and its threads, approve what agents ask for, read changes and files, and edit its memory and files. Everything runs as the owner: **your plan, GitHub access and secrets, whoever writes**, so share only with people you trust with those. Only the owner gets terminals and previews, switches agents, and changes settings, the environment or sharing. Your own memory is left out of shared projects, and agents there see only the automations that were made in the project.
+- **Pause** stops new threads and reports; **Archive** also takes the project out of the sidebar. Deleting a project removes its memory and files, and its threads become normal sessions.
+- **Not for local folders:** projects are on a Cot server. The Mac app shows those of the server it is connected to.
+
 ## Memory
 
 Cot keeps a memory that outlives a session, so that you do not have to say the same thing twice. It works with every agent.

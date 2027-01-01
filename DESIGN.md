@@ -310,7 +310,7 @@ Names and values put into a text do not count. Only a warning about lost data, s
 - **Don't repeat** the label, the title or what the screen already shows. A switch named "Word wrap" needs no "Turns on word wrap".
 - **Same hint in both states.** A switch says what it does when on. Don't write a second text for off.
 - **Say "you", or start with the verb.** Use the present tense and the active voice. Cot is "Cot", never "we"; the agent goes by its name or "the agent".
-- **Use the user's words** and one word per thing: session, environment, repository, agent, automation. Not sandbox, container, instance, payload or runner, except on admin pages.
+- **Use the user's words** and one word per thing: session, project, thread (a session of a project), environment, repository, agent, automation. Not sandbox, container, instance, payload or runner, except on admin pages.
 - **Be plain.** No "please", "sorry", "simply", "successfully" or exclamation marks. No praise, no jokes.
 - **Be exact.** "Could not reach GitHub", not "Something went wrong". Use numerals: "3 files".
 - **Punctuation:** sentence case. A full stop after sentences, none after labels, buttons and toasts. "…" on a menu item or button that asks for more first, and on work in progress: "Cloning…".
@@ -329,7 +329,7 @@ The first one keeps a second sentence because it is about cost.
 ## Layout
 
 - Scrollbars are thin and hidden until the pointer or the keyboard focus is in the area. They use `scroll`, or `machine-scroll` on machine panels.
-- The shell is two flat columns: the sidebar on `ground`, a `line`, and the page on `canvas`. The sidebar has the toggle and Cot's name on top, then search and New session in one row, then the sessions, and Settings and Automations as icons at the bottom. The toggle stays in the top-left corner when the sidebar is hidden, with search next to it; in the Mac app it sits beside the window buttons and there is no title bar.
+- The shell is two flat columns: the sidebar on `ground`, a `line`, and the page on `canvas`. The sidebar has the toggle and Cot's name on top, then search and New session in one row, then the projects, a row each, the sessions, and Settings and Automations as icons at the bottom. The toggle stays in the top-left corner when the sidebar is hidden, with search next to it; in the Mac app it sits beside the window buttons and there is no title bar.
 - A session's header is part of the page, not a panel: the project and the title as a path ("app / Fix the tests") with the session menu next to it, the status, and the buttons of the details and the side panels, which are icons. In the Mac app it is the title bar and moves the window.
 - A session has three places: the rail of sessions, the thread, and an optional side panel for changes, files, the terminal or a preview of the session's web app. The buttons in the header open and close it; there is no button for the thread, which is always there. The side panel is flat, on `canvas`, and takes the full height of the window, beside the header too; a single `line` divides it from the header and the thread. In full view, and in windows under 1280px, it takes the thread's place under the header and the chat floats over it (see Floating chat). The line can be dragged, also with the arrow keys, and Cot remembers the width.
 - **Floating chat:** over a side panel in full view, centered at the bottom, up to 640px wide. As one line it is the message box without its pickers, on floating glass, in a 64px strip that the panel leaves free, so it never covers a prompt or the last lines of a file. The arrow in it, or the quiet text on its left (what the agent does now, or how its last answer starts, where there is room), opens the whole conversation as a floating glass card over the panel, in which nothing else is glass. Escape or the arrow makes it one line again. An approval stands above the line, also over the panel. Nothing restarts when switching: the thread and the panel stay mounted.
@@ -338,6 +338,7 @@ The first one keeps a second sentence because it is about cost.
 - Inside a panel, separate sections with space first, then a single `line` hairline.
 - Narrow windows and phones get the phone layout (see Phone), not a squeezed version of this one.
 
+- **Project:** its conversation is a chat like any other. The overview of its threads is a glass card on the right, where a session has its details. A thread opens in that place as a small chat, divided by a `line`: only its title, messages, approvals and message box, with buttons to mark it as done, open the full session and close it. In the conversation, threads that were started are one tile with a row each, and what they report is one quiet line. In windows without room for both, the thread takes the chat's place. On the phone, the overview and each thread are screens.
 - **Automation:** its page is for reading: Edit, Run now and the Active switch beside the title, then the history of runs on the left and what it does on the right, split by hairlines. The form is a page of its own, behind Edit. On the phone the history comes first, and what it does under it.
 
 ## Phone
