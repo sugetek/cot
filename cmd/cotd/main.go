@@ -55,7 +55,7 @@ func main() {
 		socket      = flag.String("socket", client.DefaultSocket, "API Unix socket")
 		dataDir     = flag.String("data-dir", "/var/lib/cot", "state directory (database, vault)")
 		databaseURL = flag.String("database-url-file", "", "file with the URL of a Postgres database, such as postgres://cot:password@db.example.com/cot?sslmode=verify-full, to keep state there instead of in SQLite in --data-dir; only root may read the file")
-		learn       = flag.Duration("learn-after", 10*time.Minute, "let Cot note what it learned from a session this long after its last activity, with the session's own agent (0: never)")
+		learn       = flag.Duration("learn-after", 10*time.Minute, "let Cot add what it learned from a session to its user's memory this long after its last activity, with the session's own agent (0: never)")
 		pool        = flag.String("pool", "default", "Incus storage pool (btrfs or zfs)")
 		envNet      = flag.String("environment-network", "incusbr0", "bridge for Environments")
 		sbxBridge   = flag.String("sandbox-bridge", "twbxbr0", "dedicated bridge for Sandboxes (created)")

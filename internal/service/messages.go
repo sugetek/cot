@@ -254,7 +254,7 @@ func (s *Service) send(ctx context.Context, x *store.Sandbox, e *store.Session, 
 			req.Text = b + "\n\n" + req.Text
 		}
 	}
-	// A conversation begins with the user's notes, before all else.
+	// A conversation begins with the user's memory, before all else.
 	remind := false
 	if !strings.HasPrefix(m.Text, "/") {
 		if remind, _ = s.Store.MemoryDue(ctx, e.ID); remind {

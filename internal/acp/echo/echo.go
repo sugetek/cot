@@ -185,7 +185,7 @@ func (a *agent) handle(ctx context.Context, method string, params json.RawMessag
 				a.update(p.SessionID, map[string]any{"sessionUpdate": "session_info_update", "title": name})
 			}
 		}
-		// For tests of cot's learning: note what the user said they prefer.
+		// For tests of cot's learning: learn what the user said they prefer.
 		if all := strings.Join(text, " "); strings.Contains(all, LearnTask) {
 			a.stream(ctx, p.SessionID, "agent_message_chunk", learn(all))
 			return map[string]any{"stopReason": "end_turn"}, nil
@@ -194,7 +194,7 @@ func (a *agent) handle(ctx context.Context, method string, params json.RawMessag
 		// What the user wrote comes last, after what Cot puts before it.
 		if all := strings.Join(text, " "); s.tools != nil {
 			if note, ok := strings.CutPrefix(all[strings.LastIndex(all, "\n")+1:], "remember that "); ok {
-				answer, err := s.tools.call(ctx, "remember", map[string]string{"text": note, "about": "user"})
+				answer, err := s.tools.call(ctx, "edit_memory", map[string]string{"new_text": "- " + note})
 				if err != nil {
 					answer = err.Error()
 				}
@@ -390,22 +390,21 @@ func merge(a, b map[string]any) map[string]any {
 }
 
 // LearnTask opens the question that cotd's learning asks (service.LearnTask).
-const LearnTask = "Cot, the app in which a user works with coding agents, keeps short notes"
+const LearnTask = "Cot, the app in which a user works with coding agents, keeps a memory"
 
 var prefers = regexp.MustCompile(`I prefer ([^.\n]+)`)
 
 func learn(question string) string {
-	type note struct {
-		Text  string `json:"text"`
-		About string `json:"about"`
+	type edit struct {
+		New   string `json:"new"`
 		Quote string `json:"quote"`
 	}
-	notes := []note{}
+	edits := []edit{}
 	for _, m := range prefers.FindAllStringSubmatch(question, -1) {
-		notes = append(notes, note{Text: "Prefers " + m[1], About: "user", Quote: m[0]})
+		edits = append(edits, edit{New: "- Prefers " + m[1], Quote: m[0]})
 	}
-	b, _ := json.Marshal(map[string]any{"notes": notes})
-	return "Here is what I would note:\n" + string(b)
+	b, _ := json.Marshal(map[string]any{"edits": edits})
+	return "Here is what I would learn:\n" + string(b)
 }
 
 // toolServer is how to start cot's own MCP server.

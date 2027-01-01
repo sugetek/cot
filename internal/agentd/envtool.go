@@ -19,7 +19,7 @@ import (
 // session's user; it calls back into this agent with a token of the session.
 // That token only reads the environment and asks: cotd applies a change
 // after the user approves it in the web UI, and only if they may edit it. It
-// also reaches the user's notes (memtool.go), which cotd keeps.
+// also reaches the user's memory (memtool.go), which cotd keeps.
 
 // ToolServerName is the name the agent knows cot's MCP server by.
 const ToolServerName = "cot"

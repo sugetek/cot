@@ -74,17 +74,13 @@ export type Skill = {
 
 export type NameValue = { name: string; value: string };
 
-// A note that the user's new sessions get.
-export type Memory = {
-  id: string;
-  project?: string; // such as owner/name on GitHub; none: about the person
+export type MemoryState = {
+  on: boolean;
+  learning?: "on" | "off"; // absent if this server never learns
   text: string;
-  session_id?: string; // whose agent wrote it
-  created_at: string;
-  updated_at: string;
+  updated_at: string; // "" if it was never written
+  max: number; // characters
 };
-
-export type MemoryState = { on: boolean; learning?: "on" | "off"; notes: Memory[] }; // no learning: this server never does
 
 export type MCPServer = {
   scope: "global" | "personal";

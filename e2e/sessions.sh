@@ -108,7 +108,7 @@ check "bob adds his own" test "$(mcp bob '{"scope":"personal","name":"e2e-bob","
 section "browser as alice: start an echo session, approval, terminal"
 if browse create; then ok "UI flow as alice"; else bad "UI flow as alice"; fi
 if browse phone; then ok "the phone layout: start, approve, switch the mode, look around, delete"; else bad "the phone layout: start, approve, switch the mode, look around, delete"; fi
-if browse memory; then ok "memory: notes by hand and by the agent reach the next session"; else bad "memory: notes by hand and by the agent reach the next session"; fi
+if browse memory; then ok "memory: what the user and the agent wrote reaches the next session"; else bad "memory: what the user and the agent wrote reaches the next session"; fi
 
 SID=$(sed -n 's#.*/sessions/##p' "$ARTIFACTS/session-url" 2>/dev/null || true)
 section "isolation (session $SID)"

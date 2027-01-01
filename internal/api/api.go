@@ -18,6 +18,7 @@ import (
 
 	"github.com/sugetek/cot/internal/auth"
 	"github.com/sugetek/cot/internal/authz"
+	"github.com/sugetek/cot/internal/proto"
 	"github.com/sugetek/cot/internal/runner"
 	"github.com/sugetek/cot/internal/runner/remote"
 	"github.com/sugetek/cot/internal/service"
@@ -448,22 +449,22 @@ func (s *Server) Handler() http.Handler {
 		}
 		return nil, nil
 	}))
-	m.HandleFunc("POST "+v+"/memory/notes", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
-		var req service.MemoryReq
+	m.HandleFunc("PUT "+v+"/memory/text", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		var req struct {
+			Text    string `json:"text"`
+			BasedOn string `json:"based_on"` // the updated_at that was edited
+		}
 		if err := decode(r, &req); err != nil {
 			return nil, err
 		}
-		return svc.AddMemory(r.Context(), u, req)
+		return nil, svc.SetMemory(r.Context(), u, req.Text, req.BasedOn)
 	}))
-	m.HandleFunc("PUT "+v+"/memory/notes/{id}", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
-		var req service.MemoryReq
+	m.HandleFunc("POST "+v+"/memory/undo", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		var req proto.MemoryPayload
 		if err := decode(r, &req); err != nil {
 			return nil, err
 		}
-		return svc.UpdateMemory(r.Context(), u, r.PathValue("id"), req)
-	}))
-	m.HandleFunc("DELETE "+v+"/memory/notes/{id}", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
-		return nil, svc.DeleteMemory(r.Context(), u, r.PathValue("id"))
+		return nil, svc.UndoMemory(r.Context(), u, req)
 	}))
 	m.HandleFunc("GET "+v+"/mcp-servers", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return svc.ListMCPServers(r.Context(), u)

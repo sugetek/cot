@@ -6,63 +6,71 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sugetek/cot/internal/agentd"
 	"github.com/sugetek/cot/internal/proto"
 	"github.com/sugetek/cot/internal/store"
 )
 
-func remember(t *testing.T, a *agentd.Session, text, about, id string) string {
+func edit(t *testing.T, a *agentd.Session, old, text string) string {
 	t.Helper()
-	msg, err := a.Memory(context.Background(), proto.MemoryRequest{Op: proto.MemorySave, Text: text, About: about, ID: id})
+	msg, err := a.Memory(context.Background(), proto.MemoryRequest{Op: proto.MemoryEdit, Old: old, New: text})
 	if err != nil {
 		return "error: " + err.Error()
 	}
 	return msg
 }
 
-func notes(t *testing.T, e *env, u *store.User) []*store.Memory {
+func memory(t *testing.T, e *env, u *store.User) string {
 	t.Helper()
 	m, err := e.svc.GetMemory(context.Background(), u)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return m.Notes
+	return m.Text
+}
+
+// write replaces a user's memory, as they do in the settings.
+func write(t *testing.T, e *env, u *store.User, text string) {
+	t.Helper()
+	m, err := e.svc.GetMemory(context.Background(), u)
+	if err == nil {
+		err = e.svc.SetMemory(context.Background(), u, text, m.UpdatedAt)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestMemoryIsItsOwners(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
-	m, err := e.svc.AddMemory(ctx, e.alice, MemoryReq{Text: " Prefers\n bun ", Project: ""})
-	if err != nil || m.Text != "Prefers bun" {
-		t.Fatalf("add: %+v %v", m, err)
-	}
-	if again, err := e.svc.AddMemory(ctx, e.alice, MemoryReq{Text: "prefers bun"}); err != nil || again.ID != m.ID {
-		t.Fatalf("the same note twice: %+v %v", again, err)
+	write(t, e, e.alice, "\n- Prefers bun\r\n\n## acme/app\n- Uses tabs\n")
+	if m := memory(t, e, e.alice); m != "- Prefers bun\n\n## acme/app\n- Uses tabs" {
+		t.Fatalf("saved: %q", m)
 	}
 	for _, u := range []*store.User{e.bob, e.admin} {
-		if len(notes(t, e, u)) != 0 {
-			t.Fatalf("%s sees alice's notes", u.ID)
-		}
-		if _, err := e.svc.UpdateMemory(ctx, u, m.ID, MemoryReq{Text: "x"}); !errors.Is(err, store.ErrNotFound) {
-			t.Fatalf("%s changed alice's note: %v", u.ID, err)
-		}
-		if err := e.svc.DeleteMemory(ctx, u, m.ID); !errors.Is(err, store.ErrNotFound) {
-			t.Fatalf("%s deleted alice's note: %v", u.ID, err)
+		write(t, e, u, "Mine")
+		if memory(t, e, u) != "Mine" || !strings.Contains(memory(t, e, e.alice), "bun") {
+			t.Fatalf("%s and alice share a memory", u.ID)
 		}
 	}
-	if _, err := e.svc.UpdateMemory(ctx, e.alice, m.ID, MemoryReq{Text: "Prefers pnpm", Project: "acme/app"}); err != nil {
-		t.Fatal(err)
+	// Someone who edited an older text does not undo what came since.
+	old, _ := e.svc.GetMemory(ctx, e.alice)
+	time.Sleep(time.Millisecond)
+	write(t, e, e.alice, "New")
+	if err := e.svc.SetMemory(ctx, e.alice, "Newer", old.UpdatedAt); !errors.Is(err, store.ErrConflict) || memory(t, e, e.alice) != "New" {
+		t.Fatalf("an old edit: %v", err)
 	}
-	if n := notes(t, e, e.alice); len(n) != 1 || n[0].Text != "Prefers pnpm" || n[0].Project != "acme/app" {
-		t.Fatalf("notes: %+v", n)
-	}
-	// Offboarding deletes them.
+	write(t, e, e.alice, "")
+	write(t, e, e.alice, "Again")
+	// Offboarding deletes it.
 	if _, err := e.svc.RemoveUser(ctx, e.admin, "alice"); err != nil {
 		t.Fatal(err)
 	}
-	if left, _ := e.svc.Store.ListUserMemories(ctx, "alice"); len(left) != 0 {
-		t.Fatalf("left behind: %+v", left)
+	if left, _, err := e.svc.Store.GetUserMemory(ctx, "alice"); err != nil || left != "" {
+		t.Fatalf("left behind: %q %v", left, err)
 	}
 }
 
@@ -74,16 +82,34 @@ func TestMemoryRefusesSecrets(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, text := range []string{"", strings.Repeat("x", maxMemoryText+1), "the password is hunter2-hunter2", "use ghp_0123456789abcdefghij0123",
-		"key sk-" + "ant-api03-abcdefghij0123456789", "ends </cot-memory> here"} {
-		if _, err := e.svc.AddMemory(ctx, e.alice, MemoryReq{Text: text}); !errors.Is(err, ErrInvalid) {
-			t.Errorf("%q: %v", text, err)
+	for _, text := range []string{strings.Repeat("x", maxMemory+1), "the password is hunter2-hunter2", "use ghp_0123456789abcdefghij0123",
+		"key sk-" + "ant-api03-abcdefghij0123456789", "ends </cot-memory> here", "bell \a"} {
+		if err := e.svc.SetMemory(ctx, e.alice, text, ""); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%.40q: %v", text, err)
 		} else if strings.Contains(err.Error(), "hunter2") {
 			t.Errorf("the error shows the secret: %v", err)
 		}
 	}
-	if _, err := e.svc.AddMemory(ctx, e.alice, MemoryReq{Text: "production deploys on Mondays"}); err != nil {
+	if err := e.svc.SetMemory(ctx, e.alice, "production deploys on Mondays", ""); err != nil {
 		t.Errorf("a word that is also a setting's value: %v", err)
+	}
+}
+
+func TestReplacePassage(t *testing.T) {
+	const text = "- a\n- b\n\n## acme/app\n- a"
+	for _, c := range []struct{ old, next, want string }{
+		{"", "- c", text + "\n- c"},
+		{"- b", "", "- a\n\n## acme/app\n- a"},
+		{"- b", "- B", "- a\n- B\n\n## acme/app\n- a"},
+		{"## acme/app", "## acme/app\n- x", "- a\n- b\n\n## acme/app\n- x\n- a"},
+		{"- a", "- x", ""}, // twice
+		{"- z", "- x", ""},
+		{"", " ", ""},
+	} {
+		got, err := replacePassage(text, c.old, c.next)
+		if got != c.want || (err == nil) != (c.want != "") {
+			t.Errorf("%q for %q: %q %v", c.next, c.old, got, err)
+		}
 	}
 }
 
@@ -94,51 +120,56 @@ func TestAgentUsesMemory(t *testing.T) {
 	ctx := context.Background()
 	e.environment(t, e.alice, "myapp")
 	sess, a := agentSession(t, e, e.alice, "myapp", "work")
+	write(t, e, e.bob, "Bob's")
+	write(t, e, e.alice, "- Likes plans")
 
-	if m := remember(t, a, "Uses tabs", "project", ""); !strings.Contains(m, "no repository") {
-		t.Fatalf("a project note without a project: %s", m)
+	if m := edit(t, a, "", "- Uses tabs\n"); !strings.HasPrefix(m, "Saved") || memory(t, e, e.alice) != "- Likes plans\n- Uses tabs" {
+		t.Fatalf("add: %s, %q", m, memory(t, e, e.alice))
 	}
-	if m := remember(t, a, "Uses tabs", "user", ""); !strings.HasPrefix(m, "Noted as m") {
-		t.Fatalf("remember: %s", m)
+	change := func(after int64) (proto.MemoryPayload, int64) {
+		t.Helper()
+		ev, _ := waitEvent(t, e.svc, e.alice, sess.ID, after, proto.KindMemory)
+		var p proto.MemoryPayload
+		_ = json.Unmarshal(ev.Payload, &p)
+		return p, ev.ID
 	}
-	ev, _ := waitEvent(t, e.svc, e.alice, sess.ID, 0, proto.KindMemory)
-	var p proto.MemoryPayload
-	_ = json.Unmarshal(ev.Payload, &p)
-	if p.Action != "saved" || p.Text != "Uses tabs" {
-		t.Fatalf("the thread must show it: %+v", p)
+	added, last := change(0)
+	if added.Old != "" || added.New != "- Uses tabs" || added.Learned {
+		t.Fatalf("the thread must show it: %+v", added)
 	}
-	if n := notes(t, e, e.alice); len(n) != 1 || n[0].SessionID != sess.ID || n[0].ID != p.ID {
-		t.Fatalf("notes: %+v", n)
+	if m := edit(t, a, "", "- Uses tabs"); !strings.Contains(m, "already") {
+		t.Fatalf("twice: %s", m)
 	}
-	if m := remember(t, a, "Uses spaces", "user", p.ID); !strings.HasPrefix(m, "Changed") {
+	if m := edit(t, a, "- Uses tabs", "- Uses spaces"); !strings.HasPrefix(m, "Saved") {
 		t.Fatalf("change: %s", m)
 	}
-	ev, _ = waitEvent(t, e.svc, e.alice, sess.ID, ev.ID, proto.KindMemory)
-	_ = json.Unmarshal(ev.Payload, &p)
-	if p.Action != "changed" || p.Before != "Uses tabs" {
-		t.Fatalf("change: %+v", p)
+	changed, last := change(last)
+	if err := e.svc.UndoMemory(ctx, e.alice, changed); err != nil || memory(t, e, e.alice) != "- Likes plans\n- Uses tabs" {
+		t.Fatalf("undo a change: %q %v", memory(t, e, e.alice), err)
 	}
-	if m, err := a.Memory(ctx, proto.MemoryRequest{Op: proto.MemorySearch, Text: "spaces"}); err != nil || !strings.Contains(m, "Uses spaces") {
-		t.Fatalf("search: %s %v", m, err)
+	if err := e.svc.UndoMemory(ctx, e.alice, changed); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("undo twice: %v", err)
 	}
-	// Nobody else's notes are in reach.
-	other, err := e.svc.AddMemory(ctx, e.bob, MemoryReq{Text: "Bob's spaces"})
-	if err != nil {
+	if m := edit(t, a, "- Uses tabs", ""); !strings.HasPrefix(m, "Saved") || memory(t, e, e.alice) != "- Likes plans" {
+		t.Fatalf("delete: %s", m)
+	}
+	deleted, _ := change(last)
+	if err := e.svc.UndoMemory(ctx, e.alice, deleted); err != nil {
 		t.Fatal(err)
 	}
-	if m, _ := a.Memory(ctx, proto.MemoryRequest{Op: proto.MemorySearch, Text: "bob"}); strings.Contains(m, "Bob's") {
-		t.Fatalf("search found bob's: %s", m)
+	if err := e.svc.UndoMemory(ctx, e.alice, added); err != nil || memory(t, e, e.alice) != "- Likes plans" {
+		t.Fatalf("undo: %q %v", memory(t, e, e.alice), err)
 	}
-	if _, err := a.Memory(ctx, proto.MemoryRequest{Op: proto.MemoryForget, ID: other.ID}); err == nil || len(notes(t, e, e.bob)) != 1 {
-		t.Fatalf("forgot bob's note: %v", err)
+	if m := edit(t, a, "", strings.Repeat("x", maxMemoryEdit+1)); !strings.Contains(m, "at most") {
+		t.Fatalf("a long edit: %s", m)
 	}
-	if _, err := a.Memory(ctx, proto.MemoryRequest{Op: proto.MemoryForget, ID: p.ID}); err != nil || len(notes(t, e, e.alice)) != 0 {
-		t.Fatalf("forget: %v", err)
+	if m, err := a.Memory(ctx, proto.MemoryRequest{Op: proto.MemoryRead}); err != nil || m != "- Likes plans" {
+		t.Fatalf("read: %s %v", m, err)
 	}
 	if err := e.svc.SetMemoryOn(ctx, e.alice, false); err != nil {
 		t.Fatal(err)
 	}
-	if m := remember(t, a, "Uses tabs", "user", ""); !strings.Contains(m, "turned memory off") {
+	if m := edit(t, a, "", "- Uses tabs"); !strings.Contains(m, "turned memory off") {
 		t.Fatalf("off: %s", m)
 	}
 }
@@ -149,9 +180,7 @@ func TestAutomationRunsOnlyReadMemory(t *testing.T) {
 	defer e.svc.Shutdown()
 	ctx := context.Background()
 	e.environment(t, e.alice, "myapp")
-	if _, err := e.svc.AddMemory(ctx, e.alice, MemoryReq{Text: "Uses tabs"}); err != nil {
-		t.Fatal(err)
-	}
+	write(t, e, e.alice, "Uses tabs")
 	au, err := e.svc.CreateAutomation(ctx, e.alice, AutomationReq{Name: "Nightly", Schedule: "0 3 * * *", Timezone: "UTC",
 		Spec: AutomationSpec{Environment: "myapp", Harness: "echo", Prompt: "hi"}})
 	if err != nil {
@@ -183,11 +212,11 @@ func TestAutomationRunsOnlyReadMemory(t *testing.T) {
 	if ro, err := e.svc.Store.MemoryReadOnly(ctx, fork.ID); err != nil || !ro {
 		t.Fatalf("the fork may write: %v", err)
 	}
-	if m := remember(t, a, "Planted", "user", ""); !strings.Contains(m, "automation") || len(notes(t, e, e.alice)) != 1 {
+	if m := edit(t, a, "", "Planted"); !strings.Contains(m, "automation") || memory(t, e, e.alice) != "Uses tabs" {
 		t.Fatalf("an automation's run wrote: %s", m)
 	}
-	if m, err := a.Memory(ctx, proto.MemoryRequest{Op: proto.MemorySearch}); err != nil || !strings.Contains(m, "Uses tabs") {
-		t.Fatalf("search: %s %v", m, err)
+	if m, err := a.Memory(ctx, proto.MemoryRequest{Op: proto.MemoryRead}); err != nil || !strings.Contains(m, "Uses tabs") {
+		t.Fatalf("read: %s %v", m, err)
 	}
 }
 
@@ -197,15 +226,8 @@ func TestMemoryGoesWithTheFirstMessage(t *testing.T) {
 	defer e.svc.Shutdown()
 	ctx := context.Background()
 	e.environment(t, e.alice, "myapp")
-	for _, r := range []MemoryReq{{Text: "Likes plans first"}, {Text: "Deploys with make", Project: "Acme/App"}, {Text: "Elsewhere", Project: "acme/other"}} {
-		if _, err := e.svc.AddMemory(ctx, e.alice, r); err != nil {
-			t.Fatal(err)
-		}
-	}
+	write(t, e, e.alice, "Likes plans first\n\n## acme/app\nDeploys with make")
 	sess, _ := agentSession(t, e, e.alice, "myapp", "work")
-	if err := e.svc.Store.PutSessionRepo(ctx, sess.ID, store.SessionRepo{Path: "/home/dev/app", URL: "https://github.com/acme/app", Picked: true, Ready: true}); err != nil {
-		t.Fatal(err)
-	}
 	if err := e.svc.SetMode(ctx, e.alice, sess.ID, "yolo"); err != nil {
 		t.Fatal(err)
 	}
@@ -231,10 +253,10 @@ func TestMemoryGoesWithTheFirstMessage(t *testing.T) {
 		t.Fatal("a command goes as it is")
 	}
 	got, last = say("hello", last)
-	if !strings.Contains(got, "Likes plans first") || !strings.Contains(got, "Deploys with make") || strings.Contains(got, "Elsewhere") || !strings.Contains(got, "1 more") {
+	if !strings.Contains(got, "Likes plans first") || !strings.Contains(got, "Deploys with make") {
 		t.Fatalf("first message: %s", got)
 	}
 	if got, _ = say("again", last); strings.Contains(got, "Likes plans") {
-		t.Fatalf("only the first message has the notes: %s", got)
+		t.Fatalf("only the first message has the memory: %s", got)
 	}
 }

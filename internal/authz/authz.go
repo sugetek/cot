@@ -39,7 +39,7 @@ const (
 
 	AlertsManage Action = "alerts.manage" // which of one's own browsers get alerts
 
-	MemoryManage Action = "memory.manage" // own notes, which agents get
+	MemoryManage Action = "memory.manage" // one's own, which agents get
 
 	SecretsShared Action = "secrets.shared" // set and delete secrets that others get
 	SkillsShared  Action = "skills.shared"  // set and delete skills that everyone gets

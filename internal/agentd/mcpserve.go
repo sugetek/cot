@@ -46,7 +46,7 @@ var mcpTools = []map[string]any{
 
 // ServeMCP serves cot's MCP server on r and w (`cot-agent mcp`). It asks the
 // agent at addr, as the session that token belongs to. memory adds the tools
-// for the user's notes.
+// for the user's memory.
 func ServeMCP(r io.Reader, w io.Writer, addr, token, version string, memory bool) error {
 	instructions, tools := mcpInstructions, mcpTools
 	if memory {

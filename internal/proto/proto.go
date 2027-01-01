@@ -41,8 +41,8 @@ const (
 	KindTitle           = "session.title"  // the agent named the session (TitlePayload)
 	KindUsage           = "session.usage"  // context usage; also sent ephemerally
 	KindQuota           = "agent.quota"    // the account's plan limits (QuotaPayload)
-	KindMemoryRequest   = "memory.request" // the agent asks for or changes notes (MemoryRequest); answered with MemoryAnswer
-	KindMemory          = "memory.changed" // a note was saved, changed or forgotten (MemoryPayload); recorded by cotd
+	KindMemoryRequest   = "memory.request" // the agent reads or edits the memory (MemoryRequest); answered with MemoryAnswer
+	KindMemory          = "memory.changed" // the user's memory changed (MemoryPayload); recorded by cotd
 	KindAgentSwitched   = "session.agent"  // another agent took over (AgentSwitchedPayload); recorded by cotd
 )
 
@@ -84,20 +84,18 @@ type StartSessionReq struct {
 	Memory bool `json:"memory,omitempty"`
 }
 
-// What an agent can ask of the user's notes.
+// What an agent can ask of the user's memory.
 const (
-	MemorySave   = "save" // or change, with an ID
-	MemoryForget = "forget"
-	MemorySearch = "search"
+	MemoryRead = "read"
+	MemoryEdit = "edit"
 )
 
-// MemoryRequest is a call of one of cot's memory tools. cotd keeps the notes.
+// MemoryRequest is a call of one of cot's memory tools. cotd keeps it.
 type MemoryRequest struct {
 	RequestID string `json:"request_id"`
 	Op        string `json:"op"`
-	ID        string `json:"id,omitempty"`    // the note to change or forget
-	Text      string `json:"text,omitempty"`  // of the note, or to search for
-	About     string `json:"about,omitempty"` // user, project, or one of the session's repositories
+	Old       string `json:"old,omitempty"` // the passage that New replaces; "" to add New at the end
+	New       string `json:"new,omitempty"`
 }
 
 // MemoryAnswer is what came of a MemoryRequest, in words for the agent.
@@ -107,13 +105,11 @@ type MemoryAnswer struct {
 	Error     string `json:"error,omitempty"`
 }
 
-// MemoryPayload tells the thread what the agent did to a note.
+// MemoryPayload tells the thread how the user's memory changed: New took the
+// place of Old. One of them is "" if something was only added or deleted.
 type MemoryPayload struct {
-	Action  string `json:"action"` // saved | changed | forgotten
-	ID      string `json:"id"`
-	Text    string `json:"text"`
-	Project string `json:"project,omitempty"`
-	Before  string `json:"before,omitempty"`  // the text that a change replaced
+	Old     string `json:"old,omitempty"`
+	New     string `json:"new,omitempty"`
 	Learned bool   `json:"learned,omitempty"` // by Cot itself, from the conversation
 }
 
