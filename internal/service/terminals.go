@@ -98,7 +98,7 @@ func (h *shell) view(ctx context.Context, stream io.ReadWriter, req ShellReq) (i
 }
 
 // openShell returns the session's running shell or starts one.
-func (s *Service) openShell(sessionID, ref string, req runner.AttachReq) *shell {
+func (s *Service) openShell(sessionID string, x *store.Sandbox, req runner.AttachReq) *shell {
 	l := s.state()
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -111,7 +111,7 @@ func (s *Service) openShell(sessionID, ref string, req runner.AttachReq) *shell 
 	req.Resize = h.resize
 	l.shells[sessionID] = h
 	go func() {
-		h.code, h.err = s.Runner.Attach(ctx, ref, req, &rw{pr, h})
+		h.code, h.err = s.attachIn(ctx, x, req, &rw{pr, h})
 		cancel()
 		pr.Close()
 		l.mu.Lock()
@@ -183,7 +183,7 @@ func (s *Service) sessionShell(id string, x *store.Sandbox, ar runner.AttachReq,
 			_ = s.Store.UpdateSession(context.WithoutCancel(ctx), id, store.SessionUpdate{})
 		}()
 		defer s.trackAttach(x.ID)()
-		return s.openShell(id, x.DriverRef, ar).view(ctx, stream, req)
+		return s.openShell(id, x, ar).view(ctx, stream, req)
 	}
 }
 

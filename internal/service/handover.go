@@ -114,7 +114,7 @@ func (s *Service) ensureAgent(ctx context.Context, x *store.Sandbox, h harness.H
 		return nil
 	}
 	// Not 127, which Incus reports as an error of its own.
-	res, err := s.Runner.Exec(ctx, x.DriverRef, runner.ExecReq{Command: []string{"sh", "-c", `command -v "$1" >/dev/null || exit 1`, "sh", h.ACPCommand[0]}})
+	res, err := s.execIn(ctx, x, runner.ExecReq{Command: []string{"sh", "-c", `command -v "$1" >/dev/null || exit 1`, "sh", h.ACPCommand[0]}})
 	if err != nil {
 		return fmt.Errorf("look for %s: %w", h.DisplayName, err)
 	}
@@ -122,7 +122,7 @@ func (s *Service) ensureAgent(ctx context.Context, x *store.Sandbox, h harness.H
 		return nil
 	}
 	say("Installing " + h.DisplayName + "…")
-	res, err = s.Runner.Exec(ctx, x.DriverRef, runner.ExecReq{Command: []string{"bash", "-s", "--", h.ID}, Stdin: harness.InstallScript, Cwd: "/root"})
+	res, err = s.execIn(ctx, x, runner.ExecReq{Command: []string{"bash", "-s", "--", h.ID}, Stdin: harness.InstallScript, Cwd: "/root"})
 	if err != nil {
 		return fmt.Errorf("install %s: %w", h.DisplayName, err)
 	}
