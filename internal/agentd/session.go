@@ -59,8 +59,10 @@ type Session struct {
 	thoughtBuf strings.Builder
 	perms      map[string]chan proto.PermissionReq // request id -> answer (no option = cancelled)
 	env        *proto.EnvironmentInfo              // the session's environment, for cot's own tools
+	memory     map[string]chan proto.MemoryAnswer  // calls of the memory tools that wait for cotd; nil without these tools
 	toolToken  string                              // authenticates cot's own MCP server
 	loading    bool
+	refuse     bool                // what needs permission: nobody is there to ask (ask.go)
 	images     bool                // the harness accepts images
 	usage      *proto.UsagePayload // latest, not yet stored durably
 	quota      string              // the last quota pools passed on
@@ -950,6 +952,14 @@ func (s *Session) onPermission(ctx context.Context, params json.RawMessage) (any
 	pl := proto.PermissionRequestedPayload{Tool: p.ToolCall.payload()}
 	for _, o := range p.Options {
 		pl.Options = append(pl.Options, proto.PermissionOption{OptionID: o.OptionID, Name: o.Name, Kind: o.Kind})
+	}
+	if s.refuse {
+		for _, o := range pl.Options {
+			if o.Kind == "reject_once" {
+				return map[string]any{"outcome": map[string]string{"outcome": "selected", "optionId": o.OptionID}}, nil
+			}
+		}
+		return map[string]any{"outcome": map[string]string{"outcome": "cancelled"}}, nil
 	}
 	opt := s.ask(ctx, pl).OptionID
 	if opt == "" {

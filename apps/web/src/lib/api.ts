@@ -76,6 +76,14 @@ export type Skill = {
 
 export type NameValue = { name: string; value: string };
 
+export type MemoryState = {
+  on: boolean;
+  learning?: "on" | "off"; // absent if this server never learns
+  text: string;
+  updated_at: string; // "" if it was never written
+  max: number; // characters
+};
+
 export type MCPServer = {
   scope: "global" | "personal";
   name: string;
@@ -280,6 +288,7 @@ export type Session = {
   created_at: string;
   active_at: string; // when something last happened in the conversation
   forked_from?: string; // the session this one was forked from; it may be deleted
+  learning?: "on" | "off"; // whether Cot may learn from it by itself; absent if it never does
   automation_id?: string; // the automation whose run this is, while that exists
   moved?: { name: string; url?: string; session?: string }; // it went on elsewhere; this copy is only for reading
 };

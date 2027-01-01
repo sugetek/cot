@@ -47,6 +47,9 @@ type Defaults struct {
 	// IdleTimeout pauses a session's sandbox after this long without
 	// activity; 0 disables it.
 	IdleTimeout time.Duration
+	// LearnAfter makes Cot learn from a session this long after its last
+	// activity; 0 disables it.
+	LearnAfter time.Duration
 }
 
 // Service is the control plane core.
@@ -550,6 +553,9 @@ func (s *Service) RemoveUser(ctx context.Context, actor *store.User, id string) 
 	_ = s.Store.DeleteAuthConnections(ctx, id)
 	if err := s.Store.DeletePersonalSecrets(ctx, id); err != nil {
 		res.Errors = append(res.Errors, fmt.Sprintf("delete secrets: %v", err))
+	}
+	if err := s.Store.DeleteMemoriesOf(ctx, id); err != nil {
+		res.Errors = append(res.Errors, fmt.Sprintf("delete memory: %v", err))
 	}
 	if err := s.Store.DeletePersonalSkills(ctx, id); err != nil {
 		res.Errors = append(res.Errors, fmt.Sprintf("delete skills: %v", err))

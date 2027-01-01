@@ -108,6 +108,18 @@ Cot shares environments across a team while strictly isolating each user's crede
   - Maintainers can set an environment's network policy to an **allowlist** of hostnames (agent and GitHub hosts remain allowed). Restricted sandboxes have no network interface and route solely through the per-sandbox proxy; blocked hosts surface as notices in the session.
 - **Role-based access & audit log:** Two roles (`admin`, `member`) plus per-environment maintainers, enforced by one centralized policy (`authz.Can`). Sandboxes, sessions, and credentials are strictly owner-only—even admins receive `404` on another user's session. Security-relevant actions write to an append-only audit log. Offboarding a user revokes access, removes their sandboxes, and wipes their vault.
 
+## Memory
+
+Cot keeps a memory that outlives a session, so that you do not have to say the same thing twice. It works with every agent.
+
+- **What it is:** one text of up to 12,000 characters about you and your projects. Edit it freely in **Settings → Memory**. What holds everywhere goes first; facts about a project go under a heading such as `## owner/name`.
+- **How agents get it:** all of it goes to the agent with the first message of a new session. The thread shows your message as you wrote it.
+- **Telling an agent to remember:** agents have the tools `read_memory` and `edit_memory` from Cot's own MCP server, and may ask before they use them, as their permission mode says. They add what you state as a lasting preference or decision.
+- **Learning by itself:** when a session has been quiet for 10 minutes, its agent reads what you two said since the last time, in a hidden conversation in the same sandbox, and proposes at most 5 edits. It uses the small model and low effort where the agent offers them, on your plan, and waits while 80% or more of a limit of that plan is used. Tool output is never read. An edit is only made if the words it rests on are really in one of your messages. Turn learning off for one session in its menu, or for all in **Settings → Memory**; what was said while it was off is never learned from. Sessions of automations and in local folders are left out.
+- **Staying in control:** the thread shows each change that an agent or the learning makes, with **Undo**. Cot keeps what it learned and you undid for 90 days, only so that it does not learn it again; your agent sees it when Cot learns.
+- **Limits that protect you:** the memory is yours alone, and admins cannot read it in Cot. Cot refuses the value of one of your secrets, or what looks like a key. Runs of automations read the memory but cannot change it, because their input may come from others. An automation that answers in public can repeat what the memory says.
+- **Not available for local folders yet:** there, Claude Code keeps its own memory as usual. In sandboxes, where that would be lost with the session, Cot turns it off while yours is on.
+
 ## Customization: Skills & MCP Servers
 
 Customize agent behavior across sessions without rebuilding environments:
