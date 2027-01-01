@@ -133,6 +133,8 @@ export type AutomationRun = {
   automation_id: string;
   session_id?: string;
   session_status?: Session["status"]; // missing once the session is deleted
+  session_title?: string;
+  unread?: boolean; // finished since the user last looked
   trigger: "schedule" | "manual" | "github" | "slack";
   detail?: string; // the event, such as "Pull request #12 opened by octocat"
   error?: string;
@@ -287,6 +289,7 @@ export type Session = {
   active_at: string; // when something last happened in the conversation
   forked_from?: string; // the session this one was forked from; it may be deleted
   learning?: "on" | "off"; // whether Cot may learn from it by itself; absent if it never does
+  automation_id?: string; // the automation whose run this is, while that exists
   moved?: { name: string; url?: string; session?: string }; // it went on elsewhere; this copy is only for reading
 };
 

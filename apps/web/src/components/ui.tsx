@@ -117,7 +117,7 @@ export const barCls = "flex min-h-13 shrink-0 flex-wrap items-center gap-x-3 gap
 export const PageSlots = createContext<{ title: HTMLElement | null; actions: HTMLElement | null } | null>(null);
 
 // A page other than a session: it scrolls on the canvas.
-export function Page({ title, subtitle, actions, children }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+export function Page({ title, up, subtitle, actions, children }: { title: string; up?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   const bar = useContext(PageSlots);
   if (bar) {
     return (
@@ -134,6 +134,7 @@ export function Page({ title, subtitle, actions, children }: { title: string; su
       <div className="mx-auto max-w-4xl px-7 py-7 railless:pt-14">
         <div data-tauri-drag-region="deep" className="mb-6 flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl min-w-0 flex-1 basis-72">
+            {up && <p className="mb-1 text-caption text-ink-soft">{up}</p>}
             <h1 className="text-heading">{title}</h1>
             {subtitle && <p className="mt-1 text-ink-soft">{subtitle}</p>}
           </div>
@@ -154,6 +155,9 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
     </label>
   );
 }
+
+// A switch that stands alone, for a checkbox with role="switch".
+export const switchCls = "relative h-5! w-9! shrink-0 cursor-pointer appearance-none rounded-pill bg-ink-soft/40 transition-colors duration-150 checked:bg-action disabled:opacity-60 before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-on-action before:transition-transform before:duration-150 checked:before:translate-x-4";
 
 // Form fields have the shape of buttons.
 export const inputCls = "w-full rounded-control bg-raised px-3 py-1.5 phone:min-h-11 text-body text-ink shadow-edge";

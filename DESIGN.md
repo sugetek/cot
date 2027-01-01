@@ -296,6 +296,8 @@ A bit of shine on what comes forward; everything else stays flat. The values are
 - Inside a panel, separate sections with space first, then a single `line` hairline.
 - Narrow windows and phones get the phone layout (see Phone), not a squeezed version of this one.
 
+- **Automation:** its page is for reading: Edit, Run now and the Active switch beside the title, then the history of runs on the left and what it does on the right, split by hairlines. The form is a page of its own, behind Edit. On the phone the history comes first, and what it does under it.
+
 ## Phone
 
 Phones have a layout of their own, in `apps/web/src/phone`. It shares colours, glass, messages, approvals and dialogs with the desktop layout, but none of its arrangement. A window narrower than 768px gets it, and so does a phone held sideways; tablets get the desktop layout. The addresses are the same.

@@ -6,7 +6,7 @@ import { useCloudSessions } from "./cloud";
 
 const useOwnSessions = () => useQuery({ queryKey: ["sessions"], queryFn: () => get<Session[]>("/sessions"), refetchInterval: 5000, refetchIntervalInBackground: true });
 
-// All sessions: in a local Cot, also those on the server. One that moved is
+// All sessions, also those of automations: in a local Cot, also those on the server. One that moved is
 // there twice, and only the copy that goes on is listed.
 export function useSessions() {
   const here = useOwnSessions();
@@ -65,6 +65,12 @@ export const canFork = (s: Session) => !s.folder && !s.moved && !["error", "dest
 // Sessions that work on this computer have a folder; one that moved is in the
 // cloud.
 export const inCloud = (s: Session) => !s.folder || !!s.moved;
+
+// The runs of automations are in their run history, not in the list.
+export const listed = (l: Session[]) => l.filter((s) => !s.automation_id);
+// The page that lists a session. A local Cot has none for the server's
+// automations.
+export const listPage = (s: Session) => (s.automation_id && !isCloud(s.id) ? `/automations/${s.automation_id}` : "/");
 
 export const groups: { name: string; has: (s: Session) => boolean }[] = [
   { name: "Waiting on you", has: (s) => s.status === "waiting_permission" },
