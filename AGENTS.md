@@ -2,8 +2,6 @@
 
 Cot runs coding agents on your own Linux machine. Each session gets its own isolated sandbox (an Incus container), and people use it through a web UI.
 
-The app was called Twinbox until December 2026.
-
 ## Direction
 
 - **Single box first.** People use it on the box, or from another computer through Tailscale. More CLI commands and more offboarding are deferred. Do not build them unless asked.
@@ -11,7 +9,7 @@ The app was called Twinbox until December 2026.
 - **Two layouts.** Phones have a layout of their own (`apps/web/src/phone`), which shares parts, data and addresses with the desktop one. A feature with a screen needs a design for each.
 - **Backward compatibility is not a priority yet.** Prefer simple code to upgrade paths. Databases still upgrade through migrations.
 
-Read before larger changes: [features](docs/features.md), [architecture](docs/architecture.md), and [DESIGN.md](DESIGN.md) for anything visual. The repository layout is in the [README](README.md#repository-layout).
+Read before larger changes: [features](docs/features.md), [architecture](docs/architecture.md), and [DESIGN.md](DESIGN.md) for anything visual.
 
 - **Local folders are the exception.** `cotd --local` works in folders of the user's own computer, without sandboxes. The desktop app starts it as "This Mac", and its sessions can continue on a server and come back.
 
