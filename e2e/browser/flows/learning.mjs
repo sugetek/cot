@@ -32,6 +32,6 @@ export default async function ({ page, url, shot, step }) {
   await page.goto(`${url}/sessions/${process.env.LEARN_SID}`);
   await page.getByLabel("Message", { exact: true }).waitFor();
   await sessionMenu(page, "Delete…");
-  await page.getByRole("button", { name: /^Delete( anyway)?$/ }).click();
+  await page.getByRole("button", { name: "Delete session" }).click();
   await page.getByRole("heading", { name: "What should the agent work on?" }).waitFor({ timeout: 60000 });
 }
