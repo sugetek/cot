@@ -19,10 +19,10 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/tuanna-hsp/cot/internal/client"
-	"github.com/tuanna-hsp/cot/internal/runner"
-	"github.com/tuanna-hsp/cot/internal/service"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/client"
+	"github.com/sugetek/cot/internal/runner"
+	"github.com/sugetek/cot/internal/service"
+	"github.com/sugetek/cot/internal/store"
 )
 
 const usage = `cot: drive isolated, replicated dev environments
@@ -673,5 +673,5 @@ func runnerInstall(version, server, token string) string {
 	if strings.HasPrefix(version, "v") && !strings.ContainsAny(version, "-+") {
 		opts = " --version " + version
 	}
-	return "curl -fsSL https://github.com/tuanna-hsp/cot/releases/latest/download/install.sh | sudo bash -s -- --runner --server " + server + " --token " + token + opts
+	return "curl -fsSL https://github.com/sugetek/cot/releases/latest/download/install.sh | sudo bash -s -- --runner --server " + server + " --token " + token + opts
 }

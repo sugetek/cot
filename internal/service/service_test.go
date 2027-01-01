@@ -9,14 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tuanna-hsp/cot/internal/audit"
-	"github.com/tuanna-hsp/cot/internal/authz"
-	"github.com/tuanna-hsp/cot/internal/harness"
-	"github.com/tuanna-hsp/cot/internal/keycheck"
-	"github.com/tuanna-hsp/cot/internal/runner/fake"
-	"github.com/tuanna-hsp/cot/internal/seal"
-	"github.com/tuanna-hsp/cot/internal/store"
-	"github.com/tuanna-hsp/cot/internal/store/storetest"
+	"github.com/sugetek/cot/internal/audit"
+	"github.com/sugetek/cot/internal/authz"
+	"github.com/sugetek/cot/internal/harness"
+	"github.com/sugetek/cot/internal/keycheck"
+	"github.com/sugetek/cot/internal/runner/fake"
+	"github.com/sugetek/cot/internal/seal"
+	"github.com/sugetek/cot/internal/store"
+	"github.com/sugetek/cot/internal/store/storetest"
 )
 
 type env struct {

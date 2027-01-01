@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // A long session's history is compressed when the browser accepts it, and

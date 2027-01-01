@@ -22,9 +22,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/tuanna-hsp/cot/internal/egress"
-	"github.com/tuanna-hsp/cot/internal/harness"
-	"github.com/tuanna-hsp/cot/internal/runner"
+	"github.com/sugetek/cot/internal/egress"
+	"github.com/sugetek/cot/internal/harness"
+	"github.com/sugetek/cot/internal/runner"
 )
 
 // LocalID is the ID of the embedded runner.

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tuanna-hsp/cot/internal/proto"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/proto"
+	"github.com/sugetek/cot/internal/store"
 )
 
 func TestAgentNamesTheSession(t *testing.T) {

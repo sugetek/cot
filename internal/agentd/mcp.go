@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/tuanna-hsp/cot/internal/proto"
+	"github.com/sugetek/cot/internal/proto"
 )
 
 var secretRef = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)

@@ -5,14 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/tuanna-hsp/cot/internal/egress"
+	"github.com/sugetek/cot/internal/egress"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/tuanna-hsp/cot/internal/authz"
-	"github.com/tuanna-hsp/cot/internal/seal"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/authz"
+	"github.com/sugetek/cot/internal/seal"
+	"github.com/sugetek/cot/internal/store"
 )
 
 func TestSecrets(t *testing.T) {

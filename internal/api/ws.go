@@ -12,9 +12,9 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/tuanna-hsp/cot/internal/runner"
-	"github.com/tuanna-hsp/cot/internal/service"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/runner"
+	"github.com/sugetek/cot/internal/service"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // Browser terminals use WebSocket: binary frames carry PTY bytes both ways,

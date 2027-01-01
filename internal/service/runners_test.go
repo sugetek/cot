@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/authz"
-	"github.com/tuanna-hsp/cot/internal/harness"
-	"github.com/tuanna-hsp/cot/internal/runner"
-	"github.com/tuanna-hsp/cot/internal/runner/fake"
-	"github.com/tuanna-hsp/cot/internal/runner/pool"
-	"github.com/tuanna-hsp/cot/internal/runner/remote"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/authz"
+	"github.com/sugetek/cot/internal/harness"
+	"github.com/sugetek/cot/internal/runner"
+	"github.com/sugetek/cot/internal/runner/fake"
+	"github.com/sugetek/cot/internal/runner/pool"
+	"github.com/sugetek/cot/internal/runner/remote"
+	"github.com/sugetek/cot/internal/store"
 )
 
 func TestRemoteRunner(t *testing.T) {

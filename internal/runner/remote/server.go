@@ -27,9 +27,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/harness"
-	"github.com/tuanna-hsp/cot/internal/ident"
-	"github.com/tuanna-hsp/cot/internal/runner"
+	"github.com/sugetek/cot/internal/harness"
+	"github.com/sugetek/cot/internal/ident"
+	"github.com/sugetek/cot/internal/runner"
 )
 
 // Event is something a runner reports without being asked.

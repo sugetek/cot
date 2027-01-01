@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/harness"
-	"github.com/tuanna-hsp/cot/internal/proto"
-	"github.com/tuanna-hsp/cot/internal/runner"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/harness"
+	"github.com/sugetek/cot/internal/proto"
+	"github.com/sugetek/cot/internal/runner"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // Handover. A session can continue with another agent. The new agent starts in

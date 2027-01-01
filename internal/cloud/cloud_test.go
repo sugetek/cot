@@ -10,12 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tuanna-hsp/cot/internal/audit"
-	"github.com/tuanna-hsp/cot/internal/auth"
-	"github.com/tuanna-hsp/cot/internal/store"
-	"github.com/tuanna-hsp/cot/internal/store/storetest"
-	"github.com/tuanna-hsp/cot/internal/web"
-	"github.com/tuanna-hsp/cot/internal/webauth"
+	"github.com/sugetek/cot/internal/audit"
+	"github.com/sugetek/cot/internal/auth"
+	"github.com/sugetek/cot/internal/store"
+	"github.com/sugetek/cot/internal/store/storetest"
+	"github.com/sugetek/cot/internal/web"
+	"github.com/sugetek/cot/internal/webauth"
 )
 
 var ctx = context.Background()

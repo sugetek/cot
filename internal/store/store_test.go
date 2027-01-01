@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/tuanna-hsp/cot/internal/store/pgtest"
+	"github.com/sugetek/cot/internal/store/pgtest"
 )
 
 func open(t *testing.T) *Store {

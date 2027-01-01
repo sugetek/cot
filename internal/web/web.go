@@ -22,7 +22,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tuanna-hsp/cot/internal/auth"
+	"github.com/sugetek/cot/internal/auth"
 )
 
 //go:embed all:dist

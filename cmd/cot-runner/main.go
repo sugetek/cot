@@ -29,12 +29,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/driver/incus"
-	"github.com/tuanna-hsp/cot/internal/harness"
-	"github.com/tuanna-hsp/cot/internal/runner"
-	"github.com/tuanna-hsp/cot/internal/runner/remote"
-	"github.com/tuanna-hsp/cot/internal/service"
-	"github.com/tuanna-hsp/cot/internal/web"
+	"github.com/sugetek/cot/internal/driver/incus"
+	"github.com/sugetek/cot/internal/harness"
+	"github.com/sugetek/cot/internal/runner"
+	"github.com/sugetek/cot/internal/runner/remote"
+	"github.com/sugetek/cot/internal/service"
+	"github.com/sugetek/cot/internal/web"
 )
 
 const usage = `cot-runner: run sandboxes for a cotd on another machine

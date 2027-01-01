@@ -24,9 +24,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/acp/echo"
-	"github.com/tuanna-hsp/cot/internal/agentd"
-	"github.com/tuanna-hsp/cot/internal/proto"
+	"github.com/sugetek/cot/internal/acp/echo"
+	"github.com/sugetek/cot/internal/agentd"
+	"github.com/sugetek/cot/internal/proto"
 )
 
 var started = time.Now()

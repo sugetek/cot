@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/tuanna-hsp/cot/internal/ident"
+	"github.com/sugetek/cot/internal/ident"
 )
 
 // Env names the variable with the URL (postgres://...) of a database that

@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/tuanna-hsp/cot/internal/driver/host"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/driver/host"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // For the tests in package service_test, which can use package api.

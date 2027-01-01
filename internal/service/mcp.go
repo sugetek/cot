@@ -7,9 +7,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/tuanna-hsp/cot/internal/authz"
-	"github.com/tuanna-hsp/cot/internal/proto"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/authz"
+	"github.com/sugetek/cot/internal/proto"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // MCP servers give agents more tools, such as an issue tracker's. Like skills,

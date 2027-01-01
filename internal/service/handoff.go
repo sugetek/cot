@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/carry"
-	"github.com/tuanna-hsp/cot/internal/ident"
-	"github.com/tuanna-hsp/cot/internal/proto"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/carry"
+	"github.com/sugetek/cot/internal/ident"
+	"github.com/sugetek/cot/internal/proto"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // Handoff between a local cotd and a server. The local cotd is the client: it

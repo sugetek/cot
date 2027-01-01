@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/audit"
-	"github.com/tuanna-hsp/cot/internal/auth"
-	"github.com/tuanna-hsp/cot/internal/store"
-	"github.com/tuanna-hsp/cot/internal/store/storetest"
-	"github.com/tuanna-hsp/cot/internal/web"
+	"github.com/sugetek/cot/internal/audit"
+	"github.com/sugetek/cot/internal/auth"
+	"github.com/sugetek/cot/internal/store"
+	"github.com/sugetek/cot/internal/store/storetest"
+	"github.com/sugetek/cot/internal/web"
 )
 
 // google stands in for Google's token endpoint. id is what the next ID

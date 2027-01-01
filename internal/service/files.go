@@ -12,8 +12,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/tuanna-hsp/cot/internal/runner"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/runner"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // MaxFile is the largest file the editor opens and saves, in bytes.

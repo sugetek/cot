@@ -11,8 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/tuanna-hsp/cot/internal/proto"
-	"github.com/tuanna-hsp/cot/internal/store/pgtest"
+	"github.com/sugetek/cot/internal/proto"
+	"github.com/sugetek/cot/internal/store/pgtest"
 )
 
 func TestRebind(t *testing.T) {

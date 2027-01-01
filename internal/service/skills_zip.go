@@ -14,7 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // A skill can bring files beside SKILL.md, such as scripts, references and

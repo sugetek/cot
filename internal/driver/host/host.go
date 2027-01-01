@@ -27,11 +27,11 @@ import (
 
 	"github.com/creack/pty"
 
-	"github.com/tuanna-hsp/cot/internal/agentd"
-	"github.com/tuanna-hsp/cot/internal/egress"
-	"github.com/tuanna-hsp/cot/internal/harness"
-	"github.com/tuanna-hsp/cot/internal/proto"
-	"github.com/tuanna-hsp/cot/internal/runner"
+	"github.com/sugetek/cot/internal/agentd"
+	"github.com/sugetek/cot/internal/egress"
+	"github.com/sugetek/cot/internal/harness"
+	"github.com/sugetek/cot/internal/proto"
+	"github.com/sugetek/cot/internal/runner"
 )
 
 // Driver is the driver name this runner reports.

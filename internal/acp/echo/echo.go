@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/acp"
+	"github.com/sugetek/cot/internal/acp"
 )
 
 type session struct {

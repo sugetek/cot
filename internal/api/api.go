@@ -16,12 +16,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/auth"
-	"github.com/tuanna-hsp/cot/internal/authz"
-	"github.com/tuanna-hsp/cot/internal/runner"
-	"github.com/tuanna-hsp/cot/internal/runner/remote"
-	"github.com/tuanna-hsp/cot/internal/service"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/auth"
+	"github.com/sugetek/cot/internal/authz"
+	"github.com/sugetek/cot/internal/runner"
+	"github.com/sugetek/cot/internal/runner/remote"
+	"github.com/sugetek/cot/internal/service"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // UpgradeProto is the Upgrade token for raw PTY streams.

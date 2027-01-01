@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tuanna-hsp/cot/internal/keycheck"
+	"github.com/sugetek/cot/internal/keycheck"
 )
 
 func TestKeysAreCheckedWhenSaved(t *testing.T) {

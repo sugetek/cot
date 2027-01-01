@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/runner"
+	"github.com/sugetek/cot/internal/runner"
 )
 
 func newRunner(t *testing.T) (*Runner, string) {

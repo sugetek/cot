@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs, upgrades or reconfigures Cot on a Debian 12+ or Ubuntu 24.04+ machine.
 #
-#   curl -fsSL https://github.com/tuanna-hsp/cot/releases/latest/download/install.sh | sudo bash
+#   curl -fsSL https://github.com/sugetek/cot/releases/latest/download/install.sh | sudo bash
 #
 # Pass options after `bash -s --`. Run it again at any time, with or without
 # options: it upgrades, keeps every setting you do not name, and changes the
@@ -25,7 +25,7 @@
 # It also works from an unpacked release archive: sudo ./install.sh
 set -euo pipefail
 
-REPO=tuanna-hsp/cot
+REPO=sugetek/cot
 PREFIX=/usr/local
 ENV_FILE=/etc/cot/cotd.env
 RUNNER_CONFIG=/etc/cot-runner/runner.json

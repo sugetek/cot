@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/tuanna-hsp/cot/internal/harness"
-	"github.com/tuanna-hsp/cot/internal/runner"
-	"github.com/tuanna-hsp/cot/internal/runner/fake"
+	"github.com/sugetek/cot/internal/harness"
+	"github.com/sugetek/cot/internal/runner"
+	"github.com/sugetek/cot/internal/runner/fake"
 )
 
 func TestRoutesAndCarriesCredentials(t *testing.T) {

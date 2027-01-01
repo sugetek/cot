@@ -13,9 +13,9 @@ import (
 
 	"github.com/hashicorp/yamux"
 
-	"github.com/tuanna-hsp/cot/internal/harness"
-	"github.com/tuanna-hsp/cot/internal/runner"
-	"github.com/tuanna-hsp/cot/internal/runner/fake"
+	"github.com/sugetek/cot/internal/harness"
+	"github.com/sugetek/cot/internal/runner"
+	"github.com/sugetek/cot/internal/runner/fake"
 )
 
 // TestTunnel runs a runner that connects out to cotd, and calls it through

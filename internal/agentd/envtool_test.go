@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/acp"
-	"github.com/tuanna-hsp/cot/internal/proto"
+	"github.com/sugetek/cot/internal/acp"
+	"github.com/sugetek/cot/internal/proto"
 )
 
 // mcpClient runs cot's MCP server in-process, as the harness would.

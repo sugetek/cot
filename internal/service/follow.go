@@ -12,9 +12,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/tuanna-hsp/cot/internal/github"
-	"github.com/tuanna-hsp/cot/internal/proto"
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/github"
+	"github.com/sugetek/cot/internal/proto"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // A session can follow its pull request: when the checks of a new commit have

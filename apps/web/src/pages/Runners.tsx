@@ -43,7 +43,7 @@ function AddRunnerModal({ onClose }: { onClose: () => void }) {
     const server = inv.server || location.origin;
     // A release of cotd installs the same release on the runner.
     const release = inv.version && /^v\d+\.\d+\.\d+$/.test(inv.version) ? ` --version ${inv.version}` : "";
-    const join = `curl -fsSL https://github.com/tuanna-hsp/cot/releases/latest/download/install.sh | sudo bash -s -- --runner --server ${server} --token ${inv.token}${release}`;
+    const join = `curl -fsSL https://github.com/sugetek/cot/releases/latest/download/install.sh | sudo bash -s -- --runner --server ${server} --token ${inv.token}${release}`;
     return (
       <Modal title={`Join ${inv.name}`} onClose={onClose}>
         <div className="space-y-4">

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tuanna-hsp/cot/internal/store"
+	"github.com/sugetek/cot/internal/store"
 )
 
 // The agent's plan limits reach the store under the session's owner.

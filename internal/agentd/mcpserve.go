@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tuanna-hsp/cot/internal/acp"
-	"github.com/tuanna-hsp/cot/internal/proto"
+	"github.com/sugetek/cot/internal/acp"
+	"github.com/sugetek/cot/internal/proto"
 )
 
 const mcpInstructions = `Cot runs this session in a sandbox made from an environment. Its setup script runs as root on a fresh Debian image when a session first needs the environment, and its result is cached. Its startup script runs at the start of every session. Its network access is open or limited to an allowlist of hosts. To install tools or let the sandbox reach a host for good, read the environment with get_environment and propose a change with propose_environment_change: the user approves it in Cot.`

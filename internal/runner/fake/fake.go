@@ -14,13 +14,13 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/tuanna-hsp/cot/internal/agentd"
-	"github.com/tuanna-hsp/cot/internal/proto"
+	"github.com/sugetek/cot/internal/agentd"
+	"github.com/sugetek/cot/internal/proto"
 
-	"github.com/tuanna-hsp/cot/internal/credscan"
-	"github.com/tuanna-hsp/cot/internal/egress"
-	"github.com/tuanna-hsp/cot/internal/harness"
-	"github.com/tuanna-hsp/cot/internal/runner"
+	"github.com/sugetek/cot/internal/credscan"
+	"github.com/sugetek/cot/internal/egress"
+	"github.com/sugetek/cot/internal/harness"
+	"github.com/sugetek/cot/internal/runner"
 )
 
 // Instance is a fake instance.
