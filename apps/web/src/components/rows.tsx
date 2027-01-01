@@ -42,3 +42,7 @@ export function GaugeIcon() {
 export function DiffIcon() {
   return <svg {...icon}><path d="M4.5 2.5h5l3 3v8h-8z" /><path d="M6.5 7h3M8 5.5v3M6.5 11h3" /></svg>;
 }
+
+export function SlidersIcon() {
+  return <svg {...icon}><path d="M2 5h5M11 5h3M2 11h3M9 11h5" /><circle cx="9" cy="5" r="1.7" /><circle cx="7" cy="11" r="1.7" /></svg>;
+}

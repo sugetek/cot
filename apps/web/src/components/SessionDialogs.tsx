@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { del, get, post, type Session, type Work } from "../lib/api";
-import { patchSessions, useOriginal } from "../lib/sessions";
+import { listPage, patchSessions, useOriginal } from "../lib/sessions";
 import { Button, Caution, ErrorText, Field, inputCls, Modal, Spinner, useToast } from "./ui";
 
 export function DeleteSessionModal({ s, onClose }: { s: Session; onClose: () => void }) {
@@ -23,7 +23,7 @@ export function DeleteSessionModal({ s, onClose }: { s: Session; onClose: () => 
       patchSessions(qc, (l) => l.filter((x) => x.id !== s.id && x.id !== original?.id));
       qc.invalidateQueries({ queryKey: ["sessions"] });
       onClose();
-      nav("/");
+      nav(listPage(s));
     },
     onError: () => work.refetch(),
   });
