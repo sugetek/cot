@@ -496,6 +496,11 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST "+v+"/automations/{id}/hook-secret", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return svc.GetHookSecret(r.Context(), u, r.PathValue("id"), true)
 	}))
+	m.HandleFunc("GET "+v+"/automations/{id}/runs", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		return svc.AutomationRuns(r.Context(), u, r.PathValue("id"), before, limit)
+	}))
 	m.HandleFunc("POST "+v+"/automations/{id}/run", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return svc.RunAutomation(r.Context(), u, r.PathValue("id"))
 	}))

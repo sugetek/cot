@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useLocation, useParams } from "react-router";
 import { PageSlots } from "../components/ui";
 import { useLocal } from "../lib/cloud";
 import { useMe } from "../lib/hooks";
-import { AutomationEditor, AutomationsPage } from "../pages/Automations";
+import { AutomationEditor, AutomationPage, AutomationsPage } from "../pages/Automations";
 import { SettingsPage, settingsLink, settingsSections } from "../pages/Settings";
 import { Back, Bar } from "./Bar";
 import { Home } from "./Home";
@@ -23,7 +23,9 @@ export function PhoneApp() {
         <Route path="/sessions/:id" element={<SessionScreen />} />
         {["changes", "files", "terminal", "preview", "plan"].map((p) => <Route key={p} path={`/sessions/:id/${p}`} element={<SessionScreen />} />)}
         <Route path="/automations" element={<Under up="/"><AutomationsPage /></Under>} />
-        <Route path="/automations/:id" element={<Under up="/automations"><AutomationEditor /></Under>} />
+        <Route path="/automations/new" element={<Under up="/automations"><AutomationEditor key="new" /></Under>} />
+        <Route path="/automations/:id" element={<Under up="/automations"><AutomationPage /></Under>} />
+        <Route path="/automations/:id/edit" element={<EditAutomation />} />
         <Route path="/settings" element={<SettingsHome />} />
         <Route path="/settings/:section" element={<Under up="/settings"><SettingsPage /></Under>} />
         <Route path="/settings/:section/:item" element={<SettingsItem />} />
@@ -60,6 +62,10 @@ const useSections = () => settingsSections(useMe().data?.role === "admin", useLo
 
 function SettingsItem() {
   return <Under up={settingsLink(useParams().section!)}><SettingsPage /></Under>;
+}
+
+function EditAutomation() {
+  return <Under up={`/automations/${useParams().id}`}><AutomationEditor key="edit" /></Under>;
 }
 
 function SettingsHome() {

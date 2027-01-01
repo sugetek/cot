@@ -7,7 +7,7 @@ import { ChangesPanel, PRMark } from "../components/Changes";
 import { SessionBadge } from "../components/Messages";
 import { PlanPanel, Thread } from "../components/Thread";
 import type { PlanDoc } from "../lib/conversation";
-import { canFork, groups, inCloud, place, repoNames, useOriginal, useRelated, useSeen, useSessions } from "../lib/sessions";
+import { canFork, groups, inCloud, listed, place, repoNames, useOriginal, useRelated, useSeen, useSessions } from "../lib/sessions";
 import { DeleteSessionModal, RenameModal } from "../components/SessionDialogs";
 import { FilesPanel } from "../components/Files";
 import { PreviewPanel } from "../components/Preview";
@@ -368,14 +368,14 @@ export function CloudNote() {
 
 export function SessionList() {
   const q = useSessions();
-  const found = q.data ?? [];
+  const found = listed(q.data ?? []);
   return (
     <>
       <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-1" data-testid="session-list">
         <ErrorText error={q.error} />
         <CloudNote />
         <StorageNote />
-        {q.data?.length === 0 && <p className="px-2 py-2 text-ink-soft">No sessions yet.</p>}
+        {q.data && found.length === 0 && <p className="px-2 py-2 text-ink-soft">No sessions yet.</p>}
         {groups.map((g) => {
           const list = found.filter(g.has);
           return list.length > 0 && (

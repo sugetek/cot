@@ -1,4 +1,4 @@
-import { AutomationEditor, AutomationsPage } from "./pages/Automations";
+import { AutomationEditor, AutomationPage, AutomationsPage } from "./pages/Automations";
 import { useEffect, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useMatch } from "react-router";
 import { notifications, syncPush, useAlerts, useCredentialAlerts, useNotificationTaps } from "./lib/alerts";
@@ -202,7 +202,9 @@ function DesktopApp() {
           <Route path="/sessions/:id/preview" element={<SessionPage />} />
           <Route path="/sessions/:id/plan" element={<SessionPage />} />
           <Route path="/automations" element={<AutomationsPage />} />
-          <Route path="/automations/:id" element={<AutomationEditor />} />
+          <Route path="/automations/new" element={<AutomationEditor key="new" />} />
+          <Route path="/automations/:id" element={<AutomationPage />} />
+          <Route path="/automations/:id/edit" element={<AutomationEditor key="edit" />} />
           <Route path="/settings" element={<Navigate to={settingsLink("general")} replace />} />
           <Route path="/settings/:section" element={<SettingsPage />} />
           <Route path="/settings/:section/:item" element={<SettingsPage />} />

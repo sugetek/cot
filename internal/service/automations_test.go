@@ -75,7 +75,7 @@ func TestAutomations(t *testing.T) {
 	// would set it idle again.
 	waitEvent(t, e.svc, e.alice, run.SessionID, 0, proto.KindTurnCompleted)
 	s := waitStatus(t, e, run.SessionID, store.SessionIdle)
-	if s.OwnerUserID != e.alice.ID || s.Title != "Nightly" {
+	if s.OwnerUserID != e.alice.ID || s.Title != "Nightly" || s.AutomationID != a.ID {
 		t.Fatalf("session %+v", s)
 	}
 	// One that waits for alice holds back the next.
@@ -94,14 +94,14 @@ func TestAutomations(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	runs := func() []RunView {
+	runs := func() []*store.AutomationRun {
 		list, _ := e.svc.ListAutomations(ctx, e.alice)
 		return list[0].Runs
 	}
 	due(time.Minute)
 	e.svc.RunDueAutomations(ctx)
 	e.svc.RunDueAutomations(ctx) // already claimed
-	var r RunView
+	var r *store.AutomationRun
 	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 		if r = runs()[0]; r.Trigger == "schedule" {
 			break
@@ -128,6 +128,20 @@ func TestAutomations(t *testing.T) {
 		t.Fatalf("broken run %+v", r)
 	}
 
+	// The history has all runs, in pages, and is alice's alone.
+	all, err := e.svc.AutomationRuns(ctx, e.alice, a.ID, 0, 0)
+	if err != nil || len(all) != 5 || all[4].SessionID != run.SessionID || all[4].SessionStatus == "" || all[4].SessionTitle != "Nightly" || all[0].SessionStatus != "" {
+		t.Fatalf("%d runs %v", len(all), err)
+	}
+	if page, err := e.svc.AutomationRuns(ctx, e.alice, a.ID, all[1].ID, 2); err != nil || len(page) != 2 || page[0].ID != all[2].ID {
+		t.Fatalf("older runs %+v %v", page, err)
+	}
+	for _, u := range []*store.User{e.bob, e.admin} {
+		if _, err := e.svc.AutomationRuns(ctx, u, a.ID, 0, 0); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("%s read the runs: %v", u.ID, err)
+		}
+	}
+
 	// Paused: no next run.
 	p, err := e.svc.UpdateAutomation(ctx, e.alice, a.ID, req(func(r *AutomationReq) { r.Enabled = false }))
 	if err != nil || p.NextRunAt != "" || p.Enabled {
@@ -136,8 +150,8 @@ func TestAutomations(t *testing.T) {
 	if err := e.svc.DeleteAutomation(ctx, e.alice, a.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.Store.GetSession(ctx, run.SessionID); err != nil {
-		t.Fatal("deleting the automation deleted its sessions")
+	if s, err := e.svc.Store.GetSession(ctx, run.SessionID); err != nil || s.AutomationID != "" {
+		t.Fatalf("a deleted automation's session must stay, as one like any other: %+v %v", s, err)
 	}
 }
 
