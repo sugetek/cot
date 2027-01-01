@@ -118,6 +118,14 @@ func (s *Server) sessionRoutes(m *http.ServeMux, v string) {
 				return nil, err
 			}
 			return nil, svc.FollowPR(ctx, u, id, req.Repo, req.Number, req.On)
+		case "learning":
+			var req struct {
+				On bool `json:"on"`
+			}
+			if err := decode(r, &req); err != nil {
+				return nil, err
+			}
+			return nil, svc.SetSessionLearning(ctx, u, id, req.On)
 		case "seen":
 			return nil, svc.SeeSession(ctx, u, id)
 		case "cancel":

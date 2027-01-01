@@ -18,7 +18,8 @@ import (
 // propose changes to it. The harness runs it as `cot-agent mcp`, as the
 // session's user; it calls back into this agent with a token of the session.
 // That token only reads the environment and asks: cotd applies a change
-// after the user approves it in the web UI, and only if they may edit it.
+// after the user approves it in the web UI, and only if they may edit it. It
+// also reaches the user's memory (memtool.go), which cotd keeps.
 
 // ToolServerName is the name the agent knows cot's MCP server by.
 const ToolServerName = "cot"
@@ -26,7 +27,7 @@ const ToolServerName = "cot"
 const maxProposal = 256 << 10
 
 // toolServer returns cot's MCP server for a session.
-func (m *Manager) toolServer(token string) proto.MCPServer {
+func (m *Manager) toolServer(token string, memory bool) proto.MCPServer {
 	cmd := m.ToolCommand
 	if len(cmd) == 0 {
 		cmd = []string{"/usr/local/bin/cot-agent", "mcp"}
@@ -35,20 +36,26 @@ func (m *Manager) toolServer(token string) proto.MCPServer {
 	if addr == "" {
 		addr = "127.0.0.1:7701"
 	}
-	return proto.MCPServer{Name: ToolServerName, Type: "stdio", Command: cmd[0], Args: cmd[1:],
-		Env: []proto.NameValue{{Name: "COT_AGENT_ADDR", Value: addr}, {Name: "COT_TOOL_TOKEN", Value: token}}}
+	env := []proto.NameValue{{Name: "COT_AGENT_ADDR", Value: addr}, {Name: "COT_TOOL_TOKEN", Value: token}}
+	if memory {
+		env = append(env, proto.NameValue{Name: "COT_TOOL_MEMORY", Value: "1"})
+	}
+	return proto.MCPServer{Name: ToolServerName, Type: "stdio", Command: cmd[0], Args: cmd[1:], Env: env}
 }
 
 // withTools gives a start request cot's MCP server, in place of any of the
-// same name, if cotd sent the session's environment.
+// same name, if cotd sent the session's environment or the user has a memory.
 func (m *Manager) withTools(s *Session, req *proto.StartSessionReq) {
-	if req.Environment == nil {
+	if req.Environment == nil && !req.Memory {
 		return
 	}
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
 	s.env, s.toolToken = req.Environment, hex.EncodeToString(b)
-	out := []proto.MCPServer{m.toolServer(s.toolToken)}
+	if req.Memory {
+		s.memory = map[string]chan proto.MemoryAnswer{}
+	}
+	out := []proto.MCPServer{m.toolServer(s.toolToken, req.Memory)}
 	for _, x := range req.MCPServers {
 		if x.Name != ToolServerName {
 			out = append(out, x)
@@ -155,6 +162,19 @@ func (s *Server) toolRoutes(mux *http.ServeMux) {
 			return
 		}
 		writeJSON(w, 200, env)
+	}))
+	mux.HandleFunc("POST /v1/tool/memory", session(func(w http.ResponseWriter, r *http.Request, sess *Session) {
+		var req proto.MemoryRequest
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxMemoryCall)).Decode(&req); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		msg, err := sess.Memory(r.Context(), req)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, 200, map[string]string{"message": msg})
 	}))
 	mux.HandleFunc("POST /v1/tool/environment", session(func(w http.ResponseWriter, r *http.Request, sess *Session) {
 		var c proto.EnvironmentChange

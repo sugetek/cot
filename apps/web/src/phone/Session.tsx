@@ -6,6 +6,7 @@ import { PRBadge, Totals } from "../components/Changes";
 import { useCopyBranch } from "../components/Details";
 import { ForkModal } from "../components/Fork";
 import { ArriveModal, ContinueModal, MovedBar } from "../components/Handoff";
+import { useLearning } from "../components/Memory";
 import { Announcer, BrokenNotice, Messages } from "../components/Messages";
 import { ContextMeter, optionList, useAgents } from "../components/Options";
 import { PlanMeter } from "../components/PlanLimits";
@@ -225,6 +226,7 @@ function Menu({ s, c, home, onClose, onSheet, onDialog }: {
   const shared = useShared();
   const copy = useCopyBranch();
   const { all, limit } = useAgents();
+  const learning = useLearning(s);
   const { model, summary } = optionList(c.options.config, c.options.values);
   const agent = all.find((h) => h.id === s.harness)?.display_name ?? s.harness;
   const usage = c.st.usage ?? s.usage;
@@ -255,6 +257,7 @@ function Menu({ s, c, home, onClose, onSheet, onDialog }: {
       {canArrive(s) && <Row label="Move to this computer…" onClick={() => onDialog("arrive")} />}
       {canFork(s) && <Row label="Fork…" onClick={() => onDialog("fork")} />}
       <Row label="Rename…" onClick={() => onDialog("rename")} />
+      {learning && <Row label={learning.label} onClick={() => { learning.toggle(); onClose(); }} />}
       <Row label="Delete…" danger onClick={() => onDialog("delete")} />
     </Sheet>
   );

@@ -18,6 +18,7 @@ import (
 
 	"github.com/sugetek/cot/internal/auth"
 	"github.com/sugetek/cot/internal/authz"
+	"github.com/sugetek/cot/internal/proto"
 	"github.com/sugetek/cot/internal/runner"
 	"github.com/sugetek/cot/internal/runner/remote"
 	"github.com/sugetek/cot/internal/service"
@@ -441,6 +442,44 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("DELETE "+v+"/skills", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		q := r.URL.Query()
 		return nil, svc.DeleteSkill(r.Context(), u, service.SkillReq{Scope: q.Get("scope"), Name: q.Get("name")})
+	}))
+	m.HandleFunc("GET "+v+"/memory", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return svc.GetMemory(r.Context(), u)
+	}))
+	m.HandleFunc("PUT "+v+"/memory", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		var req struct {
+			On       *bool `json:"on"`
+			Learning *bool `json:"learning"`
+		}
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		if req.On != nil {
+			if err := svc.SetMemoryOn(r.Context(), u, *req.On); err != nil {
+				return nil, err
+			}
+		}
+		if req.Learning != nil {
+			return nil, svc.SetLearning(r.Context(), u, *req.Learning)
+		}
+		return nil, nil
+	}))
+	m.HandleFunc("PUT "+v+"/memory/text", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		var req struct {
+			Text    string `json:"text"`
+			BasedOn string `json:"based_on"` // the updated_at that was edited
+		}
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return nil, svc.SetMemory(r.Context(), u, req.Text, req.BasedOn)
+	}))
+	m.HandleFunc("POST "+v+"/memory/undo", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		var req proto.MemoryPayload
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return nil, svc.UndoMemory(r.Context(), u, req)
 	}))
 	m.HandleFunc("GET "+v+"/mcp-servers", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return svc.ListMCPServers(r.Context(), u)

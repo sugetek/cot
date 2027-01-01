@@ -15,6 +15,7 @@ import { PanelBar, PanelView, SidePanel, useSidePanelWidth } from "../components
 import { tip, useCommands, useShortcut, type ShortcutId } from "../lib/keys";
 import { Terminal } from "../components/Terminal";
 import { Details, useCopyBranch } from "../components/Details";
+import { useLearning } from "../components/Memory";
 import { ForkModal } from "../components/Fork";
 import { ArriveModal, ContinueModal } from "../components/Handoff";
 import { PlaceIcon } from "../components/rows";
@@ -107,6 +108,11 @@ function Where({ s }: { s: Session }) {
       )}
     </p>
   );
+}
+
+function LearningItem({ s, onDone }: { s: Session; onDone: () => void }) {
+  const learning = useLearning(s);
+  return learning && <button type="button" className={menuItemCls} onClick={() => { learning.toggle(); onDone(); }}>{learning.label}</button>;
 }
 
 // Where a session works, and the sessions it is related to.
@@ -308,6 +314,7 @@ function SessionView({ id }: { id: string }) {
                   {canArrive(s) && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("arrive"); }}>Move to this computer…</button>}
                   {canFork(s) && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("fork"); }}>Fork…</button>}
                   <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("rename"); }}>Rename…</button>
+                  <LearningItem s={s} onDone={close} />
                   <button type="button" className={cx(menuItemCls, "text-danger-text")} onClick={() => { close(); setDialog("delete"); }}>Delete…</button>
                   <SessionFacts s={s} related={related} onFollow={close} className="mt-1.5 border-t border-line px-2.5 pt-2 pb-1 text-caption" />
                 </>
