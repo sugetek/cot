@@ -109,6 +109,14 @@ func (p *Pool) Capabilities(ctx context.Context) (runner.Info, error) {
 	return p.Local.Capabilities(ctx)
 }
 
+func (p *Pool) DiskUsage(ctx context.Context) (map[string]uint64, error) {
+	return p.Local.DiskUsage(ctx)
+}
+
+func (p *Pool) Reclaim(ctx context.Context) error {
+	return p.Local.Reclaim(ctx)
+}
+
 func (p *Pool) EnsureNetworkPolicy(ctx context.Context) error {
 	return p.Local.EnsureNetworkPolicy(ctx)
 }

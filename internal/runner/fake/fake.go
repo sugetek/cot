@@ -66,6 +66,13 @@ type Runner struct {
 	// EnvironmentFiles are planted in each new environment, for the
 	// credential scan.
 	EnvironmentFiles []string
+	// Total is the size of the storage, 0 for none, and Sizes what its
+	// instances take. MinFree is as in runner.Info.
+	Total   uint64
+	Sizes   map[string]uint64
+	MinFree float64
+	// Reclaimed counts the calls of Reclaim.
+	Reclaimed int
 }
 
 var _ runner.Runner = (*Runner)(nil)
@@ -79,8 +86,44 @@ func (r *Runner) Preflight(context.Context) (runner.PreflightReport, error) {
 	return runner.PreflightReport{IdmappedMounts: true}, nil
 }
 func (r *Runner) Capabilities(context.Context) (runner.Info, error) {
-	return runner.Info{Name: "local", Driver: "fake", OS: "linux", Arch: "amd64"}, nil
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	i := runner.Info{Name: "local", Driver: "fake", OS: "linux", Arch: "amd64", PoolTotal: r.Total, MinFree: r.MinFree}
+	for ref := range r.Instances {
+		i.PoolUsed += r.Sizes[ref]
+	}
+	return i, nil
 }
+
+func (r *Runner) DiskUsage(context.Context) (map[string]uint64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := map[string]uint64{}
+	for ref := range r.Instances {
+		if n, ok := r.Sizes[ref]; ok {
+			out[ref] = n
+		}
+	}
+	return out, nil
+}
+
+// SetSize sets what an instance takes.
+func (r *Runner) SetSize(ref string, n uint64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.Sizes == nil {
+		r.Sizes = map[string]uint64{}
+	}
+	r.Sizes[ref] = n
+}
+
+func (r *Runner) Reclaim(context.Context) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.Reclaimed++
+	return nil
+}
+
 func (r *Runner) EnsureNetworkPolicy(context.Context) error { return nil }
 
 func (r *Runner) ListInstances(context.Context) ([]runner.InstanceState, error) {

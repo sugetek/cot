@@ -149,6 +149,15 @@ func (c *Client) Capabilities(ctx context.Context) (runner.Info, error) {
 	return r, c.call(ctx, "Capabilities", []any{&r})
 }
 
+func (c *Client) DiskUsage(ctx context.Context) (map[string]uint64, error) {
+	var r map[string]uint64
+	return r, c.call(ctx, "DiskUsage", []any{&r})
+}
+
+func (c *Client) Reclaim(ctx context.Context) error {
+	return c.call(ctx, "Reclaim", nil)
+}
+
 func (c *Client) EnsureNetworkPolicy(ctx context.Context) error {
 	return c.call(ctx, "EnsureNetworkPolicy", nil)
 }

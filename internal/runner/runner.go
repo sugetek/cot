@@ -29,6 +29,13 @@ type Runner interface {
 	Preflight(ctx context.Context) (PreflightReport, error)
 	// Capabilities reports static labels and live capacity.
 	Capabilities(ctx context.Context) (Info, error)
+	// DiskUsage reports the bytes that each instance of this runner takes: for
+	// an environment's build all of its files, and for a sandbox only what it
+	// does not share with others. Instances of unknown size are missing.
+	DiskUsage(ctx context.Context) (map[string]uint64, error)
+	// Reclaim waits until the space of deleted instances is free, and gives
+	// it back to the host's own disk.
+	Reclaim(ctx context.Context) error
 	// EnsureNetworkPolicy (re)creates the sandbox bridge, its ACL and the
 	// host input guard, and lets its traffic past Docker's forward policy.
 	EnsureNetworkPolicy(ctx context.Context) error
@@ -106,13 +113,15 @@ type PreflightReport struct {
 
 // Info describes a runner.
 type Info struct {
-	Name      string            `json:"name"`
-	Driver    string            `json:"driver"`
-	OS        string            `json:"os"`
-	Arch      string            `json:"arch"`
-	Labels    []string          `json:"labels"`
-	PoolUsed  uint64            `json:"pool_used"`
-	PoolTotal uint64            `json:"pool_total"`
+	Name      string   `json:"name"`
+	Driver    string   `json:"driver"`
+	OS        string   `json:"os"`
+	Arch      string   `json:"arch"`
+	Labels    []string `json:"labels"`
+	PoolUsed  uint64   `json:"pool_used"`
+	PoolTotal uint64   `json:"pool_total"`
+	// MinFree is the free fraction below which the runner makes no instances.
+	MinFree   float64           `json:"min_free,omitempty"`
 	Preflight PreflightReport   `json:"preflight"`
 	Extra     map[string]string `json:"extra,omitempty"`
 }

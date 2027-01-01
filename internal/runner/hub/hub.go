@@ -46,6 +46,10 @@ func (r *Runner) Capabilities(context.Context) (runner.Info, error) {
 	return runner.Info{Name: r.Name, Driver: Driver, OS: runtime.GOOS, Arch: runtime.GOARCH, Labels: []string{}}, nil
 }
 
+// DiskUsage and Reclaim have nothing to do: there are no instances.
+func (r *Runner) DiskUsage(context.Context) (map[string]uint64, error) { return nil, nil }
+func (r *Runner) Reclaim(context.Context) error                        { return nil }
+
 func (r *Runner) EnsureNetworkPolicy(context.Context) error { return nil }
 
 func (r *Runner) ListInstances(context.Context) ([]runner.InstanceState, error) {
