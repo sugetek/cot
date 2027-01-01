@@ -17,3 +17,8 @@ CREATE INDEX memories_by_owner ON memories (tier, owner_id);
 ALTER TABLE users ADD COLUMN memory_off BOOLEAN NOT NULL DEFAULT FALSE;
 -- The session's agent began a conversation and has not got the notes yet.
 ALTER TABLE sessions ADD COLUMN memory_due BOOLEAN NOT NULL DEFAULT FALSE;
+-- An automation started the session, or the one it was forked from: its agent
+-- may act on a stranger's words, so it never changes the notes. Kept here
+-- because automation_runs goes with a deleted automation.
+ALTER TABLE sessions ADD COLUMN memory_read_only BOOLEAN NOT NULL DEFAULT FALSE;
+UPDATE sessions SET memory_read_only = TRUE WHERE id IN (SELECT session_id FROM automation_runs);

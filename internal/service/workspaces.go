@@ -94,6 +94,8 @@ type StartSessionReq struct {
 	// imported adds the conversation of a session from elsewhere, before the
 	// new one is set up.
 	imported func(sessionID string) error
+	// unattended marks a run of an automation: it cannot change the memory.
+	unattended bool
 }
 
 // StartSession records a session and its sandbox, and sets them up in the
@@ -182,6 +184,9 @@ func (s *Service) StartSession(ctx context.Context, actor *store.User, req Start
 	err = s.Store.CreateSession(ctx, e)
 	for i := 0; err == nil && i < len(repos); i++ {
 		err = s.Store.PutSessionRepo(ctx, e.ID, repos[i])
+	}
+	if err == nil && req.unattended {
+		err = s.Store.SetMemoryReadOnly(ctx, e.ID)
 	}
 	if err == nil && req.imported != nil {
 		err = req.imported(e.ID)

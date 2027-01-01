@@ -112,9 +112,15 @@ func (s *Store) SetMemoryDue(ctx context.Context, sessionID string, due bool) er
 	return err
 }
 
-// IsAutomationRun reports whether an automation started a session.
-func (s *Store) IsAutomationRun(ctx context.Context, sessionID string) (bool, error) {
-	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM automation_runs WHERE session_id=?`, sessionID).Scan(&n)
-	return n > 0, err
+// MemoryReadOnly reports whether a session's agent may only read the notes.
+func (s *Store) MemoryReadOnly(ctx context.Context, sessionID string) (bool, error) {
+	var ro bool
+	err := s.db.QueryRowContext(ctx, `SELECT memory_read_only FROM sessions WHERE id=?`, sessionID).Scan(&ro)
+	return ro, mapErr(err)
+}
+
+// SetMemoryReadOnly keeps a session's agent from changing the notes, for good.
+func (s *Store) SetMemoryReadOnly(ctx context.Context, sessionID string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET memory_read_only=? WHERE id=?`, true, sessionID)
+	return err
 }

@@ -342,9 +342,9 @@ func (s *Service) useMemory(ctx context.Context, x *store.Sandbox, e *store.Sess
 	if req.Op == proto.MemorySearch {
 		return s.searchMemory(ctx, owner, req.Text)
 	}
-	if run, err := s.fromAutomation(ctx, e); err != nil {
+	if ro, err := s.Store.MemoryReadOnly(ctx, e.ID); err != nil {
 		return "", err
-	} else if run {
+	} else if ro {
 		return "", invalid("sessions that an automation started can read the memory but not change it. Tell the user what you would have noted instead")
 	}
 	note := func(action string, m *store.Memory, before string) {
@@ -402,26 +402,6 @@ func memoryProject(about string, projects []string) (string, error) {
 		return "", invalid(`about is "user" in this session, which has no repository`)
 	}
 	return "", invalid(`about is "user", "project" or one of this session's repositories: %s`, strings.Join(projects, ", "))
-}
-
-// fromAutomation reports whether an automation started a session, or the one
-// it was forked from.
-func (s *Service) fromAutomation(ctx context.Context, e *store.Session) (bool, error) {
-	for id, n := e.ID, 0; id != "" && n < 20; n++ {
-		run, err := s.Store.IsAutomationRun(ctx, id)
-		if err != nil || run {
-			return run, err
-		}
-		from, err := s.Store.GetSession(ctx, id)
-		if errors.Is(err, store.ErrNotFound) {
-			return false, nil // deleted
-		}
-		if err != nil {
-			return false, err
-		}
-		id = from.ForkedFrom
-	}
-	return false, nil
 }
 
 // searchMemory lists the notes that have the most words of a query.

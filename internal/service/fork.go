@@ -175,6 +175,13 @@ func (s *Service) fillFork(ctx context.Context, e, f *store.Session) error {
 	if err := s.Store.CreateSession(ctx, f); err != nil {
 		return err
 	}
+	if ro, err := s.Store.MemoryReadOnly(ctx, e.ID); err != nil {
+		return err
+	} else if ro {
+		if err := s.Store.SetMemoryReadOnly(ctx, f.ID); err != nil {
+			return err
+		}
+	}
 	for _, r := range repos {
 		if err := s.Store.PutSessionRepo(ctx, f.ID, r); err != nil {
 			return err

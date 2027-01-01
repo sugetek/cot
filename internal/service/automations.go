@@ -398,7 +398,7 @@ func (s *Service) runAutomation(ctx context.Context, a *store.Automation, trigge
 		}
 	}
 	e, err := s.StartSession(ctx, owner, StartSessionReq{Environment: sp.Environment, Harness: sp.Harness, Title: a.Name,
-		Repos: repos, ModeID: sp.ModeID, Config: sp.Config, Prompt: prompt})
+		Repos: repos, ModeID: sp.ModeID, Config: sp.Config, Prompt: prompt, unattended: true})
 	if err != nil {
 		run.Error = strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": ")
 		if errors.Is(err, authz.ErrDenied) {

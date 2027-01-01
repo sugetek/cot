@@ -157,9 +157,31 @@ func TestAutomationRunsOnlyReadMemory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sess, a := agentSession(t, e, e.alice, "myapp", "work")
-	if err := e.svc.Store.AddAutomationRun(ctx, &store.AutomationRun{AutomationID: au.ID, SessionID: sess.ID, Trigger: "github"}); err != nil {
+	run, err := e.svc.RunAutomation(ctx, e.alice, au.ID)
+	if err != nil || run.SessionID == "" {
+		t.Fatalf("run: %+v %v", run, err)
+	}
+	// It outlives the automation, whose runs are deleted with it.
+	if err := e.svc.DeleteAutomation(ctx, e.alice, au.ID); err != nil {
 		t.Fatal(err)
+	}
+	if ro, err := e.svc.Store.MemoryReadOnly(ctx, run.SessionID); err != nil || !ro {
+		t.Fatalf("the run's session may write: %v", err)
+	}
+	sess, a := agentSession(t, e, e.alice, "myapp", "work")
+	if err := e.svc.Store.SetMemoryReadOnly(ctx, sess.ID); err != nil {
+		t.Fatal(err)
+	}
+	from, err := e.svc.Store.GetSession(ctx, sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fork := &store.Session{ID: "sfork", SandboxID: from.SandboxID, OwnerUserID: from.OwnerUserID, HarnessID: from.HarnessID, ForkedFrom: from.ID, Cwd: from.Cwd, Status: store.SessionIdle}
+	if err := e.svc.fillFork(ctx, from, fork); err != nil {
+		t.Fatal(err)
+	}
+	if ro, err := e.svc.Store.MemoryReadOnly(ctx, fork.ID); err != nil || !ro {
+		t.Fatalf("the fork may write: %v", err)
 	}
 	if m := remember(t, a, "Planted", "user", ""); !strings.Contains(m, "automation") || len(notes(t, e, e.alice)) != 1 {
 		t.Fatalf("an automation's run wrote: %s", m)
