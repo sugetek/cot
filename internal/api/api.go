@@ -481,6 +481,26 @@ func (s *Server) Handler() http.Handler {
 		}
 		return svc.SetFallback(r.Context(), u, req)
 	}))
+	m.HandleFunc("GET "+v+"/push", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return svc.GetPush(r.Context(), u)
+	}))
+	m.HandleFunc("PUT "+v+"/push", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		var req service.PushReq
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return nil, svc.SetPush(r.Context(), u, req)
+	}))
+	// Not a DELETE with the endpoint in its path: paths get logged.
+	m.HandleFunc("POST "+v+"/push/off", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		var req struct {
+			Endpoint string `json:"endpoint"`
+		}
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return nil, svc.StopPush(r.Context(), u, req.Endpoint)
+	}))
 	m.HandleFunc("GET "+v+"/auth", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return svc.ListAuth(r.Context(), u)
 	}))

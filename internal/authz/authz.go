@@ -9,7 +9,7 @@
 //   - Environment maintainers and admins: edit scripts and egress, delete,
 //     manage maintainers.
 //   - Strictly the owner: sandboxes (read, shell, start/stop, delete) and
-//     their own credentials. No admin break-glass: an admin entering someone
+//     their own credentials and alerts. No admin break-glass: an admin entering someone
 //     else's sandbox would gain that user's live credentials.
 //   - Admins only: shared secrets and skills, users, the audit log.
 package authz
@@ -36,6 +36,8 @@ const (
 	SandboxControl Action = "sandbox.control" // read, shell, start/stop, delete
 
 	CredentialsManage Action = "credentials.manage" // own auth vault, connections, secrets and skills
+
+	AlertsManage Action = "alerts.manage" // which of one's own browsers get alerts
 
 	SecretsShared Action = "secrets.shared" // set and delete secrets that others get
 	SkillsShared  Action = "skills.shared"  // set and delete skills that everyone gets
@@ -81,7 +83,7 @@ func Can(u *store.User, a Action, r Resource) error {
 			return nil
 		}
 		return deny("only the environment's maintainers or an admin may do this")
-	case SandboxControl, CredentialsManage:
+	case SandboxControl, CredentialsManage, AlertsManage:
 		// No admin override.
 		if r.Owner != "" && r.Owner == u.ID {
 			return nil

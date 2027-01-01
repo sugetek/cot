@@ -26,7 +26,7 @@ func TestMatrix(t *testing.T) {
 			return true
 		case EnvironmentEdit:
 			return admin || r == relMaintainer
-		case SandboxControl, CredentialsManage:
+		case SandboxControl, CredentialsManage, AlertsManage:
 			return r == relOwner // never admin override
 		case SecretsShared, SkillsShared, MCPShared, UserManage, RunnerManage, AuditRead, SystemUpdate:
 			return admin
@@ -34,7 +34,7 @@ func TestMatrix(t *testing.T) {
 		return false
 	}
 	actions := []Action{ReadShared, SelfRead, EnvironmentCreate, EnvironmentEdit,
-		SandboxCreate, SandboxControl, CredentialsManage, SecretsShared, SkillsShared, MCPShared, UserManage, RunnerManage, AuditRead, SystemUpdate}
+		SandboxCreate, SandboxControl, CredentialsManage, AlertsManage, SecretsShared, SkillsShared, MCPShared, UserManage, RunnerManage, AuditRead, SystemUpdate}
 	n := 0
 	for _, role := range []string{store.RoleAdmin, store.RoleMember} {
 		for _, status := range []string{store.UserActive, "offboarding", store.UserRemoved} {
@@ -76,7 +76,7 @@ func TestEdgeCases(t *testing.T) {
 		t.Error("unknown action allowed")
 	}
 	// Admins can't reach other users' sandboxes or credentials.
-	for _, a := range []Action{SandboxControl, CredentialsManage} {
+	for _, a := range []Action{SandboxControl, CredentialsManage, AlertsManage} {
 		if err := Can(u, a, Resource{Owner: "bob"}); err == nil {
 			t.Error(fmt.Sprintf("admin break-glass on %s", a))
 		}

@@ -179,7 +179,8 @@ The page talks only to the local `cotd`, which passes a fixed list of requests u
 
 ### 2.5 Clients (`apps/web`, `apps/desktop`, `cmd/cot`)
 
-- **Web UI / PWA (`apps/web`):** Single-page React 19 + TypeScript + Vite + Tailwind CSS application embedded directly into the `cotd` binary (`internal/web`). Uses TanStack Query for state/caching, `xterm.js` for terminals, and CodeMirror 6 for file editing. Ships a minimal PWA manifest and offline-only service worker (no stale asset caching).
+- **Web UI / PWA (`apps/web`):** Single-page React 19 + TypeScript + Vite + Tailwind CSS application embedded directly into the `cotd` binary (`internal/web`). Uses TanStack Query for state/caching, `xterm.js` for terminals, and CodeMirror 6 for file editing. Ships a minimal PWA manifest and service worker that shows an offline page and alerts (no stale asset caching).
+- **Alerts (`internal/webpush`, `internal/service/push.go`):** When a session finishes or waits for its owner, `cotd` waits 3 seconds, so that an owner who looks at it gets none, then sends a Web Push message to each of their browsers that asked for it. Messages are encrypted for the browser (RFC 8291) and signed with a key that is stored sealed (RFC 8292). A local cotd sends none.
 - **Desktop App (`apps/desktop`):** Tauri v2 shell for macOS that loads the selected server's Web UI. Treats remote server pages as untrusted web content—exposing only system notifications and window drag/zoom—while providing multi-server management, menu shortcuts, and Dock badge counts. It bundles `cotd` for local folders; only the page of that `cotd` may also open the folder picker and show the server.
 - **CLI (`cmd/cot`):** Go CLI calling `cotd` over `/run/cot/cotd.sock` for administration, scripting, and local shell access.
 

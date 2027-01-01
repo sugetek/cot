@@ -322,6 +322,7 @@ func (s *Service) turnEnded(sessionID string, stopped bool, failure *proto.TurnP
 func (s *Service) markUnread(ctx context.Context, sessionID string) {
 	_ = s.Store.SetSessionUnread(ctx, sessionID, true)
 	s.publishQueue(sessionID) // clients load the session again
+	s.alert(sessionID)
 }
 
 // SendQueued sends a waiting message now: it stops the current turn first.
