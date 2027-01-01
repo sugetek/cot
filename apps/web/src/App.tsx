@@ -1,7 +1,7 @@
 import { AutomationEditor, AutomationsPage } from "./pages/Automations";
 import { useEffect, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useMatch } from "react-router";
-import { useAlerts, useCredentialAlerts, useNotificationTaps } from "./lib/alerts";
+import { notifications, syncPush, useAlerts, useCredentialAlerts, useNotificationTaps } from "./lib/alerts";
 import { runCommand, tip, useCommands, useShortcut } from "./lib/keys";
 import { useLocal } from "./lib/cloud";
 import { useMe } from "./lib/hooks";
@@ -82,6 +82,7 @@ function Alerts() {
   useAlerts(useSessions().data, open);
   useCredentialAlerts();
   useNotificationTaps();
+  useEffect(() => { if (notifications.choice !== "off") syncPush(); }, []);
   return null;
 }
 

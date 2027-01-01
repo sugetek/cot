@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, ErrorText, Panel } from "../components/ui";
+import { stopPush } from "../lib/alerts";
 
 // The desktop app's web view cannot sign in with Google itself (Google
 // refuses embedded browsers), so it hands the sign-in to the system browser.
@@ -89,6 +90,7 @@ export function SignInPage({ logo }: { logo: ReactNode }) {
 }
 
 export async function signOut() {
+  await stopPush();
   await authCall("/auth/signout");
   location.assign("/");
 }

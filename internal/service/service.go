@@ -30,6 +30,7 @@ import (
 	"github.com/sugetek/cot/internal/runner/remote"
 	"github.com/sugetek/cot/internal/seal"
 	"github.com/sugetek/cot/internal/store"
+	"github.com/sugetek/cot/internal/webpush"
 )
 
 // ErrInvalid marks bad client input.
@@ -93,8 +94,12 @@ type Service struct {
 	Updater     func(ctx context.Context, version string) error
 	ReleasesAPI string
 	updates     updates
-	prChecks    prChecks
-	following   sync.Map // store.Follow keys that are being checked
+	// Push sends alerts to browsers in which Cot is not open.
+	Push       webpush.Sender
+	AlertDelay time.Duration // replaces alertDelay in tests
+	pushKeyMu  sync.Mutex
+	prChecks   prChecks
+	following  sync.Map // store.Follow keys that are being checked
 
 	liveOnce    sync.Once
 	live        *live
@@ -496,6 +501,9 @@ func (s *Service) RemoveUser(ctx context.Context, actor *store.User, id string) 
 		return nil, err
 	}
 	if err := s.Store.DeleteUserWebSessions(ctx, id); err != nil {
+		return nil, err
+	}
+	if err := s.Store.DeleteUserPushSubscriptions(ctx, id); err != nil {
 		return nil, err
 	}
 	s.Audit.Record(ctx, actor.ID, "user.offboard.start", "user", id, nil)

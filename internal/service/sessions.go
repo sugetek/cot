@@ -455,6 +455,9 @@ func (s *Service) applyEvent(ctx context.Context, sessionID string, ev proto.Eve
 	if status != "" {
 		s.setSessionStatus(ctx, sessionID, status)
 	}
+	if status == store.SessionWaiting {
+		s.alert(sessionID)
+	}
 }
 
 // setStep keeps one line about what the agent is doing.

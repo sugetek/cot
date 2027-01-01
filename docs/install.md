@@ -73,6 +73,8 @@ Install Tailscale on the phone and sign in with the same account (or one an admi
 
 Sessions keep running while the phone is away. Cot has a layout for phones: it opens on your sessions, those that wait for you first, with a message box to start another. Tap one to answer its permission request, send a message or look at the changes; the rest is behind **⋯**. If Tailscale is off, the app says so instead of showing a browser error.
 
+To hear from a session while Cot is closed, turn on **Settings → General → Notifications**. On an iPhone or iPad, open Cot from the home screen first: Safari offers notifications only there. The server sends them through the push service of the browser's maker, so it must reach `fcm.googleapis.com`, `*.push.apple.com`, `*.push.services.mozilla.com` or `*.notify.windows.com` on port 443.
+
 ## Look after it
 
 - **Upgrade:** an admin sees new releases in Settings → General, under Version, and **Update** installs one on the machine that runs Cot and restarts it (its log: `journalctl -u cot-update-<version>`). Or run the install command again (`curl -fsSL https://github.com/sugetek/cot/releases/latest/download/install.sh | sudo bash`, with `-s -- --yes` to skip the question). It keeps `/etc/cot/cotd.env`, and on a runner its join. Upgrade the runners too, so that they run the same release as Cot. `cot version` and `cotd --version` say which one is installed; add `-s -- --version v0.1.0` for a given one.

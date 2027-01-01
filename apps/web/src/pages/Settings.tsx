@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, NavLink, useParams } from "react-router";
-import { notifications } from "../lib/alerts";
+import { notifications, syncPush, type NotifyChoice } from "../lib/alerts";
 import { devUser, get, post } from "../lib/api";
 import { useLocal } from "../lib/cloud";
 import { useMe, useUIConfig } from "../lib/hooks";
@@ -148,13 +148,28 @@ function ThemeSelect() {
   );
 }
 
-function NotifySwitch() {
-  const [on, setOn] = useState(notifications.on);
+function NotifySelect() {
+  const [choice, setChoice] = useState(notifications.choice);
   const [blocked, setBlocked] = useState(notifications.blocked);
+  const [closed, setClosed] = useState(false); // also while Cot is closed
+  useEffect(() => { if (choice !== "off") syncPush().then(setClosed); }, []); // eslint-disable-line
+  const hint = notifications.needsInstall ? "First add Cot to the Home Screen: tap Share, then Add to Home Screen. Then open it from there."
+    : blocked ? "Your browser blocks them. Allow notifications for this page in its settings."
+    : choice !== "off" && closed ? "In this browser, also while Cot is closed."
+    : choice !== "off" ? "In this browser, while Cot is open in it."
+    : "When a session finishes or needs your approval. This browser only.";
   return (
-    <Row label="Notifications" hint={blocked ? "Your browser blocks them. Allow notifications for this page in its settings." : "When a session finishes or needs your approval. This browser only."}>
-      <label className="flex items-center phone:px-4"><input type="checkbox" aria-label="Notifications" checked={on} disabled={blocked}
-        onChange={async (e) => { setOn(await notifications.set(e.target.checked)); setBlocked(notifications.blocked); }} /></label>
+    <Row label="Notifications" hint={hint}>
+      <select aria-label="Notifications" className={pillSelectCls} value={choice} disabled={blocked}
+        onChange={async (e) => {
+          setChoice(await notifications.set(e.target.value as NotifyChoice));
+          setBlocked(notifications.blocked);
+          setClosed(await syncPush());
+        }}>
+        <option value="off">Off</option>
+        <option value="all">All</option>
+        <option value="needs">Only approvals</option>
+      </select>
     </Row>
   );
 }
@@ -271,7 +286,7 @@ export function GeneralSettings() {
       <div className="space-y-6">
         <Card className="divide-y divide-line">
           <Row label="Theme" hint="In this browser. System follows your device's light or dark mode."><ThemeSelect /></Row>
-          <NotifySwitch />
+          <NotifySelect />
           {u?.role === "admin" && <VersionRow />}
           {!phone && <Row label="Keyboard shortcuts" hint={<>Most actions have a key; hover over a button to see it. <Kbd keys={shortcuts.palette.keys} /> finds the rest.</>}>
             <Button size="sm" onClick={() => runCommand("help")}>Show all</Button>
