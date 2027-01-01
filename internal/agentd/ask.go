@@ -26,14 +26,14 @@ func (m *Manager) Ask(ctx context.Context, req proto.AskReq) (string, error) {
 		return "", err
 	}
 	defer os.RemoveAll(dir)
-	if int(req.UID) != os.Getuid() {
-		if err := os.Chown(dir, int(req.UID), -1); err != nil {
-			return "", err
-		}
-	}
 	start := req.StartSessionReq
 	if m.Prepare != nil {
-		m.Prepare(&start)
+		m.Prepare(&start) // may change the user
+	}
+	if int(start.UID) != os.Getuid() {
+		if err := os.Chown(dir, int(start.UID), -1); err != nil {
+			return "", err
+		}
 	}
 	start.Cwd, start.AdditionalDirs, start.MCPServers, start.ProviderSessionID = dir, nil, nil, ""
 	s := (&Manager{}).newSession("ask", start.Harness)
