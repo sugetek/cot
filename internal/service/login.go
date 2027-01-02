@@ -112,7 +112,7 @@ func (s *Service) Login(ctx context.Context, actor *store.User, harnessID string
 				io.Writer
 			}{stream, io.MultiWriter(stream, out)}
 		}
-		code, err := s.Runner.Attach(ctx, x.DriverRef, ar, tee)
+		code, err := s.attachIn(ctx, x, ar, tee)
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			say("\nThe sign-in took longer than %d minutes and was stopped. Start it again.\n", int(loginTTL.Minutes()))
 			return 1, nil
@@ -123,7 +123,7 @@ func (s *Service) Login(ctx context.Context, actor *store.User, harnessID string
 		if err != nil {
 			s.Log.Warn("sign-in", "user", actor.ID, "harness", h.ID, "err", err)
 		}
-		// Incus says so in an error, a shell with exit code 127.
+		// The agent and a shell say so with exit code 127, Incus in an error.
 		if code == 127 || err != nil && strings.Contains(err.Error(), "Command not found") {
 			say("\n%s could not be found in the sandbox. Sign in again.\n", h.DisplayName)
 			return 1, nil

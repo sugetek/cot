@@ -143,7 +143,7 @@ func (s *Service) gitWith(ctx context.Context, owner *store.User, x *store.Sandb
 	defer cancel()
 	env := s.sandboxEnv(ctx, owner, x)
 	rootEnv(x, env)["GIT_TERMINAL_PROMPT"] = "0"
-	res, err := s.Runner.Exec(ctx, x.DriverRef, runner.ExecReq{
+	res, err := s.execIn(ctx, x, runner.ExecReq{
 		Command: append([]string{"sh", "-c", script, "sh"}, args...), UID: 1000, Cwd: workdir(x), Env: env, Stdin: stdin})
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {

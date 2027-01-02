@@ -656,7 +656,7 @@ func (s *Service) execAsDev(ctx context.Context, x *store.Sandbox, script string
 func (s *Service) execAsDevWith(ctx context.Context, x *store.Sandbox, stdin, script string, args ...string) (runner.ExecResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	return s.Runner.Exec(ctx, x.DriverRef, runner.ExecReq{
+	return s.execIn(ctx, x, runner.ExecReq{
 		Command: append([]string{"sh", "-c", script, "sh"}, args...), UID: 1000, Cwd: workdir(x), Stdin: stdin,
 		Env: rootEnv(x, map[string]string{"GIT_OPTIONAL_LOCKS": "0"})})
 }

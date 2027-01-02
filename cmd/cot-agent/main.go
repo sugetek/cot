@@ -3,8 +3,8 @@
 // the runner reaches it through an Incus proxy device that publishes it as a
 // Unix socket on the host.
 //
-// It reports health and, in sandboxes, runs ACP harness sessions (package
-// agentd). Every call except /healthz and /v1/tool needs the per-sandbox bearer token
+// It reports health and, in sandboxes, runs ACP harness sessions, commands and
+// terminals (package agentd). Every call except /healthz and /v1/tool needs the per-sandbox bearer token
 // from proto.AgentTokenPath, which cotd writes before the first boot.
 // /v1/tool serves `cot-agent mcp` with a token of one session.
 //
@@ -75,7 +75,7 @@ func main() {
 	}
 	mgr.ToolAddr = addr
 	mgr.Files = "/var/lib/cot-files" // not under the state, which only root may enter
-	srv := &agentd.Server{Manager: mgr, Token: readTrim(proto.AgentTokenPath), Version: version}
+	srv := &agentd.Server{Manager: mgr, Token: readTrim(proto.AgentTokenPath), Version: version, Commands: true}
 	if srv.Token == "" {
 		log.Printf("no agent token at %s: session API disabled (environments have none)", proto.AgentTokenPath)
 	}

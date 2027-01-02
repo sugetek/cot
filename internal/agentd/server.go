@@ -17,6 +17,9 @@ type Server struct {
 	Manager *Manager
 	Token   string // required bearer token; "" refuses every session call
 	Version string
+	// Commands lets cotd run commands and terminals as any user of the
+	// sandbox. Only cot-agent sets it: outside one, the runner does that.
+	Commands bool
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -187,6 +190,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/sessions/{id}/events", withSession(s.events))
 	s.toolRoutes(mux)
 	s.portRoutes(mux, auth)
+	if s.Commands {
+		mux.HandleFunc("GET /v1/exec", auth(runCommand))
+	}
 	return mux
 }
 
