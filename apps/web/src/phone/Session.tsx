@@ -152,7 +152,7 @@ export function View({ s, project }: { s: Session; project?: ProjectParts }) {
         <div className="absolute inset-0 flex flex-col bg-canvas">
           {filesFreed(s) && panel !== "plan" ? <Panel up={home} title={panel[0].toUpperCase() + panel.slice(1)} sub={title}><FreedPanel title="" /></Panel>
             : panel === "changes" ? <ChangesScreen s={s} /> : panel === "files" ? <FilesScreen s={s} /> : panel === "preview" ? <PreviewScreen s={s} />
-            : panel === "plan" ? <Panel up={home} title="Plan" sub={title}><PlanPanel plan={c.plan} /></Panel>
+            : panel === "plan" ? <Panel up={home} title="Plan" sub={title}><PlanPanel session={s.id} plan={c.plan} /></Panel>
             : <Panel up={home} title="Terminal" sub={title}><SessionTerminal id={id} keys /></Panel>}
         </div>
       )}

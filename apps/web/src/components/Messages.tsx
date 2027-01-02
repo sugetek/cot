@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { sizeText } from "../lib/attachments";
@@ -9,6 +9,7 @@ import { imageURL, sandboxImageURL, type Environment, type SentFile, type Sessio
 import { useShared } from "../lib/cloud";
 import { deniedCalls, lastIndex, plainError, type Conversation, type EnvChange, type Item, type PlanEntry, type Tool, type ToolContent } from "../lib/conversation";
 import { changedLines, diffTotals } from "../lib/diff";
+import { fileAddress, fileRef, keepFileLinks } from "../lib/fileLinks";
 import { Totals } from "./Changes";
 import { MemoryLine } from "./Memory";
 import { Author, Reports, StartedThreads, Task } from "./Projects";
@@ -330,7 +331,7 @@ function Plan({ entries, now }: { entries: PlanEntry[]; now: boolean }) {
   );
 }
 
-function CodeBlock({ children }: { children?: ReactNode }) {
+export function CodeBlock({ children }: { children?: ReactNode }) {
   const pre = useRef<HTMLPreElement>(null);
   return (
     <div className="group/code on-machine relative">
@@ -341,32 +342,31 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   );
 }
 
-export const markdownParts = {
-  pre: ({ children }: { children?: ReactNode }) => <CodeBlock>{children}</CodeBlock>,
-  // As wide as the text; a wider table scrolls by itself.
-  table: ({ children }: { children?: ReactNode }) => <div className="overflow-x-auto"><table>{children}</table></div>,
-};
+// An image inside a link leads where the link does.
+const InLink = createContext(false);
 
-// A path of a file in the sandbox, or null for a URL of a web site. Markdown
-// percent-encodes some characters of a link.
-function sandboxPath(src: string): string | null {
-  if (!src || /^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith("//")) return null;
-  try {
-    return decodeURIComponent(src);
-  } catch {
-    return src;
-  }
+// A link of an agent or a document. One to a file opens it in Cot, and Back
+// returns to where the link was.
+function TextLink({ session, resolve, href = "", id, children }: { session: string; resolve: (path: string) => string; href?: string; id?: string; children?: ReactNode }) {
+  const here = useLocation();
+  const file = fileRef(href);
+  const inner = <InLink.Provider value>{children}</InLink.Provider>;
+  if (file) return <Link id={id} to={fileAddress(session, resolve(file.path), file.line)} state={{ up: here.pathname + here.search }}>{inner}</Link>;
+  return href ? <a id={id} href={href} target="_blank" rel="noreferrer">{inner}</a> : <a id={id}>{children}</a>;
 }
 
 // The agent shows an image by pointing to its file. The page reads the file
 // when the message is shown, so it may be gone by then.
-function SandboxImage({ session, src, alt }: { session: string; src?: string; alt?: string }) {
-  const path = sandboxPath(src ?? "");
+function SandboxImage({ session, resolve, src = "", alt, width, height }: { session: string; resolve: (path: string) => string; src?: string; alt?: string; width?: string | number; height?: string | number }) {
+  const linked = useContext(InLink);
+  const file = fileRef(src);
   const [failed, setFailed] = useState(false);
-  if (path === null) {
+  if (!file) {
     // The content security policy blocks images of other sites.
+    if (linked) return <>{alt || src}</>;
     return src ? <a href={src} target="_blank" rel="noreferrer">{alt || src}</a> : null;
   }
+  const path = resolve(file.path);
   if (failed) {
     return (
       <span className="my-1 block rounded-tile px-3 py-2 text-caption text-ink-soft shadow-hairline" data-testid="image-missing">
@@ -375,24 +375,35 @@ function SandboxImage({ session, src, alt }: { session: string; src?: string; al
     );
   }
   const url = sandboxImageURL(session, path);
-  return (
-    <a href={url} target="_blank" rel="noreferrer" className="my-1 block w-fit" title={path}>
-      <img src={url} alt={alt || path} loading="lazy" onError={() => setFailed(true)}
-        className="max-h-[28rem] max-w-full rounded-code bg-fill shadow-hairline" />
-    </a>
-  );
+  const img = <img src={url} alt={alt || path} width={width} height={height} loading="lazy" onError={() => setFailed(true)} className="max-h-[28rem] max-w-full rounded-code bg-fill shadow-hairline" />;
+  if (linked) return img;
+  return <a href={url} target="_blank" rel="noreferrer" className="my-1 block w-fit" title={path}>{img}</a>;
+}
+
+const asIs = (path: string) => path; // the files panel starts at the working directory
+
+// How Markdown of a session shows. resolve says where its paths start.
+export const sessionMarkdown = (session: string, resolve: (path: string) => string = asIs) => ({
+  pre: ({ children }: { children?: ReactNode }) => <CodeBlock>{children}</CodeBlock>,
+  // As wide as the text; a wider table scrolls by itself.
+  table: ({ children }: { children?: ReactNode }) => <div className="overflow-x-auto"><table>{children}</table></div>,
+  a: ({ href, id, children }: { href?: string; id?: string; children?: ReactNode }) => <TextLink session={session} resolve={resolve} href={href} id={id}>{children}</TextLink>,
+  img: ({ src, alt, width, height }: { src?: string | Blob; alt?: string; width?: string | number; height?: string | number }) =>
+    <SandboxImage session={session} resolve={resolve} src={typeof src === "string" ? src : undefined} alt={alt} width={width} height={height} />,
+});
+
+// What an agent wrote: a message or a plan.
+export function AgentMarkdown({ session, text }: { session: string; text: string }) {
+  const parts = useMemo(() => sessionMarkdown(session), [session]);
+  return <Markdown remarkPlugins={[remarkGfm]} urlTransform={keepFileLinks} components={parts}>{text}</Markdown>;
 }
 
 // The last text of a turn is the answer: it can be copied.
 function AgentText({ session, text, streaming, answer }: { session: string; text: string; streaming?: boolean; answer?: boolean }) {
-  const parts = useMemo(() => ({
-    ...markdownParts,
-    img: ({ src, alt }: { src?: string | Blob; alt?: string }) => <SandboxImage session={session} src={typeof src === "string" ? src : undefined} alt={alt} />,
-  }), [session]);
   return (
     <div className="group/answer">
       <div className="markdown text-prose" data-testid={streaming ? "agent-streaming" : "agent-message"}>
-        <Markdown remarkPlugins={[remarkGfm]} components={parts}>{text}</Markdown>
+        <AgentMarkdown session={session} text={text} />
       </div>
       {answer && <CopyButton label="Copy answer" text={() => text} className="mt-1 -ml-2 text-ink-soft opacity-0 [@media(hover:none)]:opacity-100 group-hover/answer:opacity-100 hover:bg-fill hover:text-ink focus-visible:opacity-100" />}
     </div>

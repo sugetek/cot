@@ -148,6 +148,30 @@ func texts(t *testing.T, svc *service.Service, id string) string {
 	return strings.Join(out, "\n")
 }
 
+// The server of the desktop app is connected once, and only if there is none.
+func TestAdoptServer(t *testing.T) {
+	p := newPair(t)
+	svc, alice := p.local.Svc(), p.local.Alice()
+	adopt := func(address, want string) {
+		t.Helper()
+		if err := svc.AdoptServer(ctx, alice.ID, address); err != nil {
+			t.Fatal(err)
+		}
+		if st, err := svc.GetCloud(ctx, alice); err != nil || st.URL != want {
+			t.Fatalf("connected to %+v, %v; want %s", st, err, want)
+		}
+	}
+	adopt("http://127.0.0.1:1/", p.url) // one is connected
+	if err := svc.DisconnectCloud(ctx, alice); err != nil {
+		t.Fatal(err)
+	}
+	adopt(p.url+"/", p.url)
+	if err := svc.DisconnectCloud(ctx, alice); err != nil {
+		t.Fatal(err)
+	}
+	adopt("http://127.0.0.1:1/", "http://127.0.0.1:1") // out of reach
+}
+
 func TestHandoffRoundTrip(t *testing.T) {
 	p := newPair(t)
 	s := p.start(service.StartSessionReq{})

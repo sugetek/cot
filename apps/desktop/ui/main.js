@@ -56,14 +56,19 @@ function list(servers) {
 mac.onclick = local;
 form.onsubmit = (e) => { e.preventDefault(); connect(input.value); };
 
-// Go on where the user was last, unless they came here to choose, or because
-// that failed.
+// This Mac's Cot also shows the sessions of a server, so there is nothing to
+// choose: only if it does not start, or the app has none, a server's own page
+// will do.
+const main = document.querySelector("main");
 const failed = new URLSearchParams(location.hash.slice(1)).get("error");
 if (failed) fail(failed);
 invoke("servers").then((c) => {
   list(c.servers);
   here.hidden = !c.here;
-  if (location.hash) return;
-  if (c.local && c.here) local();
-  else if (c.servers[0]) connect(c.servers[0]);
+  if (c.here && !location.hash) {
+    local().then(() => main.classList.toggle("starting", error.hidden));
+    return;
+  }
+  main.classList.remove("starting");
+  if (c.servers[0] && !location.hash) connect(c.servers[0]);
 });

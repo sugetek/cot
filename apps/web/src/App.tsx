@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useMatch } from "react-router";
 import { notifications, syncPush, useAlerts, useCredentialAlerts, useNotificationTaps } from "./lib/alerts";
 import { runCommand, tip, useCommands, useShortcut } from "./lib/keys";
-import { useLocal } from "./lib/cloud";
+import { useLocal, useShared } from "./lib/cloud";
 import { useMe } from "./lib/hooks";
 import { usePhone } from "./phone/layout";
 import { PhoneApp } from "./phone/App";
@@ -143,6 +143,7 @@ export function App() {
 function DesktopApp() {
   const u = useMe().data!;
   const local = useLocal();
+  const serverAutomations = useShared("cloud").page("/automations");
   const loc = useLocation();
   const inSettings = loc.pathname.startsWith("/settings");
   const runWaits = useRunWaits();
@@ -195,6 +196,9 @@ function DesktopApp() {
             <ClockIcon />
             {runWaits && <span className="absolute top-1 right-1 flex" data-testid="run-waits"><StateDot waiting /></span>}
           </Link>}
+          {serverAutomations && <a href={serverAutomations} target="_blank" rel="noreferrer" aria-label="Automations, in your browser" {...tip("Automations, in your browser")} className={iconButtonCls}>
+            <ClockIcon />
+          </a>}
         </nav>
       </aside>
       <main className="min-h-0 min-w-0 flex-1">

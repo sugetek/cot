@@ -1,9 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { answersOf, planOf, shortName, type Permission, type PermOption } from "../lib/conversation";
 import { ariaKeys, keyCaps, mac, shortcuts, useShortcut } from "../lib/keys";
-import { Command, commandOf, Diff, EnvChangeBody, markdownParts, ToolBody } from "./Messages";
+import { AgentMarkdown, Command, commandOf, Diff, EnvChangeBody, ToolBody } from "./Messages";
 import { inOtherChat } from "../lib/conversation";
 import { AutomationBody, ProjectChangeBody } from "./Projects";
 import { useWriting } from "../lib/draft";
@@ -104,7 +102,7 @@ export function Approval({ id, item, onAnswer, busy, planShown, onShowPlan, larg
           <Clip className="max-h-96 phone:max-h-[calc(var(--app-height)*0.35)]">{item.project ? <ProjectChangeBody project={project} change={item.project} /> : <AutomationBody a={item.automation!} />}</Clip>
         </>
       ) : plan && planShown ? planTitle && <p className="mt-2 px-1 text-lead">{planTitle}</p>
-        : plan ? <div className="markdown mt-2.5 max-h-80 phone:max-h-[calc(var(--app-height)*0.35)] overflow-y-auto px-1"><Markdown remarkPlugins={[remarkGfm]} components={markdownParts}>{plan}</Markdown></div>
+        : plan ? <div className="markdown mt-2.5 max-h-80 phone:max-h-[calc(var(--app-height)*0.35)] overflow-y-auto px-1"><AgentMarkdown session={id} text={plan} /></div>
         : hasBody && (
           <Clip key={item.requestId} lines={diffs.length ? undefined : command?.split("\n").length} className="max-h-60 phone:max-h-[calc(var(--app-height)*0.25)]">
             {command !== undefined ? <><Command text={command} />{diffs.map((c, i) => <Diff key={i} c={c} />)}</> : <ToolBody tool={item.tool} />}

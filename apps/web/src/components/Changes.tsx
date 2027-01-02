@@ -8,7 +8,7 @@ import { isOn, lineOf, type Comment } from "../lib/comments";
 import { PanelBar } from "./SidePanel";
 import { post, type PullRequest, type RepoChanges, type Session } from "../lib/api";
 import { type DiffFile, type DiffLine } from "../lib/patch";
-import { Badge, Button, Caution, Chevron, CloseIcon, cx, ErrorText, IconButton, LoadError, menuItemCls, Popover, quietPillCls, textareaCls, pillSelectCls, Spinner, switchCls, useToast } from "./ui";
+import { Badge, Button, Caution, CheckBox, Chevron, CloseIcon, cx, ErrorText, IconButton, LoadError, menuItemCls, Popover, quietPillCls, textareaCls, pillSelectCls, Spinner, useCopy, useToast } from "./ui";
 
 export function Totals({ c, machine }: { c: { additions: number; deletions: number }; machine?: boolean }) {
   return (
@@ -78,7 +78,7 @@ function FileDiff({ f, repo, session, review, folded }: Parameters<FileView>[0])
         <Totals machine c={{ additions: f.adds, deletions: f.dels }} />
       </button>
       {f.status !== "deleted" && !f.binary && (
-        <Link to={`/sessions/${session}/files?file=${encodeURIComponent(`${repo}/${f.path}`)}`} aria-label={`Edit ${f.path}`}
+        <Link to={`/sessions/${session}/files?file=${encodeURIComponent(`${repo}/${f.path}`)}&edit=1`} aria-label={`Edit ${f.path}`}
           className="mr-1.5 shrink-0 rounded-control px-2 py-0.5 text-caption text-machine-ink-soft transition-colors duration-150 hover:bg-machine-raised hover:text-machine-ink">Edit</Link>
       )}
       </div>
@@ -155,25 +155,41 @@ export function PRBadge({ pr }: { pr: PullRequest }) {
   );
 }
 
-// While it is on, Cot tells the session about failed checks.
-export function FollowSwitch({ s, r, className }: { s: Session; r: RepoChanges; className?: string }) {
+// What else to do with a pull request. While it is followed, Cot tells the
+// session about failed checks.
+export function PRMenu({ s, r, pr, panelClass, onShow }: { s: Session; r: RepoChanges; pr: PullRequest; panelClass: string; onShow?: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const pr = r.pr;
+  const copy = useCopy("Link");
   const follow = useMutation({
     mutationFn: async (on: boolean) => {
-      await post(`/sessions/${s.id}/follow`, { repo: r.github, number: pr?.number, on });
+      await post(`/sessions/${s.id}/follow`, { repo: r.github, number: pr.number, on });
       await qc.invalidateQueries({ queryKey: ["session", s.id] });
     },
     onError: (e) => toast((e as Error).message, "error"),
   });
-  if (!pr || !r.github || s.moved || (pr.state !== "open" && pr.state !== "draft")) return null;
+  const canFollow = !!r.github && !s.moved && (pr.state === "open" || pr.state === "draft");
   const on = follow.isPending ? follow.variables : !!s.follows?.some((f) => f.repo === r.github && f.number === pr.number);
   return (
-    <label className={cx("inline-flex w-fit items-center gap-2 text-caption text-ink-soft phone:min-h-11", className)} title="Asks the agent to fix failed checks, up to 5 times">
-      <input type="checkbox" role="switch" className={switchCls} checked={on} disabled={follow.isPending} onChange={(e) => follow.mutate(e.target.checked)} />
-      Follow this pull request
-    </label>
+    <Popover label={`More for pull request #${pr.number}`} panelClass={cx("w-48 p-1.5", panelClass)}
+      buttonClass="grid size-6 phone:size-11 place-items-center rounded-code text-ink-soft transition-colors duration-150 hover:bg-fill-hover hover:text-ink"
+      button={<svg className="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden><circle cx="3.5" cy="8" r="1.2" /><circle cx="8" cy="8" r="1.2" /><circle cx="12.5" cy="8" r="1.2" /></svg>}>
+      {(close) => (
+        <>
+          {onShow && <button type="button" className={menuItemCls} onClick={() => { close(); onShow(); }}>Show the changes</button>}
+          <button type="button" className={menuItemCls} onClick={() => { close(); copy(pr.url); }}>Copy link</button>
+          {canFollow && (
+            <>
+              <hr className="mx-2.5 my-1.5 border-line" />
+              {/* Stays open, to show the new state. */}
+              <button type="button" role="checkbox" aria-checked={on} className={menuItemCls} disabled={follow.isPending} title="Asks the agent to fix failed checks, up to 5 times" onClick={() => follow.mutate(!on)}>
+                <CheckBox on={on} />Follow
+              </button>
+            </>
+          )}
+        </>
+      )}
+    </Popover>
   );
 }
 
@@ -196,7 +212,7 @@ export function Repo({ s, r, files, folded, review, File }: { s: Session; r: Rep
       </button>
       {show && (
         <>
-          {r.pr && <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5"><PRBadge pr={r.pr} /><FollowSwitch s={s} r={r} /></div>}
+          {r.pr && <div className="flex items-center gap-1.5"><PRBadge pr={r.pr} /><PRMenu s={s} r={r} pr={r.pr} panelClass="top-full left-0 mt-1" /></div>}
           {r.error && <ErrorText error={r.error} />}
           {lost.length > 0 && (
             <div className="space-y-2 rounded-tile px-3 py-2 shadow-hairline">

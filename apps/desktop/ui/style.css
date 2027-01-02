@@ -4,7 +4,7 @@
   :root { --canvas: #141414; --raised: #1f1f1f; --input: #2a2a2a; --ink: #efefef; --soft: #a0a0a0; --action: #f0f0f0; --on-action: #191919; --edge: #ffffff24; --fill: #ffffff0f; --danger: #f87171; --danger-tint: #ef444429; }
 }
 * { box-sizing: border-box; margin: 0; }
-[hidden] { display: none !important; }
+[hidden], .starting > :not(.logo) { display: none !important; }
 body { display: grid; min-height: 100vh; background: var(--canvas); color: var(--ink); font: 14px/20px "Inter Variable", system-ui, sans-serif; }
 main { padding: 14vh max(28px, calc(50% - 230px)) 28px; }
 .logo { display: flex; align-items: center; gap: 8px; font-weight: 500; }
