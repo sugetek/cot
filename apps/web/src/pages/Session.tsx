@@ -7,25 +7,23 @@ import { ChangesPanel, PRMark } from "../components/Changes";
 import { BrokenNotice, SessionBadge } from "../components/Messages";
 import { PlanPanel, Thread } from "../components/Thread";
 import type { PlanDoc } from "../lib/conversation";
-import { canArrive, canFork, failureOf, groups, inCloud, listed, place, repoNames, rowLabel, useRelated, useSeen, useSessions } from "../lib/sessions";
+import { canArrive, canFork, baseName, failureOf, groups, inCloud, listed, repoNames, rowLabel, useRelated, useSeen, useSessions } from "../lib/sessions";
 import { DeleteSessionModal, RenameModal } from "../components/SessionDialogs";
 import { FilesPanel } from "../components/Files";
 import { PreviewPanel } from "../components/Preview";
 import { PanelBar, PanelView, SidePanel, useSidePanelWidth } from "../components/SidePanel";
 import { tip, useCommands, useShortcut, type ShortcutId } from "../lib/keys";
 import { Terminal } from "../components/Terminal";
-import { Details, useCopyBranch } from "../components/Details";
+import { Details } from "../components/Details";
 import { useLearning } from "../components/Memory";
 import { ForkModal } from "../components/Fork";
 import { ArriveModal, ContinueModal } from "../components/Handoff";
 import { PlaceIcon } from "../components/rows";
 import { filesFreed, FreedPanel, StorageNote } from "../components/Storage";
-import { SharedLink } from "../components/SharedLink";
 import { hostOf, SideContext, useCloud, useCloudSessions, useCloudTrouble, useShared } from "../lib/cloud";
 import { useAgentName } from "../components/Options";
 import { canJoin, JoinProject, ProjectList, useLeaveProject } from "./Projects";
 import { useHasProjects, useProject } from "../lib/projects";
-import { environmentLink } from "./Environments";
 import { settingsLink } from "./Settings";
 
 // The environment may be paused: resume it before connecting.
@@ -85,32 +83,6 @@ const toggleCls = (open: boolean) => cx(
   "inline-flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-control px-2 transition-colors duration-150",
   open ? "bg-selected text-ink" : "text-ink-soft hover:bg-fill hover:text-ink",
 );
-
-// Under the title while the details are not shown: where the agent works, and
-// the branch to copy. The environment links to its settings, where its scripts
-// can be changed.
-function Where({ s }: { s: Session }) {
-  const copy = useCopyBranch();
-  const branch = s.changes?.branch;
-  if (!s.environment && !branch) return null;
-  return (
-    <p className="flex min-w-0 items-center gap-1.5 text-caption text-ink-soft" data-testid="where">
-      {s.environment && (
-        <SharedLink to={environmentLink(s.environment)} className="flex shrink-0 items-center gap-1 transition-colors duration-150 hover:text-ink" {...tip("Environment settings")}>
-          <svg className="size-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden><path d="M8 1.8 13.5 4.8v6.4L8 14.2 2.5 11.2V4.8z" /><path d="M2.5 4.8 8 7.8l5.5-3M8 7.8v6.4" /></svg>
-          {s.environment} environment
-        </SharedLink>
-      )}
-      {s.environment && branch && <span aria-hidden>·</span>}
-      {branch && (
-        <button type="button" className="min-w-0 truncate font-mono text-code-small transition-colors duration-150 hover:text-ink" {...tip("Copy the branch name")}
-          onClick={() => copy(branch)}>
-          {branch}
-        </button>
-      )}
-    </p>
-  );
-}
 
 function LearningItem({ s, onDone }: { s: Session; onDone: () => void }) {
   const learning = useLearning(s);
@@ -301,61 +273,53 @@ function SessionView({ id }: { id: string }) {
     className: toggleCls(open),
   });
   // A grid, so that the side panel can take the full height beside the header
-  // and the thread, or the thread's place under the header, where the thread
-  // floats over it. Both stay mounted in between: the shell goes on.
+  // and the thread, or the place of both, where the thread floats over it. Both stay mounted in between: the shell goes on.
   return (
     <div ref={gridRef} className={cx("relative grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]", panelOpen && !full && "grid-cols-[minmax(0,1fr)_var(--side)]!", details && "grid-cols-[minmax(0,1fr)_19rem]!")}
       style={{ "--side": side.column } as React.CSSProperties}>
       {/* Part of the page, not a panel: in the Mac app it is the title bar. */}
-      <header data-tauri-drag-region="deep" className={cx(barCls.replace("flex-wrap", "flex-nowrap"), "col-start-1 row-start-1", details && "col-span-2")}>
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-1.5">
-            {/* A run belongs to its automation; where it works is in the details. */}
-            {s.project_id ? (
-              <span className="flex min-w-0 shrink items-center gap-1.5 text-ink-soft" data-testid="of-project">
-                <Link to={`/projects/${s.project_id}`} className={cx(upLinkCls, "min-w-0")} {...tip("Open the project")}><span className="truncate">{project?.name ?? "Project"}</span></Link>
-                <span aria-hidden>/</span>
-              </span>
-            ) : s.automation_id && !isCloud(id) ? (
-              <span className="flex min-w-0 shrink items-center gap-1.5 text-ink-soft" data-testid="of-automation">
-                <Link to={`/automations/${s.automation_id}`} className={cx(upLinkCls, "min-w-0")} {...tip("Open the automation")}><span className="truncate">{automation?.name ?? "Automation"}</span></Link>
-                <span aria-hidden>/</span>
-              </span>
-            ) : (
-              <span className="flex min-w-0 shrink items-center gap-2 text-ink-soft" title={repoNames(s).join("\n")}>
-                <PlaceIcon cloud={inCloud(s)} /><span className="truncate">{place(s)}</span>
-                {repoNames(s).length > 1 && <span className="shrink-0 text-caption">+{repoNames(s).length - 1}</span>}
-                <span aria-hidden className="mx-0.5">/</span>
-              </span>
+      <header data-tauri-drag-region="deep" className={full ? "contents" : cx(barCls.replace("flex-wrap", "flex-nowrap"), "col-start-1 row-start-1", details && "col-span-2")}>
+        <div className={cx("flex min-w-0 flex-1 items-center gap-1.5", full && "hidden")}>
+          {/* A run belongs to its automation; where it works is in the details. */}
+          {s.project_id ? (
+            <span className="flex min-w-0 shrink items-center gap-1.5 text-ink-soft" data-testid="of-project">
+              <Link to={`/projects/${s.project_id}`} className={cx(upLinkCls, "min-w-0")} {...tip("Open the project")}><span className="truncate">{project?.name ?? "Project"}</span></Link>
+              <span aria-hidden>/</span>
+            </span>
+          ) : s.automation_id && !isCloud(id) ? (
+            <span className="flex min-w-0 shrink items-center gap-1.5 text-ink-soft" data-testid="of-automation">
+              <Link to={`/automations/${s.automation_id}`} className={cx(upLinkCls, "min-w-0")} {...tip("Open the automation")}><span className="truncate">{automation?.name ?? "Automation"}</span></Link>
+              <span aria-hidden>/</span>
+            </span>
+          ) : (
+            <span className="mr-0.5 flex shrink-0"><PlaceIcon cloud={inCloud(s)} /></span>
+          )}
+          <h1 className="min-w-12 shrink-[0.5] truncate text-title" title={s.title}>{s.title || "New session"}</h1>
+          <Popover label="Session menu" tip="Fork, rename, delete and details" panelClass="top-full left-0 mt-1 w-72 p-1.5"
+            buttonClass="grid size-6 shrink-0 place-items-center rounded-code text-ink-soft transition-colors duration-150 hover:bg-fill hover:text-ink"
+            button={<svg className="size-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden><path d="M3 4.5l3 3 3-3" strokeLinecap="round" strokeLinejoin="round" /></svg>}>
+            {(close) => (
+              <>
+                {s.folder && !s.moved && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("continue"); }}>Continue in the cloud…</button>}
+                {canArrive(s) && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("arrive"); }}>Move to this computer…</button>}
+                <ProjectItems s={s} onJoin={() => setDialog("join")} onDone={close} />
+                {canFork(s) && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("fork"); }}>Fork…</button>}
+                {!s.member && (
+                  <>
+                    <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("rename"); }}>Rename…</button>
+                    <LearningItem s={s} onDone={close} />
+                    <button type="button" className={cx(menuItemCls, "text-danger-text")} onClick={() => { close(); setDialog("delete"); }}>Delete…</button>
+                  </>
+                )}
+                <SessionFacts s={s} related={related} onFollow={close} className="mt-1.5 border-t border-line px-2.5 pt-2 pb-1 text-caption" />
+              </>
             )}
-            <h1 className="min-w-12 shrink-[0.5] truncate text-title" title={s.title}>{s.title || "New session"}</h1>
-            <Popover label="Session menu" tip="Fork, rename, delete and details" panelClass="top-full left-0 mt-1 w-72 p-1.5"
-              buttonClass="grid size-6 shrink-0 place-items-center rounded-code text-ink-soft transition-colors duration-150 hover:bg-fill hover:text-ink"
-              button={<svg className="size-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden><path d="M3 4.5l3 3 3-3" strokeLinecap="round" strokeLinejoin="round" /></svg>}>
-              {(close) => (
-                <>
-                  {s.folder && !s.moved && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("continue"); }}>Continue in the cloud…</button>}
-                  {canArrive(s) && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("arrive"); }}>Move to this computer…</button>}
-                  <ProjectItems s={s} onJoin={() => setDialog("join")} onDone={close} />
-                  {canFork(s) && <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("fork"); }}>Fork…</button>}
-                  {!s.member && (
-                    <>
-                      <button type="button" className={menuItemCls} onClick={() => { close(); setDialog("rename"); }}>Rename…</button>
-                      <LearningItem s={s} onDone={close} />
-                      <button type="button" className={cx(menuItemCls, "text-danger-text")} onClick={() => { close(); setDialog("delete"); }}>Delete…</button>
-                    </>
-                  )}
-                  <SessionFacts s={s} related={related} onFollow={close} className="mt-1.5 border-t border-line px-2.5 pt-2 pb-1 text-caption" />
-                </>
-              )}
-            </Popover>
-            <span className="ml-1 shrink-0"><SessionBadge s={s} /></span>
-          </div>
-          {!details && <Where s={s} />}
+          </Popover>
+          <span className="ml-1 shrink-0"><SessionBadge s={s} /></span>
         </div>
-        {/* Beside a wide side panel the buttons stay in the top-right corner,
-            where they are when it is closed. */}
-        <nav ref={navRef} aria-label="Side panel" className={cx("flex shrink-0 gap-0.5", panelOpen && !full && "absolute top-2.5 right-3 z-10")}>
+        {/* Over a side panel the buttons stay in the top-right corner, where
+            they are when it is closed. */}
+        <nav ref={navRef} aria-label="Side panel" className={cx("flex shrink-0 gap-0.5", panelOpen && "absolute top-2.5 right-3 z-10")}>
           {canDetail && (
             <button type="button" aria-label="Details" aria-expanded={details} {...tip(details ? "Hide the details" : "Show the details")}
               className={toggleCls(details)} onClick={() => setWantDetails(!details)}><DetailsIcon /></button>
@@ -372,15 +336,15 @@ function SessionView({ id }: { id: string }) {
           {planPanel.there && <Link {...toggle("/plan", planOpen, undefined, "Plan")}><PlanIcon /></Link>}
         </nav>
       </header>
-      <div ref={floatRef} className={cx("col-start-1 row-start-2 min-h-0", full ? "pointer-events-none @container/float z-20 flex items-end justify-center" : "flex flex-col")}>
+      <div ref={floatRef} className={cx("col-start-1 row-start-2 min-h-0", full ? "pointer-events-none @container/float z-20 flex items-end justify-center overflow-clip" : "flex flex-col")}>
         <div className={full ? "contents" : "min-h-0 flex-1"}><Thread key={id} id={id} onPlan={setPlan} details={details} usageSlot={usageSlot} panelOpen={panelOpen} planShown={planOpen} float={full ? chat : undefined} onFloat={setChat} onShowPlan={() => nav(`/sessions/${id}/plan`)} /></div>
       </div>
       {details && <div className="col-start-2 row-start-2 min-h-0 overflow-y-auto pt-1 pr-3 pb-6 pl-2"><Details s={s} related={related} usageRef={setUsageSlot} onContinue={s.folder && !s.moved ? () => setDialog("continue") : undefined} onArrive={canArrive(s) ? () => setDialog("arrive") : undefined} /></div>}
       {panelOpen && (
         <PanelView.Provider value={view}>
-        <SidePanel width={side.width} change={side.change} full={full} className={full ? "col-start-1 row-start-2" : "col-start-2 row-span-2 row-start-1"}>
+        <SidePanel width={side.width} change={side.change} full={full} className={cx("row-span-2 row-start-1", full ? "col-start-1" : "col-start-2")}>
           {/* With the chat as a line, its notice is not on the screen. */}
-          {full && s.workspace_status === "error" && <BrokenNotice s={s} className="p-3" />}
+          {full && s.workspace_status === "error" && <BrokenNotice s={s} className="p-3 pt-13" />}
           {filesFreed(s) && !planOpen ? <FreedPanel title={changes ? "Changes" : files ? "Files" : preview ? "Preview" : "Terminal"} /> : changes ? <ChangesPanel key={id} s={s} /> : files ? <FilesPanel key={id} s={s} /> : preview ? <PreviewPanel key={id} s={s} /> : planOpen ? <PlanPanel plan={plan} /> : <SessionTerminal key={id} id={id} />}
         </SidePanel>
         </PanelView.Provider>
@@ -415,7 +379,7 @@ function SessionRow({ s }: { s: Session }) {
           <>
             <div className="flex items-center gap-2 text-caption text-ink-soft">
               <PlaceIcon cloud={inCloud(s)} />
-              <span className="min-w-0 flex-1 truncate" data-testid="repos">{s.moved ? `On ${s.moved.name}` : repos.join(", ") || "No repository"}</span>
+              <span className="min-w-0 flex-1 truncate" data-testid="repos">{s.moved ? `On ${s.moved.name}` : repos.map(baseName).join(", ") || "No repository"}</span>
               <span className="shrink-0 tabular-nums">{age.replace(" ago", "")}</span>
               {/* Only a mark: the group's heading says it in words. */}
               {waiting || busy ? <StateDot waiting={waiting} /> : why ? <FailedMark label={why} /> : done && <DoneMark />}

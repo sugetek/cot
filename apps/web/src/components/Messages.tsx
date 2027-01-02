@@ -204,25 +204,29 @@ const routine: Record<string, (n: number) => string> = {
 };
 const routineKind = (t: Tool) => (!t.kind || t.kind === "think" ? "other" : t.kind);
 const looksAround = (it: Item): it is ToolItem => it.t === "tool" && it.tool.status !== "failed" && routineKind(it.tool) in routine && !it.tool.content?.some((c) => c.type === "diff");
-// Shown as nothing, or not worth breaking up a run of steps.
-const isFiller = (it: Item) => it.t === "thought" || (it.t === "notice" && it.level === "info") || it.t === "permission";
+// Shown as nothing.
+const isHidden = (it: Item) => (it.t === "notice" && it.level === "info") || it.t === "permission";
 
+type ThoughtItem = Extract<Item, { t: "thought" }>;
 type ToolItem = Extract<Item, { t: "tool" }>;
 type StartItem = Extract<Item, { t: "start" }>;
 type Row = { at: number; item: Item } | { at: number; steps: Item[] } | { at: number; starts: StartItem[] };
 
+// The rows of a working agent only ever get more: one that showed and went away
+// again would make the thread jump. So a run of steps takes in the thoughts
+// between and after them at once.
 function toRows(items: Item[], denied: Set<string>): Row[] {
   const isRoutine = (it: Item): it is ToolItem => looksAround(it) && !denied.has(it.tool.tool_call_id);
   const rows: Row[] = [];
   for (let i = 0; i < items.length; i++) {
     let end = i;
-    for (let j = i; isRoutine(items[i]) && j < items.length && (isRoutine(items[j]) || isFiller(items[j])); j++) {
-      if (isRoutine(items[j])) end = j;
+    for (let j = i; isRoutine(items[i]) && j < items.length && (isRoutine(items[j]) || items[j].t === "thought" || isHidden(items[j])); j++) {
+      if (!isHidden(items[j])) end = j;
     }
     const last = rows[rows.length - 1];
     const it = items[i];
     // The thread in the list below says the same.
-    if (it.t === "tool" && it.tool.status === "completed" && /(^|_)start_thread$/.test(it.tool.title ?? "")) continue;
+    if (it.t === "tool" && it.tool.status !== "failed" && /(^|_)start_thread$/.test(it.tool.title ?? "")) continue;
     if (it.t === "start") {
       // Threads that were started one after another are one list, before the
       // steps that the agent took for it.
@@ -234,7 +238,7 @@ function toRows(items: Item[], denied: Set<string>): Row[] {
     } else if (isRoutine(items[i])) rows.push({ at: i, steps: items.slice(i, end + 1) });
     // One thought after another reads as one.
     else if (items[i].t === "thought" && last && "item" in last && last.item.t === "thought")
-      last.item = { ...last.item, text: `${last.item.text}\n\n${(items[i] as Extract<Item, { t: "thought" }>).text}` };
+      last.item = { ...last.item, text: `${last.item.text}\n\n${(items[i] as ThoughtItem).text}` };
     else rows.push({ at: i, item: items[i] });
     i = end;
   }
@@ -246,23 +250,25 @@ function Steps({ items, denied }: { items: Item[]; denied?: boolean }) {
   // Kept here: a step that was opened stays open when others join it.
   const [first, setFirst] = useState<boolean | null>(null);
   const tools = items.filter((it): it is ToolItem => it.t === "tool");
-  if (tools.length === 1) return <ToolCard tool={tools[0].tool} denied={denied} open={first} onOpen={(o) => { setFirst(o); setOpen(o); }} />;
+  const thoughts = items.some((it) => it.t === "thought");
+  if (tools.length === 1 && !thoughts) return <ToolCard tool={tools[0].tool} denied={denied} open={first} onOpen={(o) => { setFirst(o); setOpen(o); }} />;
   const counts = new Map<string, number>();
   for (const { tool } of tools) counts.set(routineKind(tool), (counts.get(routineKind(tool)) ?? 0) + 1);
-  const text = [...counts].map(([k, n]) => routine[k](n)).join(", ");
+  const text = tools.length === 1 ? toolTitle(tools[0].tool) : [...counts].map(([k, n]) => routine[k](n)).join(", ");
   const now = tools.filter((it) => it.tool.status && it.tool.status in statusWord).pop()?.tool;
   return (
     <div data-testid="steps">
-      <button className={stepCls} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button className={stepCls} aria-expanded={open} onClick={() => { setOpen(!open); if (tools.length === 1) setFirst(!open); }}>
         <StepIcon kind={now ? now.kind : [...counts.keys()][0]} status={now?.status} />
         <span className="min-w-0 truncate">{now ? toolTitle(now) : text.charAt(0).toUpperCase() + text.slice(1)}</span>
         <Chevron open={open} />
-        {now && <span className="ml-auto shrink-0 pl-2 text-caption">{tools.length} steps · {statusWord[now.status!]}</span>}
+        {now && <span className="ml-auto shrink-0 pl-2 text-caption">{tools.length > 1 && `${tools.length} steps · `}{statusWord[now.status!]}</span>}
       </button>
       {open && (
         <div className="mt-1 ml-0.75 flex flex-col gap-1 border-l border-line pl-4">
-          {/* Thoughts between looking-around steps only interrupt them. */}
-          {tools.map((it, i) => i === 0 ? <ToolCard key={it.key} tool={it.tool} open={first} onOpen={setFirst} /> : <Step key={it.key} tool={it.tool} />)}
+          {items.map((it) => it.t === "thought" ? <Thought key={it.key} text={it.text} />
+            : it.t !== "tool" ? null
+            : it === tools[0] ? <ToolCard key={it.key} tool={it.tool} open={first} onOpen={setFirst} /> : <Step key={it.key} tool={it.tool} />)}
         </div>
       )}
     </div>
@@ -291,15 +297,16 @@ export function EnvChangeBody({ change }: { change: EnvChange }) {
   );
 }
 
-function Thought({ text, live }: { text: string; live?: boolean }) {
+// Closed also while it is being written: the line at the end says "Thinking…".
+function Thought({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="text-ink-soft">
-      <button className="flex items-center gap-1.5 rounded-code hover:text-ink" aria-expanded={open || !!live} onClick={() => setOpen(!open)}>
-        {live ? "Thinking…" : "Thought"}
-        <Chevron open={open || !!live} />
+      <button className="flex items-center gap-1.5 rounded-code hover:text-ink" aria-expanded={open} onClick={() => setOpen(!open)}>
+        Thought
+        <Chevron open={open} />
       </button>
-      {(open || live) && <div className="mt-1.5 border-l-2 border-line pl-3 whitespace-pre-wrap">{text}</div>}
+      {open && <div className="mt-1.5 border-l-2 border-line pl-3 whitespace-pre-wrap">{text}</div>}
     </div>
   );
 }
@@ -542,11 +549,17 @@ function Loading() {
 export function Messages({ id, c }: { id: string; c: Conversation }) {
   const { st, conn, queue, status, running, unsent, progress, pendingPerm } = c;
   const denied = useMemo(() => deniedCalls(st.items), [st.items]);
-  const rows = useMemo(() => toRows(st.items, denied), [st.items, denied]);
+  // A thought has its row from its first word. Thoughts are keyed by their
+  // number, so that one stays open when it is done.
+  const items = useMemo(() => {
+    let n = 0;
+    const list: Item[] = st.items.map((it) => (it.t === "thought" ? { ...it, key: `thought-${n++}` } : it));
+    if (st.live.thought) list.push({ t: "thought", key: `thought-${n}`, text: st.live.thought });
+    return list;
+  }, [st.items, st.live.thought]);
+  const rows = useMemo(() => toRows(items, denied), [items, denied]);
   const agentName = useAgentName();
   const broken = c.sess?.workspace_status === "error";
-  const turn = lastIndex(st.items, (it) => it.t === "user");
-  const stepRuns = st.items.some((it, i) => i > turn && it.t === "tool" && it.tool.status === "in_progress");
   const end = lastIndex(st.items, (it) => !(it.t === "notice" && it.level === "info") && it.t !== "switched");
   return (
     <>
@@ -566,7 +579,7 @@ export function Messages({ id, c }: { id: string; c: Conversation }) {
           return it.by ? <div key={it.key} className="flex flex-col"><Author id={it.by} /><UserText session={id} text={it.text} images={it.images} files={it.files} /></div>
             : <UserText key={it.key} session={id} text={it.text} images={it.images} files={it.files} />;
         case "agent": {
-          const after = st.items[row.at + 1];
+          const after = items[row.at + 1];
           return <AgentText key={it.key} session={id} text={it.text} answer={after ? after.t === "user" : !running} />;
         }
         case "thought":
@@ -610,7 +623,6 @@ export function Messages({ id, c }: { id: string; c: Conversation }) {
             : <p key={it.key} className="text-caption text-ink-soft">{it.stop === "cancelled" ? "Stopped" : `The turn ended early: ${it.stop}`}</p>;
       }
     })}
-    {st.live.thought && <Thought text={st.live.thought} live />}
     {st.live.agent && <AgentText session={id} text={st.live.agent} streaming />}
     {unsent && <UserText session={id} text={unsent.text} images={unsent.images} files={unsent.files} unsent />}
     {status === "starting" && (
@@ -623,10 +635,10 @@ export function Messages({ id, c }: { id: string; c: Conversation }) {
         )}
       </div>
     )}
-    {/* A step that runs says so in its own row. */}
-    {running && !st.live.agent && !pendingPerm && !stepRuns && !c.lost && (
+    {/* There for the whole turn, or the thread would jump with every step. */}
+    {running && !pendingPerm && !c.lost && (
       <div className="flex items-center gap-2 text-ink-soft">
-        <Spinner className="size-3.5" /> Working…
+        <Spinner className="size-3.5" /> {st.live.thought && !st.live.agent ? "Thinking…" : "Working…"}
       </div>
     )}
     </>

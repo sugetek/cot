@@ -9,7 +9,7 @@ import type { Session } from "../lib/api";
 import { useLocal } from "../lib/cloud";
 import { runCommand } from "../lib/keys";
 import { useNewSession } from "../lib/newSession";
-import { failureOf, groups, inCloud, listed, repoNames, rowLabel, useSessions } from "../lib/sessions";
+import { baseName, failureOf, groups, inCloud, listed, repoNames, rowLabel, useSessions } from "../lib/sessions";
 import { CloudNote } from "../pages/Session";
 import { ProjectIcon, ProjectMark } from "../components/Projects";
 import { projectNeeds, projectNote, useProjects } from "../lib/projects";
@@ -28,7 +28,7 @@ function SessionRow({ s, local }: { s: Session; local: boolean }) {
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5 text-caption text-ink-soft">
           {local && <PlaceIcon cloud={inCloud(s)} />}
-          <span className="truncate" data-testid="repos">{s.moved ? `On ${s.moved.name}` : repoNames(s).join(", ") || "No repository"}</span>
+          <span className="truncate" data-testid="repos">{s.moved ? `On ${s.moved.name}` : repoNames(s).map(baseName).join(", ") || "No repository"}</span>
         </span>
         <span className={cx("block truncate text-title", !waiting && !s.unread && "font-normal!")}>{s.title || "New session"}</span>
         {waiting && <span className="block truncate text-caption text-warning-text">{s.step || "Needs approval"}</span>}

@@ -7,6 +7,7 @@ import { environmentLink } from "../pages/Environments";
 import { FollowSwitch, PRMark, Totals } from "./Changes";
 import { BoxIcon, BranchIcon, CloudIcon, DiffIcon, ForkIcon, LaptopIcon, RepoIcon, rowCls } from "./rows";
 import { SharedLink } from "./SharedLink";
+import { baseName } from "../lib/sessions";
 import { cx, menuItemCls, Popover, useToast } from "./ui";
 
 function useCopy(what: string) {
@@ -15,8 +16,6 @@ function useCopy(what: string) {
 }
 
 export const useCopyBranch = () => useCopy("Branch name");
-
-const baseName = (name: string) => name.slice(name.lastIndexOf("/") + 1);
 
 function Checks({ pr }: { pr: PullRequest }) {
   const { failed, pending, passed } = pr.checks;
