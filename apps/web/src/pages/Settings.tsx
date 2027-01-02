@@ -165,7 +165,8 @@ function AutoModeRow() {
   });
   if (!auto?.editable) return null;
   const chosen = auto.providers.find((p) => p.id === auto.provider);
-  const what = "Gives Grok Build, Antigravity and OpenCode Auto mode.";
+  // Of the agents that run on this computer, only some Claude models need it.
+  const what = local ? "For Claude models that lack an Auto mode." : "Gives Grok Build, Antigravity and OpenCode Auto mode.";
   const lacking = auto.set_by ? undefined : auto.providers.find((p) => !p.connected && (p === chosen || !auto.providers.some((x) => x.connected)));
   const add = lacking && (local ? <Link className={textLinkCls} to={settingsLink("secrets")}>Save it as {lacking.key_name}</Link> : <Link className={textLinkCls} to={settingsLink("credentials")}>Add it</Link>);
   return (

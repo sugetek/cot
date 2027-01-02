@@ -60,6 +60,10 @@ func (s *Service) judges() []judge.Provider {
 	return judge.Providers()
 }
 
+// judgeCredential is the harness whose API key p takes. It comes from all of
+// them: a local cotd offers only the agents that run there.
+func judgeCredential(p judge.Provider) harness.Harness { return harness.Builtin()[p.Credential] }
+
 // judgeKey is the user's API key for p: the connected one, or else the secret
 // named after its variable, which is where a local cotd has keys.
 func (s *Service) judgeKey(ctx context.Context, userID string, p judge.Provider) string {
@@ -69,7 +73,7 @@ func (s *Service) judgeKey(ctx context.Context, userID string, p judge.Provider)
 		}
 	}
 	env, _, _ := s.secretVars(ctx, userID, "")
-	return strings.TrimSpace(env[s.Harnesses[p.Credential].TokenEnv])
+	return strings.TrimSpace(env[judgeCredential(p).TokenEnv])
 }
 
 // autoJudge returns who judges requests, and the key for it: that of the admin
@@ -110,7 +114,7 @@ func (s *Service) GetAutoMode(ctx context.Context, actor *store.User) (*AutoMode
 		}
 	}
 	for _, p := range s.judges() {
-		h := s.Harnesses[p.Credential]
+		h := judgeCredential(p)
 		a := AutoProvider{Provider: p, CredentialName: h.DisplayName, KeyName: h.TokenEnv}
 		if m.Editable {
 			a.Connected = s.judgeKey(ctx, actor.ID, p) != ""
