@@ -131,8 +131,8 @@ func (s *Service) editableEnvironment(ctx context.Context, actor *store.User, na
 }
 
 // UpdateEnvironment changes an environment's scripts. A new setup script is
-// built by the next session on each runner; a new startup script runs from
-// each session's next start.
+// built by the next session on each runner; a new startup script runs in
+// sessions started after the change.
 func (s *Service) UpdateEnvironment(ctx context.Context, actor *store.User, name string, req EnvironmentReq) (*store.Environment, error) {
 	t, err := s.editableEnvironment(ctx, actor, name)
 	if err != nil {

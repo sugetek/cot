@@ -561,7 +561,7 @@ type Environment struct {
 	// SetupScript runs as root in a new build ("" = none); its output is cached.
 	SetupScript  string `json:"setup_script"`
 	SetupTimeout int    `json:"setup_timeout"` // seconds
-	// StartupScript runs in every session before its agent ("" = none).
+	// StartupScript runs once in every new session before its agent ("" = none).
 	StartupScript  string `json:"startup_script"`
 	StartupTimeout int    `json:"startup_timeout"` // seconds
 	// EgressMode is "open" or "allowlist"; EgressAllow is the allowlist.

@@ -49,6 +49,11 @@ func (g *gitEnvironment) paused(title string, pushed bool) *store.Session {
 func TestStorageFreesAndReopens(t *testing.T) {
 	g := newGitEnv(t)
 	ctx := context.Background()
+	shm := g.startupFiles()
+	script := "echo ran >>~/ran"
+	if _, err := g.svc.UpdateEnvironment(ctx, g.alice, "myapp", EnvironmentReq{StartupScript: &script}); err != nil {
+		t.Fatal(err)
+	}
 	s := g.paused("Add work", true)
 	x := g.sandboxOf(s)
 	branch := branchesBefore(x, s)["/home/dev/app"]
@@ -94,8 +99,10 @@ func TestStorageFreesAndReopens(t *testing.T) {
 	}
 
 	// A new sandbox has an empty home.
-	if err := os.RemoveAll(filepath.Join(g.home, "app")); err != nil {
-		t.Fatal(err)
+	for _, p := range []string{filepath.Join(g.home, "app"), filepath.Join(g.home, "ran"), shm + "/startup"} {
+		if err := os.RemoveAll(p); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := g.svc.Prompt(ctx, g.bob, s.ID, "hi"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("bob: %v", err)
@@ -110,6 +117,10 @@ func TestStorageFreesAndReopens(t *testing.T) {
 	}
 	if got := g.sh(`git -C app branch --show-current; cat app/work.txt`, g.home); got != branch+"\nwork" {
 		t.Fatalf("files: %q", got)
+	}
+	// What the startup script made was gone too.
+	if got := g.sh(`cat ran`, g.home); got != "ran" {
+		t.Fatalf("startup script: %q", got)
 	}
 	repos, _ := g.svc.Store.ListSessionRepos(ctx, s.ID)
 	if main := g.sh(`git -C app rev-parse origin/main`, g.home); !repos[0].Ready || repos[0].BaseSHA != main {

@@ -103,7 +103,7 @@ func (s *Service) applyEnvironmentChange(ctx context.Context, actor *store.User,
 			done = append(done, "The new setup script is built when the next session of this environment starts; this sandbox keeps the software it has, so install what you need now here as well.")
 		}
 		if c.StartupScript != nil {
-			done = append(done, "The new startup script runs from the next start of a session.")
+			done = append(done, "The new startup script runs in sessions started from now on, not in this one; run what you need now here as well.")
 		}
 	}
 	if c.EgressMode != nil || c.EgressAllow != nil {

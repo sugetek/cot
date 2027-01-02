@@ -1,4 +1,4 @@
-// The startup script runs again after a pause.
+// The startup script does not run again after a pause.
 
 export default async function ({ page, url, step, readState }) {
   await page.goto(readState("session-url"));
@@ -14,6 +14,6 @@ export default async function ({ page, url, step, readState }) {
   await page.keyboard.type("clear; tr '\\n' ',' <~/startup.txt; echo TB-$((6*9))\n");
   await page.waitForFunction(() => document.querySelector("[data-testid=terminal]")?.innerText.includes("TB-54"), null, { timeout: 20000 });
   const ran = await page.getByTestId("terminal").innerText();
-  if (!ran.includes("1 team mine,0 team mine,")) throw new Error("wrong runs: " + ran);
-  step("the script ran once per start, with both secrets");
+  if (!ran.includes("1 team mine,") || ran.includes("0 team mine,")) throw new Error("wrong runs: " + ran);
+  step("the script ran only when the session was new, with both secrets");
 }
