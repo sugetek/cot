@@ -28,6 +28,9 @@ func TestMain(m *testing.M) {
 	if os.Getenv("COT_TEST_KEY_AGENT") == "1" {
 		keyAgent()
 	}
+	if os.Getenv("COT_TEST_USAGE_AGENT") == "1" {
+		usageAgent()
+	}
 	os.Exit(m.Run())
 }
 
