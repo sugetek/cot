@@ -626,6 +626,10 @@ func (s *Service) CreateSandbox(ctx context.Context, actor *store.User, req Clon
 	return s.Store.GetSandbox(ctx, actor.ID, x.Name)
 }
 
+// nameSuffix ends the names that Cot picks for sandboxes. It is short, because
+// people type these names, so a user's sandbox can already have it: try another.
+var nameSuffix = func() string { return ident.Random(2) }
+
 // newSandbox records a sandbox that provision then clones.
 func (s *Service) newSandbox(ctx context.Context, actor *store.User, req CloneReq) (*store.Sandbox, error) {
 	if err := authz.Can(actor, authz.SandboxCreate, authz.Resource{}); err != nil {
@@ -638,8 +642,9 @@ func (s *Service) newSandbox(ctx context.Context, actor *store.User, req CloneRe
 	if err != nil {
 		return nil, fmt.Errorf("environment %q: %w", req.Environment, err)
 	}
-	if req.Name == "" {
-		req.Name = t.Name + "-" + ident.Random(2)
+	picked := req.Name == ""
+	if picked {
+		req.Name = t.Name + "-" + nameSuffix()
 	}
 	if err := ident.Check("sandbox name", req.Name); err != nil {
 		return nil, invalid("%v", err)
@@ -661,10 +666,17 @@ func (s *Service) newSandbox(ctx context.Context, actor *store.User, req CloneRe
 	}
 	x := &store.Sandbox{ID: ident.Random(8), EnvironmentID: t.ID, Environment: t.Name, RunnerID: runnerID, OwnerUserID: actor.ID, Name: req.Name,
 		DriverRef: "sbx-" + ident.Random(6), Status: store.SandboxProvisioning, LimitsJSON: string(limJSON), Managed: req.managed}
-	if err := s.Store.CreateSandbox(ctx, x, actor.MaxRunningSandboxes); err != nil {
-		return nil, err
+	for try := 0; ; try++ {
+		err := s.Store.CreateSandbox(ctx, x, actor.MaxRunningSandboxes)
+		if picked && errors.Is(err, store.ErrConflict) && try < 3 {
+			x.Name = t.Name + "-" + nameSuffix()
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		return x, nil
 	}
-	return x, nil
 }
 
 // provision clones a recorded sandbox from its environment's build on its
