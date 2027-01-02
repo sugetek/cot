@@ -72,8 +72,9 @@ func (s *Service) ForkSession(ctx context.Context, actor *store.User, id string,
 	if e.ProjectRole == store.RoleThread {
 		f.ProjectID, f.ProjectRole = e.ProjectID, e.ProjectRole
 	}
+	f.ModeID = e.ModeID
 	if h.ID == e.HarnessID {
-		f.ModeID, f.Picks = e.ModeID, e.Picks
+		f.Picks = e.Picks
 	}
 	if err := s.fillFork(ctx, e, f); err != nil {
 		bg := context.WithoutCancel(ctx)

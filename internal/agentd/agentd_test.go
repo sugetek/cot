@@ -353,7 +353,7 @@ func TestEchoSession(t *testing.T) {
 	}
 
 	// Mode switch to yolo: no permission request.
-	c.do("POST", "/v1/sessions/s1/mode", proto.ModeReq{ModeID: "yolo"}, 204)
+	c.do("POST", "/v1/sessions/s1/mode", proto.ModeReq{ModeIDs: []string{"missing", "yolo"}}, 204)
 	last = evs[len(evs)-1].Seq
 	c.do("POST", "/v1/sessions/s1/prompt", proto.PromptReq{Text: "please run"}, 204)
 	evs = stream(t, ts.URL, "s1", last, func(e proto.Event) bool { return e.Kind == proto.KindTurnCompleted })

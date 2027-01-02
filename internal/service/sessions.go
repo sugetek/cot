@@ -357,6 +357,9 @@ func (s *Service) pumpOnce(ctx context.Context, sess *store.Session, x *store.Sa
 		if ev.Seq <= last {
 			continue
 		}
+		if ev.Kind == proto.KindPermissionReq {
+			ev.Payload = s.markReview(ctx, sess.ID, ev.Payload)
+		}
 		se := &store.SessionEvent{AgentRef: sess.AgentRef, AgentSeq: ev.Seq, TS: ev.TS, Kind: ev.Kind, Payload: ev.Payload}
 		if err := s.Store.AppendSessionEvent(context.WithoutCancel(ctx), sess.ID, se); err != nil {
 			return false, err
@@ -384,12 +387,6 @@ func (s *Service) applyEvent(ctx context.Context, sessionID string, ev proto.Eve
 		u := store.SessionUpdate{ProviderSessionID: &p.ProviderSessionID}
 		if len(p.Modes) > 0 && string(p.Modes) != "null" {
 			u.Modes = p.Modes
-			var m struct {
-				CurrentModeID string `json:"currentModeId"`
-			}
-			if json.Unmarshal(p.Modes, &m) == nil && m.CurrentModeID != "" {
-				u.ModeID = &m.CurrentModeID
-			}
 		}
 		if len(p.Config) > 0 && string(p.Config) != "null" {
 			u.Config = p.Config
@@ -399,13 +396,13 @@ func (s *Service) applyEvent(ctx context.Context, sessionID string, ev proto.Eve
 			_ = s.Store.SetMemoryDue(ctx, sessionID, true)
 			_ = s.Store.BriefFromStart(ctx, sessionID)
 		}
-		s.rememberOptions(ctx, sessionID, p.DefaultModeID)
+		s.rememberOptions(ctx, sessionID)
 		status = store.SessionIdle
 	case proto.KindConfigUpdated:
 		var p proto.ConfigPayload
 		if json.Unmarshal(ev.Payload, &p) == nil && len(p.Options) > 0 && string(p.Options) != "null" {
 			_ = s.Store.UpdateSession(ctx, sessionID, store.SessionUpdate{Config: p.Options})
-			s.rememberOptions(ctx, sessionID, "")
+			s.rememberOptions(ctx, sessionID)
 		}
 	case proto.KindTitle:
 		var p proto.TitlePayload
@@ -427,17 +424,18 @@ func (s *Service) applyEvent(ctx context.Context, sessionID string, ev proto.Eve
 			}
 		}
 	case proto.KindModeChanged:
-		var p struct {
-			ModeID string `json:"mode_id"`
-		}
-		if json.Unmarshal(ev.Payload, &p) == nil && p.ModeID != "" {
-			_ = s.Store.UpdateSession(ctx, sessionID, store.SessionUpdate{ModeID: &p.ModeID})
+		var p proto.ModePayload
+		if json.Unmarshal(ev.Payload, &p) == nil {
+			s.agentMode(ctx, sessionID, p)
 		}
 	case proto.KindTurnStarted:
 		s.setStep(ctx, sessionID, "")
 		status = store.SessionRunning
 	case proto.KindPermissionRes:
 		status = store.SessionRunning
+		if slices.ContainsFunc(s.pendingPermissions(ctx, sessionID), func(p *pendingPermission) bool { return p.asked }) {
+			return // the user has another one to answer
+		}
 	case proto.KindToolStart, proto.KindToolUpdate:
 		var p proto.ToolPayload
 		if json.Unmarshal(ev.Payload, &p) == nil && p.Title != "" {
@@ -447,6 +445,10 @@ func (s *Service) applyEvent(ctx context.Context, sessionID string, ev proto.Eve
 		var p proto.PermissionRequestedPayload
 		if json.Unmarshal(ev.Payload, &p) == nil {
 			s.setStep(ctx, sessionID, p.Tool.Title)
+		}
+		if p.Review != "" {
+			go s.review(sessionID, p, p.Review)
+			break
 		}
 		status = store.SessionWaiting
 	case proto.KindTurnCompleted, proto.KindTurnFailed:
@@ -507,26 +509,13 @@ func (s *Service) setStep(ctx context.Context, sessionID, step string) {
 }
 
 // rememberOptions keeps what the harness offers, to choose from in the next
-// new session. The current mode in it is the harness's default, not the one
-// chosen for this session; defaultMode "" keeps the known one.
-func (s *Service) rememberOptions(ctx context.Context, sessionID, defaultMode string) {
+// new session.
+func (s *Service) rememberOptions(ctx context.Context, sessionID string) {
 	e, err := s.Store.GetSession(ctx, sessionID)
 	if err != nil || len(e.Config)+len(e.Modes) == 0 {
 		return
 	}
-	modes := e.Modes
-	if defaultMode == "" {
-		if known, err := s.Store.ListHarnessOptions(ctx, e.OwnerUserID); err == nil && len(known[e.HarnessID].Modes) > 0 {
-			modes = known[e.HarnessID].Modes
-		}
-	} else {
-		var m map[string]any
-		if json.Unmarshal(modes, &m) == nil && m != nil {
-			m["currentModeId"] = defaultMode
-			modes, _ = json.Marshal(m)
-		}
-	}
-	_ = s.Store.SetHarnessOptions(ctx, e.OwnerUserID, e.HarnessID, store.HarnessOptions{Config: e.Config, Modes: modes})
+	_ = s.Store.SetHarnessOptions(ctx, e.OwnerUserID, e.HarnessID, store.HarnessOptions{Config: e.Config, Modes: e.Modes})
 }
 
 // HarnessOptions returns the models, modes etc. each harness offered the actor
@@ -597,6 +586,7 @@ func (s *Service) resumePumps(ctx context.Context, x *store.Sandbox) {
 			s.setSessionStatus(ctx, e.ID, store.SessionEnded)
 		default:
 			s.startPump(e.ID, x)
+			go s.reviewPending(e.ID)
 		}
 	}
 }
@@ -707,6 +697,11 @@ func (s *Service) harnessReq(ctx context.Context, owner *store.User, x *store.Sa
 	if _, set := req.Env[claudeMemoryOff]; req.Memory && !set {
 		req.Env[claudeMemoryOff] = "1"
 	}
+	for k, v := range h.Env {
+		if _, set := req.Env[k]; !set {
+			req.Env[k] = v
+		}
+	}
 	if h.KeyEnv != "" && req.Env[h.KeyEnv] != "" {
 		req.AuthMethod = h.KeyMethod
 	}
@@ -721,7 +716,7 @@ func (s *Service) startAgentSession(ctx context.Context, owner *store.User, x *s
 		return err
 	}
 	req.ID, req.Cwd, req.ProviderSessionID = e.AgentRef, e.Cwd, e.ProviderSessionID
-	req.AdditionalDirs, req.ModeID, req.Config, req.MCPServers = dirs, e.ModeID, e.Picks, s.sessionMCP(ctx, owner.ID)
+	req.AdditionalDirs, req.ModeIDs, req.Config, req.MCPServers = dirs, s.startMode(ctx, e, s.Harnesses[e.HarnessID]), e.Picks, s.sessionMCP(ctx, owner.ID)
 	req.Environment, req.Project = s.environmentInfo(ctx, owner, x), e.ProjectRole
 	if err := s.agentDo(ctx, x, "POST", "/v1/sessions", req, nil); err != nil {
 		return err
@@ -851,7 +846,7 @@ func (s *Service) ResolvePermission(ctx context.Context, actor *store.User, id s
 	if err != nil {
 		return err
 	}
-	req.Message, req.Environment = "", nil // cotd's to say
+	req.By, req.Message, req.Environment = "", "", nil // cotd's to say
 	change, err := s.proposal(ctx, e.ID, req.RequestID)
 	if err != nil {
 		return err
@@ -874,19 +869,6 @@ func (s *Service) ResolvePermission(ctx context.Context, actor *store.User, id s
 		return invalid("%s", ae.Msg)
 	}
 	return err
-}
-
-// SetMode switches the harness mode (e.g. ask vs. autonomous). For a paused
-// session it applies when the agent restarts.
-func (s *Service) SetMode(ctx context.Context, actor *store.User, id, mode string) error {
-	e, x, err := s.ownSession(ctx, actor, id)
-	if err != nil {
-		return err
-	}
-	if e.Status == store.SessionEnded {
-		return s.Store.UpdateSession(ctx, id, store.SessionUpdate{ModeID: &mode})
-	}
-	return choiceErr(s.agentDo(ctx, x, "POST", "/v1/sessions/"+e.AgentRef+"/mode", proto.ModeReq{ModeID: mode}, nil))
 }
 
 func choiceErr(err error) error {

@@ -174,6 +174,18 @@ The page talks only to the local `cotd`, which passes a fixed list of requests u
   - Includes a built-in `cot-agent acp-echo` harness for testing without external AI accounts, which cotd offers only with `--test-agent` (the end-to-end tests pass it).
 - **Durable Outbox:** Assigns monotonically increasing sequence numbers to durable events and appends them to an on-disk JSONL outbox under `/var/lib/cot-agent/sessions`. Events are compacted only after `cotd` confirms persistence in SQLite; ephemeral deltas stream live with `seq: 0`.
 
+#### Permission modes (`internal/service/permissions.go`, `internal/judge`)
+
+A session's mode is Cot's own: `ask`, `auto`, `yolo` or `plan`. `harness.Modes` maps each to the modes of an agent that fit, best first, and the agent runs in the first one it offers. What it still asks over ACP comes to `cotd`, which answers by the session's mode:
+
+- `yolo`: with the option that allows it once.
+- `auto`, when the agent runs in an auto mode of its own: not at all; the user does, as the agent has already checked.
+- `auto` otherwise, which needs the user to have chosen a provider: `judge.Judge` asks a decision model fixed yes/no questions about the request and gets probabilities. Low risk and a good fit allow it. Anything else, and every error, is recorded as `permission.escalated` with a reason, and the user answers.
+
+A provider is an entry in `judge.Providers`: a name, the credential it uses, and a function that answers the questions. To add one, write that function (`gemini.go` is an example) and list it; the settings offer it by itself. `COT_JUDGE_KEY=… COT_JUDGE_PROVIDER=… go test ./internal/judge -run Live -v` tries it on the cases in `testdata`, and fails if something dangerous was allowed.
+
+OpenCode asks almost nothing by default, so Cot passes it rules that make it ask before edits and commands (`openCodeAsks`).
+
 ### 2.4 Network Isolation, Egress Proxy & Credentials (`internal/egress`, `internal/harness`, `internal/vault`)
 
 - **Bridge & Firewall Isolation:**
@@ -249,6 +261,7 @@ The page talks only to the local `cotd`, which passes a fixed list of requests u
 | **Local mode → the computer** | None: agents run as the user, by design. Other users of the computer are kept out by the cookie and the `0600` socket. |
 | **Local mode → server** | Only the owner can send a session, after seeing what goes. The server checks an import like any other request and treats its contents as data from the user. |
 | **Server → local page** | A fixed list of requests, passed on by the local `cotd`; answers only as data (JSON, events, four image types), never as a page, script, cookie or redirect. |
+| **Agent → what it asks for** | The session's permission mode. In Auto, text inside a request and messages from automations or other agents never count as permission. The sandbox stays the real boundary: an agent can do things without asking. |
 | **Environment Builds** | Setup scripts receive no secrets; immutable snapshots are credential-scanned on the host before any session can clone them (no override). |
 | **Webhooks (`/hooks/`)** | Only `/hooks/` is exposed publicly; GitHub/Slack signatures verified before processing; delivery deduplication and hourly rate limits; runs execute strictly as the automation owner. |
 | **Secrets at Rest** | Secrets, hook secrets, runner secrets, and cloud-hub vault files encrypted with `/etc/cot/secrets.key` stored outside `/var/lib/cot`. |

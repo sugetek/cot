@@ -110,6 +110,7 @@ export function Approval({ id, item, onAnswer, busy, planShown, onShowPlan, larg
             {command !== undefined ? <><Command text={command} />{diffs.map((c, i) => <Diff key={i} c={c} />)}</> : <ToolBody tool={item.tool} />}
           </Clip>
         )}
+      {item.why && <p className="mt-2 text-caption text-ink-soft">{item.why}</p>}
       {lasting.map((o) => <p key={o.option_id} className="mt-2 text-caption text-ink-soft [overflow-wrap:anywhere]">{o.name.toLowerCase().startsWith(shortName[o.kind].toLowerCase()) ? o.name : `${shortName[o.kind]}: ${o.name}`}</p>)}
       {notMine && <p className="mt-2 text-caption text-ink-soft">Only the project's owner can approve this.</p>}
       {large ? <LargeAnswers options={options} short={!!short && !plainNames} allow={allow} deny={deny} busy={busy || !!notMine} onAnswer={onAnswer} />

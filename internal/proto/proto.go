@@ -27,6 +27,7 @@ const (
 	KindToolStart       = "tool.start"
 	KindToolUpdate      = "tool.update"
 	KindPermissionReq   = "permission.requested"
+	KindPermissionAsk   = "permission.escalated" // from cotd: Auto mode left a request to the user (PermissionEscalatedPayload)
 	KindPermissionRes   = "permission.resolved"
 	KindModeChanged     = "session.mode_changed"
 	KindTurnStarted     = "turn.started"
@@ -69,10 +70,11 @@ type StartSessionReq struct {
 	// AdditionalDirs are further workspace roots besides Cwd, for harnesses
 	// that support them.
 	AdditionalDirs []string `json:"additional_dirs,omitempty"`
-	// ModeID and Config (ACP config option id -> value) are the user's
-	// choices, applied before the session accepts prompts.
-	ModeID string            `json:"mode_id,omitempty"`
-	Config map[string]string `json:"config,omitempty"`
+	// ModeIDs are the harness's modes that fit the session's, the best one
+	// first; the first that it offers applies. Config (ACP config option id ->
+	// value) are the user's choices. Both apply before the first prompt.
+	ModeIDs []string          `json:"mode_ids,omitempty"`
+	Config  map[string]string `json:"config,omitempty"`
 	// AuthMethod is the ACP method to authenticate with if the harness asks for
 	// it; "" reports that credentials are missing.
 	AuthMethod string `json:"auth_method,omitempty"`
@@ -264,15 +266,24 @@ type FileRes struct {
 type PermissionReq struct {
 	RequestID string `json:"request_id"`
 	OptionID  string `json:"option_id"`
+	// By is the mode in which Cot answers; "" for a person.
+	By string `json:"by,omitempty"`
 	// Message and Environment answer an environment change: what became of
 	// it, and the environment as it is now.
 	Message     string           `json:"message,omitempty"`
 	Environment *EnvironmentInfo `json:"environment,omitempty"`
 }
 
-// ModeReq switches the session mode.
+// ModeReq switches the harness to the first of ModeIDs that it offers.
 type ModeReq struct {
+	ModeIDs []string `json:"mode_ids"`
+}
+
+// ModePayload says which mode the harness is in now. Asked: cotd switched it,
+// so that it says nothing about the session's own mode.
+type ModePayload struct {
 	ModeID string `json:"mode_id"`
+	Asked  bool   `json:"asked,omitempty"`
 }
 
 // ConfigReq sets a harness config option such as the model.
@@ -323,9 +334,8 @@ type SessionStartedPayload struct {
 	ProviderSessionID string          `json:"provider_session_id"`
 	AgentName         string          `json:"agent_name,omitempty"`
 	AgentVersion      string          `json:"agent_version,omitempty"`
-	Modes             json.RawMessage `json:"modes,omitempty"`           // ACP SessionModeState
-	DefaultModeID     string          `json:"default_mode_id,omitempty"` // the mode before the user's choice was applied
-	Config            json.RawMessage `json:"config,omitempty"`          // ACP config options
+	Modes             json.RawMessage `json:"modes,omitempty"`  // ACP SessionModeState
+	Config            json.RawMessage `json:"config,omitempty"` // ACP config options
 	Resumed           bool            `json:"resumed,omitempty"`
 }
 
@@ -360,6 +370,15 @@ type PermissionRequestedPayload struct {
 	// Project and Automation are the same for cot's project tools.
 	Project    *ProjectChange `json:"project,omitempty"`
 	Automation *NewAutomation `json:"automation,omitempty"`
+	// Review is the mode in which Cot answers this request (auto or yolo);
+	// cotd sets it. The user is asked once it says so with KindPermissionAsk.
+	Review string `json:"review,omitempty"`
+}
+
+// PermissionEscalatedPayload leaves a request that Cot reviewed to the user.
+type PermissionEscalatedPayload struct {
+	RequestID string `json:"request_id"`
+	Why       string `json:"why,omitempty"`
 }
 
 // PermissionOption is an ACP permission option.
@@ -374,6 +393,7 @@ type PermissionResolvedPayload struct {
 	RequestID string `json:"request_id"`
 	OptionID  string `json:"option_id,omitempty"` // empty: cancelled
 	Outcome   string `json:"outcome"`             // selected|cancelled
+	By        string `json:"by,omitempty"`        // the mode in which Cot answered; "" for a person
 }
 
 // AgentSwitchedPayload says which agent took over a session, and why.

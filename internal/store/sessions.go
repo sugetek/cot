@@ -311,12 +311,12 @@ func (s *Store) SwitchSessionAgent(ctx context.Context, id, to string) error {
 		if err := tx.lock(ctx, "sessions", id); err != nil {
 			return err
 		}
-		var from, provider, mode, picks string
+		var from, provider, picks string
 		var brief sql.NullInt64
 		var last int64
-		err := tx.QueryRowContext(ctx, `SELECT harness_id, provider_session_id, mode_id, picks_json, brief_after,
+		err := tx.QueryRowContext(ctx, `SELECT harness_id, provider_session_id, picks_json, brief_after,
 			(SELECT coalesce(max(id), 0) FROM session_events WHERE session_id = sessions.id) FROM sessions WHERE id=?`, id).
-			Scan(&from, &provider, &mode, &picks, &brief, &last)
+			Scan(&from, &provider, &picks, &brief, &last)
 		if err != nil {
 			return mapErr(err)
 		}
@@ -324,19 +324,19 @@ func (s *Store) SwitchSessionAgent(ctx context.Context, id, to string) error {
 		if brief.Valid {
 			seen = brief.Int64 // it never got the summary
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO session_agents (session_id, harness_id, provider_session_id, mode_id, picks_json, seen_event) VALUES (?,?,?,?,?,?)
-			ON CONFLICT (session_id, harness_id) DO UPDATE SET provider_session_id=excluded.provider_session_id, mode_id=excluded.mode_id,
-			picks_json=excluded.picks_json, seen_event=excluded.seen_event`, id, from, provider, mode, picks, seen); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO session_agents (session_id, harness_id, provider_session_id, picks_json, seen_event) VALUES (?,?,?,?,?)
+			ON CONFLICT (session_id, harness_id) DO UPDATE SET provider_session_id=excluded.provider_session_id,
+			picks_json=excluded.picks_json, seen_event=excluded.seen_event`, id, from, provider, picks, seen); err != nil {
 			return err
 		}
-		provider, mode, picks, seen = "", "", "", 0
-		err = tx.QueryRowContext(ctx, `SELECT provider_session_id, mode_id, picks_json, seen_event FROM session_agents WHERE session_id=? AND harness_id=?`, id, to).
-			Scan(&provider, &mode, &picks, &seen)
+		provider, picks, seen = "", "", 0
+		err = tx.QueryRowContext(ctx, `SELECT provider_session_id, picks_json, seen_event FROM session_agents WHERE session_id=? AND harness_id=?`, id, to).
+			Scan(&provider, &picks, &seen)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE sessions SET harness_id=?, provider_session_id=?, mode_id=?, picks_json=?, modes_json='', config_json='', usage_json='',
-			brief_after=?, status='ended', updated_at=? WHERE id=?`, to, provider, mode, picks, seen, now(), id)
+		_, err = tx.ExecContext(ctx, `UPDATE sessions SET harness_id=?, provider_session_id=?, picks_json=?, modes_json='', config_json='', usage_json='',
+			brief_after=?, status='ended', updated_at=? WHERE id=?`, to, provider, picks, seen, now(), id)
 		return err
 	})
 }
@@ -437,8 +437,25 @@ func (s *Store) ListSessionEvents(ctx context.Context, sessionID string, after i
 	if limit <= 0 {
 		limit = 100000
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, agent_ref, coalesce(agent_seq, 0), ts, kind, payload_json FROM session_events
-		WHERE session_id=? AND id>? ORDER BY id LIMIT ?`, sessionID, after, limit)
+	return s.sessionEvents(ctx, `session_id=? AND id>? ORDER BY id LIMIT ?`, sessionID, after, limit)
+}
+
+// TurnPermissionEvents returns the events about permissions since the
+// session's last turn began, oldest first.
+func (s *Store) TurnPermissionEvents(ctx context.Context, sessionID string) ([]*SessionEvent, error) {
+	return s.sessionEvents(ctx, `session_id=? AND kind IN (?,?,?) AND id > (SELECT coalesce(max(id), 0) FROM session_events WHERE session_id=? AND kind=?) ORDER BY id`,
+		sessionID, proto.KindPermissionReq, proto.KindPermissionAsk, proto.KindPermissionRes, sessionID, proto.KindTurnStarted)
+}
+
+// LastSessionEvents returns the last n events of a kind, oldest first.
+func (s *Store) LastSessionEvents(ctx context.Context, sessionID, kind string, n int) ([]*SessionEvent, error) {
+	out, err := s.sessionEvents(ctx, `session_id=? AND kind=? ORDER BY id DESC LIMIT ?`, sessionID, kind, n)
+	slices.Reverse(out)
+	return out, err
+}
+
+func (s *Store) sessionEvents(ctx context.Context, where string, args ...any) ([]*SessionEvent, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, agent_ref, coalesce(agent_seq, 0), ts, kind, payload_json FROM session_events WHERE `+where, args...)
 	if err != nil {
 		return nil, err
 	}

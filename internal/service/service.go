@@ -24,6 +24,7 @@ import (
 	"github.com/sugetek/cot/internal/github"
 	"github.com/sugetek/cot/internal/harness"
 	"github.com/sugetek/cot/internal/ident"
+	"github.com/sugetek/cot/internal/judge"
 	"github.com/sugetek/cot/internal/keycheck"
 	"github.com/sugetek/cot/internal/runner"
 	"github.com/sugetek/cot/internal/runner/pool"
@@ -63,6 +64,7 @@ type Service struct {
 	Log       *slog.Logger
 	GitHub    github.Client
 	Keys      keycheck.Checker // asks OpenAI and Google about their keys
+	Judges    []judge.Provider // replaces judge.Providers() in tests
 	Secrets   seal.Box
 	// Pool, if set, is Runner too and holds the remote runners.
 	Pool *pool.Pool
@@ -104,6 +106,7 @@ type Service struct {
 	ReportWait time.Duration // replaces reportWait in tests
 	pushKeyMu  sync.Mutex
 	prChecks   prChecks
+	reviewing  sync.Map // permission requests that Cot is answering
 	following  sync.Map // store.Follow keys that are being checked
 	// For tests: replace roomWait and unusedFor.
 	RoomWait  time.Duration

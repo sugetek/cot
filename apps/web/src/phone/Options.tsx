@@ -21,5 +21,5 @@ export function OptionRows({ config, values, modes, mode, disabled, onConfig, on
 
 export function ModeRow({ modes, mode, disabled, onMode }: { modes?: Mode[]; mode?: string; disabled?: boolean; onMode: (id: string) => void }) {
   if (!modes?.length) return null;
-  return <SelectRow label="Mode" value={mode} disabled={disabled} onChange={onMode} options={modes.map((m) => ({ value: m.id, name: m.name }))} />;
+  return <SelectRow label="Mode" value={mode} disabled={disabled} onChange={onMode} options={modes.map((m) => ({ value: m.id, name: m.name, disabled: m.off }))} />;
 }

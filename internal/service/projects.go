@@ -383,6 +383,7 @@ func (s *Service) SetProjectState(ctx context.Context, actor *store.User, id, st
 	}
 	s.Audit.Record(ctx, actor.ID, "project.state", "project", id, map[string]any{"state": state})
 	if state == store.ProjectActive {
+		s.hold(id, false) // the pause may have stopped a turn of its conversation
 		go s.checkProjectNow(context.WithoutCancel(ctx), id)
 		return nil
 	}

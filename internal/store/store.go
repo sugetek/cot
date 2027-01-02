@@ -1191,6 +1191,19 @@ func (s *Store) SetFallback(ctx context.Context, userID string, f Fallback) erro
 	return err
 }
 
+// AutoProvider returns who judges requests in a user's Auto mode, or "".
+func (s *Store) AutoProvider(ctx context.Context, userID string) (string, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT auto_provider FROM users WHERE id=?`, userID).Scan(&id)
+	return id, mapErr(err)
+}
+
+// SetAutoProvider replaces it.
+func (s *Store) SetAutoProvider(ctx context.Context, userID, id string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET auto_provider=? WHERE id=?`, id, userID)
+	return err
+}
+
 // SetAgentQuota replaces an agent's limits for a user.
 func (s *Store) SetAgentQuota(ctx context.Context, userID, harnessID string, pools json.RawMessage) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO agent_quotas (user_id, harness_id, pools_json, updated_at) VALUES (?,?,?,?)

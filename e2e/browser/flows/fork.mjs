@@ -7,7 +7,7 @@ export default async function ({ page, url, shot, step, writeState }) {
   await page.getByRole("button", { name: "+ Add repositories" }).click();
   await page.getByRole("dialog", { name: "Repositories" }).getByLabel("acme/app").check({ timeout: 15000 });
   await page.keyboard.press("Escape");
-  await page.getByLabel("Mode", { exact: true }).selectOption({ index: 0 }); // it asks
+  await page.getByLabel("Mode", { exact: true }).selectOption("ask");
   await page.getByLabel("First message").fill("Improve the readme");
   await page.getByLabel("First message").press("Enter");
   await page.waitForURL(/\/sessions\//, { timeout: 120000 });

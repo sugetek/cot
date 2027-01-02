@@ -20,7 +20,7 @@ var cloudRequests = []string{
 	"GET /sessions/{id}/events", "GET /sessions/{id}/terminal",
 	"POST /sessions/{id}/queue/{message}/send", "DELETE /sessions/{id}/queue/{message}",
 	"GET /environments", "GET /environments/{name}",
-	"GET /harnesses", "GET /harness-options", "GET /auth",
+	"GET /harnesses", "GET /harness-options", "GET /auth", "GET /auto-mode",
 	"GET /memory", "POST /memory/undo",
 	"GET /projects", "POST /projects", "GET /projects/{id}", "PUT /projects/{id}",
 	"PUT /projects/{id}/state", "POST /projects/{id}/restart",

@@ -9,7 +9,7 @@ import { Badge, Button, Card, Caution, ConfirmModal, CopyButton, cx, DoneMark, E
 import { plainSetup } from "../lib/sessions";
 import { useDraft } from "../lib/draft";
 import { settingsLink } from "./Settings";
-import { modeChoices } from "../lib/newSession";
+import { askMode, modeName, useModes } from "../lib/modes";
 import { below } from "../phone/Bar";
 import { BoxIcon, RepoIcon, SlidersIcon } from "../components/rows";
 import { MemoryEditor, MemorySwitch, useMemory } from "../components/Memory";
@@ -212,7 +212,7 @@ function Facts({ a }: { a: Automation }) {
     const v = spec.config?.[o.id];
     return v === undefined ? [] : [o.options?.flatMap((c) => ("options" in c ? c.options : [c])).find((c) => c.value === v)?.name ?? v];
   });
-  const mode = spec.mode_id && (options?.modes?.availableModes.find((m) => m.id === spec.mode_id)?.name ?? spec.mode_id);
+  const mode = modeName(spec.mode_id);
   const long = spec.prompt.length > 160 || spec.prompt.split("\n").length > 3;
   return (
     <div className="min-w-0">
@@ -547,7 +547,7 @@ export function AutomationEditor() {
   const [envPick, setEnv] = useState(kept?.env ?? "");
   const [agentPick, setAgent] = useState(kept?.agent ?? "");
   const [repos, setRepos] = useState<RepoPick[]>(kept?.repos ?? []);
-  const [mode, setMode] = useState(kept?.mode ?? "");
+  const [mode, setMode] = useState(kept?.mode || askMode);
   const [config, setConfig] = useState<Record<string, string>>(kept?.config ?? {});
   const [trigger, setTrigger] = useState<Trigger>(kept?.trigger ?? "schedule");
   const [gh, setGh] = useState<GitHubTrigger>(kept?.gh ?? { events: ["issue_comment.created"], phrase: "@cot" });
@@ -566,7 +566,7 @@ export function AutomationEditor() {
   useEffect(() => {
     if (!a || loaded) return;
     setName(a.name); setPrompt(a.spec.prompt); setEnv(a.spec.environment); setAgent(a.spec.harness); setRepos(a.spec.repos ?? []);
-    setMode(a.spec.mode_id ?? ""); setConfig(a.spec.config ?? {}); setZone(a.timezone); setEnabled(a.enabled);
+    setMode(a.spec.mode_id || askMode); setConfig(a.spec.config ?? {}); setZone(a.timezone); setEnabled(a.enabled);
     setTrigger(a.trigger);
     if (a.trigger === "schedule") setPick(fromCron(a.schedule));
     if (a.trigger_config.github) setGh(a.trigger_config.github);
@@ -580,9 +580,8 @@ export function AutomationEditor() {
   const connected = (h: Harness) => h.strategy !== "env_token" || h.optional || !!auth.data?.find((x) => x.id === h.id)?.connection;
   const agent = agents.find((h) => h.id === agentPick) ?? agents.find((h) => h.id === "claude") ?? agents.find(installable) ?? agents[0];
   const options = agent && known.data?.[agent.id];
-  // Mode names that say the agent goes ahead without asking.
-  const modeName = mode ? options?.modes?.availableModes.find((m) => m.id === mode) : options?.modes?.availableModes.find((m) => m.id === options.modes!.currentModeId);
-  const mayAsk = !!options?.modes && !/bypass|yolo|full.?access|never ask|don.?t ask/i.test(`${modeName?.id ?? ""} ${modeName?.name ?? ""}`);
+  const modes = useModes(agent?.id, options?.modes?.availableModes);
+  const mayAsk = mode !== "yolo";
 
   const ready = !agent || connected(agent); // else it waits, paused, until the agent is connected
   const cron = toCron(pick);
@@ -615,7 +614,7 @@ export function AutomationEditor() {
         slack: trigger === "slack" ? { channels: ids(channels), users: ids(users) } : undefined,
         slack_signing_secret: trigger === "slack" && signing ? signing : undefined,
         slack_bot_token: trigger === "slack" && botToken ? botToken : undefined,
-        spec: { environment: env!, harness: agent!.id, repos, prompt, mode_id: mode || undefined,
+        spec: { environment: env!, harness: agent!.id, repos, prompt, mode_id: mode,
           config: Object.fromEntries(choosable(options?.config).filter((o) => config[o.id] !== undefined).map((o) => [o.id, config[o.id]])) },
       };
       return isNew ? post<Automation>("/automations", body) : put<Automation>(`/automations/${id}`, body);
@@ -658,7 +657,7 @@ export function AutomationEditor() {
         </div>
         <div className="flex flex-wrap gap-4">
           <Field label="Agent">
-            <select className={boxCls} value={agent?.id ?? ""} onChange={(e) => { setAgent(e.target.value); setMode(""); setConfig({}); }}>
+            <select className={boxCls} value={agent?.id ?? ""} onChange={(e) => { setAgent(e.target.value); setConfig({}); }}>
               {agents.map((h) => (
                 <option key={h.id} value={h.id}>
                   {h.display_name}{connected(h) ? "" : " (not connected)"}
@@ -666,10 +665,10 @@ export function AutomationEditor() {
               ))}
             </select>
           </Field>
-          {options && (
-            <Field label="Model and mode">
+          {agent && (
+            <Field label={options ? "Model and mode" : "Mode"}>
               <div className="flex flex-wrap gap-2">
-                <OptionSelects boxed config={options.config} values={config} modes={options.modes && modeChoices(options.modes)} mode={mode}
+                <OptionSelects boxed config={options?.config} values={config} modes={modes} mode={mode}
                   onConfig={(oid, v) => setConfig((c) => ({ ...c, [oid]: v }))} onMode={setMode} />
               </div>
             </Field>
