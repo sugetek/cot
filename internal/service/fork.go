@@ -120,7 +120,7 @@ func (s *Service) forkSandbox(ctx context.Context, actor *store.User, x *store.S
 		name = "fork"
 	}
 	n := &store.Sandbox{ID: ident.Random(8), EnvironmentID: x.EnvironmentID, Environment: x.Environment, BuildID: x.BuildID, RunnerID: x.RunnerID,
-		OwnerUserID: actor.ID, Name: name + "-" + ident.Random(2), DriverRef: "sbx-" + ident.Random(6), Status: store.SandboxProvisioning,
+		OwnerUserID: actor.ID, Name: name + "-" + nameSuffix(), DriverRef: "sbx-" + ident.Random(6), Status: store.SandboxProvisioning,
 		LimitsJSON: x.LimitsJSON, Managed: true, FilesSince: x.Since()}
 	for try := 0; ; try++ {
 		err := s.freeSlot(ctx, actor, x.ID)
@@ -128,6 +128,10 @@ func (s *Service) forkSandbox(ctx context.Context, actor *store.User, x *store.S
 			err = s.Store.CreateSandbox(ctx, n, actor.MaxRunningSandboxes)
 			if errors.Is(err, store.ErrQuota) && try < 3 {
 				continue // another start took the slot
+			}
+			if errors.Is(err, store.ErrConflict) && try < 3 {
+				n.Name = name + "-" + nameSuffix()
+				continue
 			}
 		}
 		if errors.Is(err, store.ErrQuota) {

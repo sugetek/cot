@@ -293,7 +293,7 @@ func (s *Service) ListAutomations(ctx context.Context, actor *store.User) ([]*Au
 }
 
 func (s *Service) automationView(ctx context.Context, a *store.Automation) *AutomationView {
-	v := &AutomationView{Automation: a, Hook: s.hookView(a), Runs: []*store.AutomationRun{}, Waiting: s.waitingRuns(a.ID)}
+	v := &AutomationView{Automation: a, Hook: s.hookView(ctx, a), Runs: []*store.AutomationRun{}, Waiting: s.waitingRuns(a.ID)}
 	runs, err := s.Store.ListAutomationRuns(ctx, a.ID, runsShown)
 	if err != nil {
 		s.Log.Warn("list automation runs", "automation", a.ID, "err", err)

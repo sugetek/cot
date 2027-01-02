@@ -53,11 +53,12 @@ const (
 
 	DecisionModel Action = "decision_model.manage" // who judges requests in everyone's Auto mode
 
-	UserManage   Action = "user.manage"
-	RunnerManage Action = "runner.manage" // invite, remove and open remote runners
-	AuditRead    Action = "audit.read"
-	SystemUpdate Action = "system.update" // see and install new releases of Cot
-	SelfRead     Action = "self.read"
+	UserManage      Action = "user.manage"
+	RunnerManage    Action = "runner.manage" // invite, remove and open remote runners
+	GitHubAppManage Action = "github_app.manage"
+	AuditRead       Action = "audit.read"
+	SystemUpdate    Action = "system.update" // see and install new releases of Cot
+	SelfRead        Action = "self.read"
 )
 
 // Resource is what an action targets.
@@ -106,7 +107,7 @@ func Can(u *store.User, a Action, r Resource) error {
 			return nil
 		}
 		return deny("only the project's owner and members may do this")
-	case SecretsShared, SkillsShared, MCPShared, DecisionModel, UserManage, RunnerManage, AuditRead, SystemUpdate:
+	case SecretsShared, SkillsShared, MCPShared, DecisionModel, UserManage, RunnerManage, GitHubAppManage, AuditRead, SystemUpdate:
 		if admin {
 			return nil
 		}

@@ -112,6 +112,7 @@ type Service struct {
 	RoomWait  time.Duration
 	UnusedFor time.Duration
 	storage   storageState
+	ghApp     ghAppState
 
 	liveOnce    sync.Once
 	live        *live
@@ -625,6 +626,10 @@ func (s *Service) CreateSandbox(ctx context.Context, actor *store.User, req Clon
 	return s.Store.GetSandbox(ctx, actor.ID, x.Name)
 }
 
+// nameSuffix ends the names that Cot picks for sandboxes. It is short, because
+// people type these names, so a user's sandbox can already have it: try another.
+var nameSuffix = func() string { return ident.Random(2) }
+
 // newSandbox records a sandbox that provision then clones.
 func (s *Service) newSandbox(ctx context.Context, actor *store.User, req CloneReq) (*store.Sandbox, error) {
 	if err := authz.Can(actor, authz.SandboxCreate, authz.Resource{}); err != nil {
@@ -637,8 +642,9 @@ func (s *Service) newSandbox(ctx context.Context, actor *store.User, req CloneRe
 	if err != nil {
 		return nil, fmt.Errorf("environment %q: %w", req.Environment, err)
 	}
-	if req.Name == "" {
-		req.Name = t.Name + "-" + ident.Random(2)
+	picked := req.Name == ""
+	if picked {
+		req.Name = t.Name + "-" + nameSuffix()
 	}
 	if err := ident.Check("sandbox name", req.Name); err != nil {
 		return nil, invalid("%v", err)
@@ -660,10 +666,17 @@ func (s *Service) newSandbox(ctx context.Context, actor *store.User, req CloneRe
 	}
 	x := &store.Sandbox{ID: ident.Random(8), EnvironmentID: t.ID, Environment: t.Name, RunnerID: runnerID, OwnerUserID: actor.ID, Name: req.Name,
 		DriverRef: "sbx-" + ident.Random(6), Status: store.SandboxProvisioning, LimitsJSON: string(limJSON), Managed: req.managed}
-	if err := s.Store.CreateSandbox(ctx, x, actor.MaxRunningSandboxes); err != nil {
-		return nil, err
+	for try := 0; ; try++ {
+		err := s.Store.CreateSandbox(ctx, x, actor.MaxRunningSandboxes)
+		if picked && errors.Is(err, store.ErrConflict) && try < 3 {
+			x.Name = t.Name + "-" + nameSuffix()
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		return x, nil
 	}
-	return x, nil
 }
 
 // provision clones a recorded sandbox from its environment's build on its
@@ -902,8 +915,14 @@ func attachReq(req ShellReq, env map[string]string) runner.AttachReq {
 // sandboxEnv builds the owner's in-memory environment for a sandbox: secrets,
 // then (they win) env_token credentials, config-dir pointers and Git identity.
 func (s *Service) sandboxEnv(ctx context.Context, owner *store.User, x *store.Sandbox) map[string]string {
+	env, _ := s.sandboxEnvWithErr(ctx, owner, x)
+	return env
+}
+
+// sandboxEnvWithErr is sandboxEnv, also returning any egress-proxy SetSecrets error.
+func (s *Service) sandboxEnvWithErr(ctx context.Context, owner *store.User, x *store.Sandbox) (map[string]string, error) {
 	if x.Folder != "" {
-		return s.localEnv(ctx, owner)
+		return s.localEnv(ctx, owner), nil
 	}
 	env, netHosts, _ := s.secretVars(ctx, owner.ID, x.EnvironmentID)
 	var secrets []egress.Secret
@@ -918,6 +937,7 @@ func (s *Service) sandboxEnv(ctx context.Context, owner *store.User, x *store.Sa
 		secrets = append(secrets, egress.Secret{Placeholder: ph, Value: env[name], Hosts: hosts})
 		env[name] = ph
 	}
+	var appForGit *store.GitHubApp
 	for _, h := range s.Harnesses.List() {
 		switch {
 		case h.Strategy == harness.EnvToken && h.TokenEnv != "":
@@ -931,6 +951,25 @@ func (s *Service) sandboxEnv(ctx context.Context, owner *store.User, x *store.Sa
 					env[h.TokenEnv] = ph
 					secrets = append(secrets, egress.Secret{Placeholder: ph, Value: v, Hosts: h.Egress})
 				}
+			} else if h.ID == "gh" {
+				if err != nil && !errors.Is(err, os.ErrNotExist) {
+					s.Log.Warn("read vault token", "user", owner.ID, "harness", h.ID, "err", err)
+				}
+				// Fall back to the organization GitHub App installation token.
+				// Use a stable placeholder so rotating the 1-hour token in the
+				// egress proxy never breaks running agents or shells.
+				if v, app, aerr := s.githubAppToken(ctx); aerr != nil {
+					s.Log.Warn("mint GitHub App token", "sandbox", x.ID, "err", aerr)
+				} else if v != "" {
+					appForGit = app
+					if h.Inject && phErr == nil && len(h.Egress) > 0 {
+						ph := egress.StablePlaceholder(phKey, x.ID+"/gh-app", "ghs_")
+						env[h.TokenEnv] = ph
+						secrets = append(secrets, egress.Secret{Placeholder: ph, Value: v, Hosts: h.Egress})
+					} else {
+						env[h.TokenEnv] = v
+					}
+				}
 			} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 				s.Log.Warn("read vault token", "user", owner.ID, "harness", h.ID, "err", err)
 			}
@@ -938,11 +977,21 @@ func (s *Service) sandboxEnv(ctx context.Context, owner *store.User, x *store.Sa
 			env[h.ConfigDirEnv] = h.MountPath()
 		}
 	}
-	if owner.GitName != "" {
-		env["GIT_AUTHOR_NAME"], env["GIT_COMMITTER_NAME"] = owner.GitName, owner.GitName
+	gitName, gitEmail := owner.GitName, owner.GitEmail
+	if appForGit != nil && (gitName == "" || gitEmail == "") {
+		bn, be := botGitIdentity(appForGit)
+		if gitName == "" {
+			gitName = bn
+		}
+		if gitEmail == "" {
+			gitEmail = be
+		}
 	}
-	if owner.GitEmail != "" {
-		env["GIT_AUTHOR_EMAIL"], env["GIT_COMMITTER_EMAIL"] = owner.GitEmail, owner.GitEmail
+	if gitName != "" {
+		env["GIT_AUTHOR_NAME"], env["GIT_COMMITTER_NAME"] = gitName, gitName
+	}
+	if gitEmail != "" {
+		env["GIT_AUTHOR_EMAIL"], env["GIT_COMMITTER_EMAIL"] = gitEmail, gitEmail
 	}
 	gitEnv(env)
 	for k, v := range policyOf(x).Env() {
@@ -950,10 +999,11 @@ func (s *Service) sandboxEnv(ctx context.Context, owner *store.User, x *store.Sa
 	}
 	// Without its secrets the proxy sends placeholders on: requests fail,
 	// and no token leaks.
-	if err := s.Runner.SetSecrets(ctx, x.DriverRef, secrets); err != nil {
+	err := s.Runner.SetSecrets(ctx, x.DriverRef, secrets)
+	if err != nil {
 		s.Log.Warn("give the egress proxy its secrets", "sandbox", x.ID, "err", err)
 	}
-	return env
+	return env, err
 }
 
 // RestoreSecrets gives the egress proxies of running sandboxes their secrets
@@ -1055,6 +1105,10 @@ func (s *Service) ListAuth(ctx context.Context, actor *store.User) ([]AuthStatus
 	if err != nil {
 		return nil, err
 	}
+	var installedApp *store.GitHubApp
+	if app, err := s.Store.GetGitHubApp(ctx); err == nil && app.InstallationID > 0 {
+		installedApp = app
+	}
 	var out []AuthStatus
 	for _, h := range s.Harnesses.List() {
 		if !h.Credentialed() {
@@ -1069,7 +1123,16 @@ func (s *Service) ListAuth(ctx context.Context, actor *store.User) ([]AuthStatus
 				c = &store.AuthConnection{UserID: actor.ID, HarnessID: h.ID, Strategy: string(h.Strategy), Status: "unverified"}
 			}
 		}
-		st := AuthStatus{Harness: h, Connection: c, Checkable: h.ID == "gh" || keycheck.Checks(h.ID)}
+		if h.ID == "gh" && c == nil && installedApp != nil {
+			c = &store.AuthConnection{
+				UserID:       actor.ID,
+				HarnessID:    "gh",
+				Strategy:     "github_app",
+				Status:       "ok",
+				AccountLabel: installedApp.AccountLogin,
+			}
+		}
+		st := AuthStatus{Harness: h, Connection: c, Checkable: (h.ID == "gh" && (c == nil || c.Strategy != "github_app")) || keycheck.Checks(h.ID)}
 		if c != nil {
 			st.Quota = quotas[h.ID]
 		}

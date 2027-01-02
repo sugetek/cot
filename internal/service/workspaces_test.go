@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -116,6 +117,33 @@ func TestStartSessionFailuresLeaveNothing(t *testing.T) {
 	}
 	if len(e.fr.Instances) != 0 {
 		t.Fatalf("instances left behind: %v", e.fr.Instances)
+	}
+}
+
+func TestTakenNameIsReplaced(t *testing.T) {
+	e, _ := workEnv(t)
+	suffixes := []string{"aaaa", "aaaa", "bbbb", "aaaa", "cccc"}
+	old := nameSuffix
+	t.Cleanup(func() { nameSuffix = old })
+	nameSuffix = func() string { s := suffixes[0]; suffixes = suffixes[1:]; return s }
+
+	startEcho(t, e, e.alice, "")
+	s := startEcho(t, e, e.alice, "")
+	waitStatus(t, e, s.ID, store.SessionIdle)
+	if _, err := e.svc.ForkSession(context.Background(), e.alice, s.ID, ForkReq{}); err != nil {
+		t.Fatal(err)
+	}
+	xs, err := e.svc.Store.ListSandboxes(context.Background(), e.alice.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, x := range xs {
+		got = append(got, x.Name)
+	}
+	slices.Sort(got)
+	if want := []string{"myapp-aaaa", "myapp-bbbb", "myapp-cccc"}; !slices.Equal(got, want) {
+		t.Fatalf("names %v, want %v", got, want)
 	}
 }
 

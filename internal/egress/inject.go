@@ -45,6 +45,19 @@ func Placeholder(key []byte, label, value string) string {
 	return prefix + tail[:n]
 }
 
+// StablePlaceholder makes a stand-in that depends only on key and label, not
+// on the secret's value. Used for short-lived tokens (such as GitHub App
+// installation tokens) that rotate in the egress proxy while the sandbox keeps
+// the same environment variable.
+func StablePlaceholder(key []byte, label, prefix string) string {
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte("stable"))
+	m.Write([]byte{0})
+	m.Write([]byte(label))
+	tail := "cotph" + hex.EncodeToString(m.Sum(nil))
+	return prefix + tail[:36]
+}
+
 // keyPrefixes are the public prefixes of known keys. Only these are kept:
 // the rest of a key, separators included, is secret.
 var keyPrefixes = []string{

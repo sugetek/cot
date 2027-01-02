@@ -185,8 +185,8 @@ func gitEnv(env map[string]string) {
 	}
 }
 
-// githubToken returns the user's GitHub token, or "".
-func (s *Service) githubToken(ctx context.Context, u *store.User) string {
+// personalGitHubToken returns the user's own GitHub PAT from their vault, or "".
+func (s *Service) personalGitHubToken(ctx context.Context, u *store.User) string {
 	b, err := s.Runner.ReadVaultFile(ctx, u.ID, "gh", harness.TokenFile)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
@@ -197,10 +197,30 @@ func (s *Service) githubToken(ctx context.Context, u *store.User) string {
 	return strings.TrimSpace(string(b))
 }
 
+// githubAuth resolves a GitHub token for u: their personal token if set,
+// otherwise an installation token from the organization GitHub App.
+func (s *Service) githubAuth(ctx context.Context, u *store.User) (tok string, isApp bool) {
+	if tok := s.personalGitHubToken(ctx, u); tok != "" {
+		return tok, false
+	}
+	tok, _, err := s.githubAppToken(ctx)
+	if err != nil {
+		s.Log.Warn("GitHub App token", "user", u.ID, "err", err)
+		return "", false
+	}
+	return tok, tok != ""
+}
+
+// githubToken returns a GitHub token for u (personal PAT or org App), or "".
+func (s *Service) githubToken(ctx context.Context, u *store.User) string {
+	tok, _ := s.githubAuth(ctx, u)
+	return tok
+}
+
 func (s *Service) needGitHub(ctx context.Context, u *store.User) (string, error) {
-	tok := s.githubToken(ctx, u)
+	tok, _ := s.githubAuth(ctx, u)
 	if tok == "" {
-		return "", invalid("GitHub is not connected; add a token in Settings → Credentials first")
+		return "", invalid("GitHub is not connected; add a token in Settings → Credentials or connect a GitHub App")
 	}
 	return tok, nil
 }
@@ -214,12 +234,13 @@ func ghErr(err error) error {
 }
 
 // ensureGitIdentity fills in a missing Git name and email from GitHub, so
-// that commits are attributed to the user.
+// that commits are attributed to the user. Only runs for personal tokens; when
+// using the organization GitHub App, sandboxEnv supplies the bot identity.
 func (s *Service) ensureGitIdentity(ctx context.Context, u *store.User) {
 	if u.GitName != "" && u.GitEmail != "" {
 		return
 	}
-	tok := s.githubToken(ctx, u)
+	tok := s.personalGitHubToken(ctx, u)
 	if tok == "" {
 		return
 	}
@@ -244,11 +265,15 @@ func (s *Service) ensureGitIdentity(ctx context.Context, u *store.User) {
 // ---------------------------------------------------------------------------
 // Picker
 
-// GitHubRepos lists the repositories the actor's GitHub token can reach.
+// GitHubRepos lists the repositories the actor's GitHub connection can reach.
 func (s *Service) GitHubRepos(ctx context.Context, actor *store.User) ([]github.Repo, error) {
-	tok, err := s.needGitHub(ctx, actor)
-	if err != nil {
-		return nil, err
+	tok, isApp := s.githubAuth(ctx, actor)
+	if tok == "" {
+		return nil, invalid("GitHub is not connected; add a token in Settings → Credentials or connect a GitHub App")
+	}
+	if isApp {
+		rs, err := s.GitHub.InstallationRepos(ctx, tok)
+		return rs, ghErr(err)
 	}
 	rs, err := s.GitHub.Repos(ctx, tok)
 	// Settings → Credentials shows whether the token works.

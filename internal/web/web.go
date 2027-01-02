@@ -43,6 +43,9 @@ type Config struct {
 	// as a cross-site navigation, so it skips the cross-origin checks and
 	// guards its own requests.
 	Auth http.Handler
+	// GitHubApp serves /github-app/ (one-click GitHub App manifest setup),
+	// whose callbacks arrive as cross-site GET redirects from GitHub.
+	GitHubApp http.Handler
 	// Port is the loopback listener's port. Empty: no loopback Host names.
 	Port string
 	// PreviewPorts lists the ports of this host that show the web apps of
@@ -80,6 +83,10 @@ func Handler(cfg Config) http.Handler {
 		}
 		if strings.HasPrefix(r.URL.Path, "/auth/") && cfg.Auth != nil {
 			cfg.Auth.ServeHTTP(w, r)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/github-app/") && cfg.GitHubApp != nil {
+			cfg.GitHubApp.ServeHTTP(w, r)
 			return
 		}
 		if o := r.Header.Get("Origin"); o != "" && o != "http://"+r.Host && o != "https://"+r.Host {

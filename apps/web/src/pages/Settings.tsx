@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, NavLink, useParams } from "react-router";
 import { notifications, syncPush, type NotifyChoice } from "../lib/alerts";
-import { devUser, get, post, put, type AutoMode } from "../lib/api";
+import { devUser, get, post, put, type AutoMode, type GitHubAppStatus } from "../lib/api";
 import { useLocal } from "../lib/cloud";
 import { useMe, useUIConfig } from "../lib/hooks";
 import { useAutoMode } from "../lib/modes";
@@ -14,6 +14,7 @@ import { AuditPage } from "./Audit";
 import { CloudPage } from "./Cloud";
 import { CredentialsPage } from "./Credentials";
 import { EnvironmentsPage } from "./Environments";
+import { GitHubAppPage } from "./GitHubApp";
 import { SecretsPage } from "./Secrets";
 import { McpServersPage } from "./McpServers";
 import { MemoryPage } from "./Memory";
@@ -49,6 +50,7 @@ const icons: Record<string, ReactNode> = {
   server: icon(<><circle cx="8" cy="8" r="5.8" /><path d="M2.2 8h11.6M8 2.2c3.4 3.4 3.4 8.2 0 11.6M8 2.2c-3.4 3.4-3.4 8.2 0 11.6" /></>),
   users: icon(<><circle cx="6" cy="5.5" r="2.5" /><path d="M1.8 13.5a4.2 4.2 0 0 1 8.4 0M10.5 3.2a2.5 2.5 0 0 1 0 4.6M12 9.6a4.2 4.2 0 0 1 2.2 3.9" /></>),
   runners: icon(<><rect x="2.5" y="3" width="11" height="4" rx="1" /><rect x="2.5" y="9" width="11" height="4" rx="1" /><path d="M5 5h.01M5 11h.01" strokeWidth="2" /></>),
+  "github-app": icon(<><circle cx="5" cy="4" r="1.5" /><circle cx="11" cy="4" r="1.5" /><circle cx="5" cy="12" r="1.5" /><path d="M5 5.5v5M11 5.5c0 2.5-6 2-6 5" /></>),
   audit: icon(<><path d="M5.5 4h8M5.5 8h8M5.5 12h8" /><path d="M2.5 4h.01M2.5 8h.01M2.5 12h.01" strokeWidth="2" /></>),
 };
 
@@ -83,6 +85,7 @@ function sections(admin: boolean, local: boolean): Group[] {
       { id: "server", label: "Server", page: () => <ServerSettings /> },
       { id: "users", label: "Users", page: () => <UsersPage /> },
       { id: "runners", label: "Runners", page: () => <RunnersPage /> },
+      { id: "github-app", label: "GitHub App", page: () => <GitHubAppPage /> },
       { id: "audit", label: "Audit log", page: () => <AuditPage /> },
     ] }] : []),
   ];
@@ -338,6 +341,9 @@ export function GeneralSettings() {
   const local = useLocal();
   const phone = usePhone();
   const dev = useUIConfig().data?.dev;
+  const ghApp = useQuery({ queryKey: ["github-app"], queryFn: () => get<GitHubAppStatus>("/github-app"), enabled: !local }).data;
+  const hasGit = !!(u?.git_name || u?.git_email);
+  const botGit = !hasGit && ghApp?.installed ? ghApp.bot_name : undefined;
   return (
     <Page title="General">
       <div className="space-y-6">
@@ -356,8 +362,8 @@ export function GeneralSettings() {
               <Row label="Signed in as" hint={u.role === "admin" ? "Admin: you manage users and see the audit log." : "Member."}>
                 <span className="text-ink-soft">{u.display_name && u.display_name !== u.id ? `${u.display_name} (${u.id})` : u.id}</span>
               </Row>
-              <Row label="Git identity" hint={u.git_name || u.git_email ? "Commits in your sessions use it." : "Connect GitHub to set the name on your commits."}>
-                <span className="text-ink-soft">{u.git_name || u.git_email ? `${u.git_name ?? ""} ${u.git_email ? `<${u.git_email}>` : ""}`.trim() : "Not set"}</span>
+              <Row label="Git identity" hint={hasGit ? "Commits in your sessions use it." : botGit ? "Uses the GitHub App bot." : "Connect GitHub to set the name on your commits."}>
+                <span className="text-ink-soft">{hasGit ? `${u.git_name ?? ""} ${u.git_email ? `<${u.git_email}>` : ""}`.trim() : botGit ?? "Not set"}</span>
               </Row>
               <RunningRow />
               {u.signed_in && (

@@ -633,6 +633,7 @@ func (s *Server) Handler() http.Handler {
 	s.sessionRoutes(m, v)
 	s.projectRoutes(m, v)
 	s.terminalRoutes(m, v)
+	s.githubAppRoutes(m, v)
 	return m
 }
 
@@ -700,6 +701,16 @@ const maxHookBody = 8 << 20
 // carries no user: the service checks each request's signature.
 func (s *Server) HooksHandler() http.Handler {
 	m := http.NewServeMux()
+	m.HandleFunc("POST /hooks/github-app", func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxHookBody))
+		if err != nil {
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"message": "the event is too large"})
+			return
+		}
+		res := s.Svc.GitHubAppHook(r.Context(), r.Header, body)
+		s.Log.Info("github-app hook", "status", res.Status)
+		writeJSON(w, res.Status, res.Body)
+	})
 	m.HandleFunc("POST /hooks/{id}", func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxHookBody))
 		if err != nil {

@@ -178,6 +178,11 @@ func (s *Store) DueAutomations(ctx context.Context, t string) ([]*Automation, er
 	return s.listAutomations(ctx, `enabled=TRUE AND next_run_at != '' AND next_run_at <= ? ORDER BY next_run_at`, t)
 }
 
+// ListGitHubAutomations lists all enabled GitHub-triggered automations.
+func (s *Store) ListGitHubAutomations(ctx context.Context) ([]*Automation, error) {
+	return s.listAutomations(ctx, `trigger='github' AND enabled=TRUE ORDER BY id`)
+}
+
 // ClaimAutomationRun moves an automation's next run from old to next, and
 // reports whether it did: false means that something else changed it first.
 func (s *Store) ClaimAutomationRun(ctx context.Context, id, old, next string) (bool, error) {
