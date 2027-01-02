@@ -4,19 +4,13 @@ import type { PullRequest, RepoChanges, Session } from "../lib/api";
 import { tip } from "../lib/keys";
 import { useShared } from "../lib/cloud";
 import { environmentLink } from "../pages/Environments";
-import { FollowSwitch, PRMark, Totals } from "./Changes";
+import { PRMark, PRMenu, Totals } from "./Changes";
 import { BoxIcon, BranchIcon, CloudIcon, DiffIcon, ForkIcon, LaptopIcon, RepoIcon, rowCls } from "./rows";
 import { SharedLink } from "./SharedLink";
-import { cx, menuItemCls, Popover, useToast } from "./ui";
-
-function useCopy(what: string) {
-  const toast = useToast();
-  return (text: string) => navigator.clipboard?.writeText(text).then(() => toast(`${what} copied`), () => toast(`Could not copy the ${what.toLowerCase()}`, "error"));
-}
+import { baseName } from "../lib/sessions";
+import { cx, useCopy } from "./ui";
 
 export const useCopyBranch = () => useCopy("Branch name");
-
-const baseName = (name: string) => name.slice(name.lastIndexOf("/") + 1);
 
 function Checks({ pr }: { pr: PullRequest }) {
   const { failed, pending, passed } = pr.checks;
@@ -31,7 +25,6 @@ function Checks({ pr }: { pr: PullRequest }) {
 function PRRow({ s, r, pr }: { s: Session; r: RepoChanges; pr: PullRequest }) {
   const session = s.id;
   const nav = useNavigate();
-  const copy = useCopy("Link");
   return (
     <div className="relative" data-testid="pr-row">
       <div className="flex gap-2.5 rounded-control px-2 py-1.5 transition-colors duration-150 hover:bg-fill">
@@ -50,20 +43,10 @@ function PRRow({ s, r, pr }: { s: Session; r: RepoChanges; pr: PullRequest }) {
             <span className="ml-auto" />
             <Checks pr={pr} />
           </span>
-          <FollowSwitch s={s} r={r} className="relative mt-1" />
         </span>
       </div>
       <div className="absolute top-1 right-1">
-        <Popover label={`More for pull request #${pr.number}`} panelClass="top-full right-0 mt-1 w-44 p-1.5"
-          buttonClass="grid size-6 place-items-center rounded-code text-ink-soft transition-colors duration-150 hover:bg-fill-hover hover:text-ink"
-          button={<svg className="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden><circle cx="3.5" cy="8" r="1.2" /><circle cx="8" cy="8" r="1.2" /><circle cx="12.5" cy="8" r="1.2" /></svg>}>
-          {(close) => (
-            <>
-              <button type="button" className={menuItemCls} onClick={() => { close(); nav(`/sessions/${session}/changes`); }}>Show the changes</button>
-              <button type="button" className={menuItemCls} onClick={() => { close(); copy(pr.url); }}>Copy link</button>
-            </>
-          )}
-        </Popover>
+        <PRMenu s={s} r={r} pr={pr} panelClass="top-full right-0 mt-1" onShow={() => nav(`/sessions/${session}/changes`)} />
       </div>
     </div>
   );

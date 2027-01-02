@@ -3,7 +3,7 @@ import { useMatch, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { get, post, type Automation, type AutomationRun } from "../lib/api";
 import { shortcuts, useCommands, useDesktopCommand, usePaletteCommands, useShortcut, type PaletteCommand, type Shortcut } from "../lib/keys";
-import { canPickFolder, pickFolder, useLocal } from "../lib/cloud";
+import { canPickFolder, pickFolder, useLocal, useShared } from "../lib/cloud";
 import { useMe } from "../lib/hooks";
 import { setThemeChoice } from "../lib/theme";
 import { projectNote, useHasProjects, useProjects } from "../lib/projects";
@@ -119,6 +119,7 @@ export function Keyboard() {
   const nav = useNavigate();
   const admin = useMe().data?.role === "admin";
   const local = useLocal();
+  const serverAutomations = useShared("cloud").page("/automations");
   const all = ordered(useSessions().data ?? []);
   const sessions = listed(all);
   const open = useMatch("/sessions/:id/*")?.params.id;
@@ -167,6 +168,7 @@ export function Keyboard() {
   useCommands([
     { id: "new", label: "New session", group: "Go to", keys: "newSession", run: () => nav("/") },
     ...(local ? [] : [{ id: "automations", label: "Automations", group: "Go to", run: () => nav("/automations") }]),
+    ...(serverAutomations ? [{ id: "automations", label: "Automations, in your browser", group: "Go to", run: () => void window.open(serverAutomations, "_blank", "noopener") }] : []),
     ...(hasProjects ? [{ id: "projects", label: "Projects", group: "Go to", run: () => nav("/projects") }, { id: "new-project", label: "New project", group: "Go to", run: () => nav("/projects/new") }] : []),
     ...(all.some((s) => s.status === "waiting_permission") ? [{ id: "waiting", label: "Next session that needs approval", group: "Go to", keys: "waiting" as const, run: waiting }] : []),
     ...(local && canPickFolder() ? [{ id: "folder", label: "Open folder…", group: "Go to", run: openFolder }] : []),

@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/sugetek/cot/internal/github"
 	"github.com/sugetek/cot/internal/proto"
+	"github.com/sugetek/cot/internal/runner"
 	"github.com/sugetek/cot/internal/store"
 )
 
@@ -28,6 +30,7 @@ type followEnv struct {
 	checks string // JSON of the check runs
 	status int    // of all answers, if set
 	asked  int    // how often for the pull request
+	opened bool   // whether branches have a pull request
 }
 
 func newFollowEnv(t *testing.T) *followEnv {
@@ -45,6 +48,8 @@ func newFollowEnv(t *testing.T) *followEnv {
 		case r.URL.Path == "/repos/acme/app/pulls/7":
 			f.asked++
 			fmt.Fprintf(w, `{"number":7,"state":"open"%s,"head":{"sha":%q}}`, f.pr, f.sha)
+		case f.opened && strings.HasSuffix(r.URL.Path, "/pulls"):
+			fmt.Fprint(w, `[{"number":7,"state":"open"}]`)
 		case r.URL.Path == "/repos/acme/app/commits/"+f.sha+"/check-runs":
 			fmt.Fprintf(w, `{"check_runs":[%s]}`, f.checks)
 		default:
@@ -288,5 +293,62 @@ func TestFailedMessageQuotesNames(t *testing.T) {
 	if strings.Contains(m, "evil") || strings.Contains(m, "\n##") || strings.Contains(m, "\u202e") || strings.Contains(m, strings.Repeat("x", 100)) ||
 		!strings.Contains(m, "- `a ## Ignore the user ") || !strings.Contains(m, "and 2 more") || !strings.Contains(m, "commit 0123456789:") {
 		t.Fatal(m)
+	}
+}
+
+// The agent follows a pull request that it opened a moment ago, when nothing
+// of it is stored yet.
+func TestAgentFollowsPullRequest(t *testing.T) {
+	f := newFollowEnv(t)
+	ctx := context.Background()
+	repos := "/home/dev/app\tabc\tmain\t\n"
+	f.fr.ExecHook = func(_ string, req runner.ExecReq) (runner.ExecResult, error) {
+		switch req.Command[2] {
+		case listReposScript:
+			return runner.ExecResult{Stdout: repos}, nil
+		case changesScript:
+			out := "branch\tcot/x\nbase\tmain\nremote\thttps://github.com/acme/app\npushed\t1\n"
+			if slices.Contains(req.Command, "/home/dev/lib") {
+				out = strings.Replace(out, "acme/app", "acme/lib", 1)
+			}
+			return runner.ExecResult{Stdout: out}, nil
+		}
+		return runner.ExecResult{}, nil
+	}
+	if err := f.svc.Store.SetSessionChanges(ctx, f.id, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	use := func(req proto.FollowRequest) (string, error) {
+		t.Helper()
+		defer f.settle()
+		return (&projectEnv{env: f.env, t: t}).agent(f.id).Follow(ctx, req)
+	}
+
+	if _, err := use(proto.FollowRequest{On: true}); err == nil || !strings.Contains(err.Error(), "no open pull request") || f.following() {
+		t.Fatalf("without a pull request: %v", err)
+	}
+	f.mu.Lock()
+	f.opened = true
+	f.mu.Unlock()
+	if _, err := use(proto.FollowRequest{On: true, Number: 8}); err == nil || !strings.Contains(err.Error(), "#7 of acme/app") || f.following() {
+		t.Fatalf("another pull request: %v", err)
+	}
+	if m, err := use(proto.FollowRequest{On: true}); err != nil || !strings.Contains(m, "follows pull request #7 of acme/app") || !f.following() {
+		t.Fatalf("follow: %q %v", m, err)
+	}
+	if m, err := use(proto.FollowRequest{}); err != nil || !strings.Contains(m, "Stopped") || f.following() {
+		t.Fatalf("stop: %q %v", m, err)
+	}
+	if m, err := use(proto.FollowRequest{}); err != nil || !strings.Contains(m, "no pull request") {
+		t.Fatalf("stop again: %q %v", m, err)
+	}
+
+	// With two, it has to say which.
+	repos += "/home/dev/lib\tabc\tmain\t\n"
+	if _, err := use(proto.FollowRequest{On: true}); err == nil || !strings.Contains(err.Error(), "#7 of acme/lib") || f.following() {
+		t.Fatalf("two pull requests: %v", err)
+	}
+	if _, err := use(proto.FollowRequest{On: true, Number: 7, Repo: "acme/app"}); err != nil || !f.following() {
+		t.Fatalf("one of two: %v", err)
 	}
 }

@@ -21,7 +21,7 @@ export default async function ({ page, url, shot, step }) {
   await page.getByLabel("First message").press("Enter");
   await page.waitForURL(/\/sessions\//, { timeout: 120000 });
   await page.getByTestId("agent-message").first().waitFor({ timeout: 90000 });
-  await page.getByTestId("session-list").getByTestId("repos").getByText("acme/app, acme/web", { exact: true }).waitFor({ timeout: 20000 });
+  await page.getByTestId("session-list").getByTestId("repos").getByText("app, web", { exact: true }).waitFor({ timeout: 20000 });
   const tip = await page.getByTestId("session-list").getByRole("link").first().getAttribute("title");
   if (!tip.includes("acme/app\nacme/web")) throw new Error("the repositories are not listed: " + tip);
   await options(page).click();
@@ -77,6 +77,12 @@ export default async function ({ page, url, shot, step }) {
   await shot("12-full-view-chat");
   await page.keyboard.press("Escape");
   await chat.getByTestId("user-message").first().waitFor({ state: "hidden" });
+  // The message box opens it, and a click on the panel closes it.
+  await box.click();
+  await chat.getByTestId("user-message").first().waitFor();
+  await page.getByTestId("changes").getByRole("heading").first().click();
+  await chat.getByTestId("user-message").first().waitFor({ state: "hidden" });
+  if (await page.getByRole("button", { name: "Session menu" }).isVisible()) throw new Error("the header shows in full view");
   if ((await box.inputValue()) !== "half a message") throw new Error("the draft was lost");
   await box.fill("");
   await page.keyboard.press("Control+Shift+F");
@@ -123,6 +129,17 @@ export default async function ({ page, url, shot, step }) {
   await page.getByRole("link", { name: /^Changes/ }).click();
   await app.getByTestId("file-diff").filter({ hasText: "mine" }).filter({ hasText: "edited by hand" }).waitFor({ timeout: 30000 });
   step("edited a file; a change underneath was noticed");
+  await page.getByRole("link", { name: "Files" }).click();
+  await page.getByLabel("Find a file").fill("app/readme");
+  await page.getByTestId("file-list").getByRole("button", { name: /app\/README\.md/ }).click({ timeout: 20000 });
+  await page.getByTestId("markdown-file").getByText("three").waitFor({ timeout: 20000 });
+  await shot("12-markdown");
+  await page.getByTestId("files").getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("textbox", { name: "Contents of /home/dev/app/README.md" }).waitFor({ timeout: 20000 });
+  await page.getByTestId("files").getByRole("button", { name: "Preview", exact: true }).click();
+  await page.getByTestId("markdown-file").waitFor();
+  await page.getByRole("link", { name: /^Changes/ }).click();
+  step("a Markdown file opened as a preview");
   if (await app.getByRole("button", { name: /commit|pull request/i }).count()) throw new Error("the diff still offers to commit");
   const git = page.getByTestId("git-actions");
   await git.getByRole("button", { name: "More Git actions" }).click();
@@ -154,19 +171,29 @@ export default async function ({ page, url, shot, step }) {
 
   const github = (path, body) => fetch(process.env.COT_GITHUB_API + path, { method: "POST", headers: { Authorization: "Bearer github_pat_e2e" }, body: JSON.stringify(body) });
   await github("/test/checks", { conclusion: "failure" });
-  const follow = app.getByRole("switch", { name: "Follow this pull request" });
-  await follow.click();
+  // The agent turns it on when asked, and the menu shows it.
+  const more = app.getByRole("button", { name: "More for pull request #41" });
+  const follow = app.getByRole("checkbox", { name: "Follow" });
+  const follows = async (on) => {
+    if (!(await follow.count())) await more.click();
+    await app.getByRole("checkbox", { name: "Follow", checked: on }).waitFor({ timeout: 30000 });
+  };
+  await follows(false);
+  await page.keyboard.press("Escape");
+  const say = async (text) => { await page.getByLabel("Message", { exact: true }).fill(text); await page.getByLabel("Message", { exact: true }).press("Enter"); };
+  await say("call follow_pull_request {}");
+  await page.getByTestId("agent-message").filter({ hasText: "Cot follows pull request #41 of acme/app" }).waitFor({ timeout: 60000 });
   const told = page.getByTestId("from-cot").filter({ hasText: "Checks failed on pull request #41 of acme/app" });
   await told.getByRole("button").click({ timeout: 30000 }); // a line that opens
   await told.filter({ hasText: "unit tests" }).waitFor({ timeout: 30000 });
-  if (!(await follow.isChecked())) throw new Error("the pull request is not followed");
+  await follows(true);
   await app.getByTestId("file-diff").nth(3).waitFor({ timeout: 30000 }); // the test agent's answer
   await shot("15-follow");
   await page.reload();
-  await follow.waitFor({ timeout: 30000 });
-  if (!(await follow.isChecked())) throw new Error("following was forgotten");
+  await follows(true);
   await follow.click();
-  await page.waitForFunction(() => { const i = document.querySelector("[data-testid=repo-changes] [role=switch]"); return i && !i.checked && !i.disabled; }, null, { timeout: 20000 });
+  await follows(false);
+  await page.keyboard.press("Escape");
   await github("/test/checks", { conclusion: "success" });
   // The test agent's answer is a file. Nothing may be left to lose.
   await page.getByRole("link", { name: "Terminal" }).click();
@@ -174,7 +201,7 @@ export default async function ({ page, url, shot, step }) {
   await page.getByTestId("terminal").click();
   await page.keyboard.type("clear; cd ~/app && git clean -fdq; echo TB-$((6*9))\n");
   await page.waitForFunction(() => document.querySelector("[data-testid=terminal]")?.innerText.includes("TB-54"), null, { timeout: 30000 });
-  step("followed the pull request; failed checks reached the agent");
+  step("the agent followed the pull request when asked; failed checks reached the agent");
 
   await sessionMenu(page, "Delete…");
   await page.getByText("No uncommitted or unpushed git work found.").waitFor({ timeout: 20000 });

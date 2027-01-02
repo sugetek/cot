@@ -1,8 +1,9 @@
 import { PanelBar, PanelSlot } from "./SidePanel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useContext, useEffect, useMemo, useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router";
-import { ApiError, get, post, put, type Session, type TextFile } from "../lib/api";
+import { lazy, Suspense, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useLocation, useSearchParams } from "react-router";
+import { ApiError, get, post, put, sandboxImageURL, type Session, type TextFile } from "../lib/api";
+import { isImage, isMarkdown, resolvePath } from "../lib/fileLinks";
 import { tip } from "../lib/keys";
 import { editKey, fileEntries, fileTree, foldersOf, getEdit, setEdit, useEdits, type FileEntry, type Folder } from "../lib/files";
 import { Button, Caution, Chevron, cx, ErrorText, Field, IconButton, inputCls, Modal, Spinner, useToast } from "./ui";
@@ -10,6 +11,7 @@ import type { Picked } from "./CodeEditor";
 import { AddToMessage } from "./Quotes";
 
 const CodeEditor = lazy(() => import("./CodeEditor"));
+const MarkdownFile = lazy(() => import("./MarkdownFile"));
 
 const LISTED = 5000; // per repository, by the server
 const FOUND = 100;
@@ -114,7 +116,36 @@ export function FileList({ s, current, onOpen }: { s: Session; current: string; 
   );
 }
 
-export function OpenFile({ s, path, onBack }: { s: Session; path: string; onBack: () => void }) {
+// The name of the open file and its controls.
+function FileHead({ s, path, onBack, children }: { s: Session; path: string; onBack: () => void; children?: ReactNode }) {
+  if (useContext(PanelSlot) !== undefined) return <PanelBar title={base(path)}>{children}</PanelBar>;
+  return (
+    <div className="flex min-h-11 items-center gap-1.5 px-2 py-1.5">
+      <IconButton label="Back to all files" className="@2xl:hidden" onClick={onBack}><Chevron open={false} className="rotate-180" /></IconButton>
+      <span className="min-w-0 flex-1 truncate font-mono text-code-small text-ink-medium @2xl:pl-1.5" title={path}><bdi>{path.startsWith(`${s.cwd}/`) ? path.slice(s.cwd.length + 1) : path}</bdi></span>
+      {children}
+    </div>
+  );
+}
+
+function OpenImage({ s, path, onBack }: { s: Session; path: string; onBack: () => void }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="flex h-full flex-col">
+      <FileHead s={s} path={path} onBack={onBack} />
+      <div className="min-h-0 flex-1 overflow-auto px-3.5 py-1.5 phone:py-3.5">
+        {failed ? <ErrorText error="Could not show this image. It may be gone or over 10 MB." />
+          : <img src={sandboxImageURL(s.id, path)} alt={base(path)} onError={() => setFailed(true)} className="max-w-full rounded-code bg-fill shadow-hairline" />}
+      </div>
+    </div>
+  );
+}
+
+export function OpenFile(p: { s: Session; path: string; onBack: () => void }) {
+  return isImage(p.path) ? <OpenImage {...p} /> : <OpenText {...p} />;
+}
+
+function OpenText({ s, path, onBack }: { s: Session; path: string; onBack: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
   const key = editKey(s.id, path);
@@ -143,21 +174,28 @@ export function OpenFile({ s, path, onBack }: { s: Session; path: string; onBack
   const newer = !!edit && !!q.data && !gone && q.data.version !== edit.version && !save.isPending;
   const text = edit?.text ?? q.data?.content;
   const phone = useContext(PanelSlot) !== undefined;
+  const [params] = useSearchParams();
+  const { key: visit } = useLocation();
+  const line = Number(params.get("line"));
+  const goto = useMemo(() => (line ? { line } : null), [line, visit]);
+  // Markdown opens to be read, unless there is something to write.
+  const [chosen, setChosen] = useState<"edit" | "preview" | null>(params.has("edit") || edit ? "edit" : null);
+  const markdown = isMarkdown(path);
+  const preview = markdown && !!text && chosen !== "edit";
   const [pick, setPick] = useState<Picked | null>(null);
   const lines = pick && (pick.from === pick.to ? `${pick.from}` : `${pick.from}-${pick.to}`);
-  const saving = s.member ? null : (
+  const controls = (
     <>
       {edit && <span className="text-caption text-ink-soft">Unsaved</span>}
-      <Button size="sm" variant={edit ? "primary" : "secondary"} disabled={!edit || newer || (gone && !!edit)} busy={save.isPending} onClick={doSave} {...tip("Save the file", "save")}>Save</Button>
+      {markdown && text && (
+        <Button size="sm" variant={s.member || !preview ? "ghost" : "secondary"} onClick={() => { setPick(null); setChosen(preview ? "edit" : "preview"); }}>{!preview ? "Preview" : s.member ? "Source" : "Edit"}</Button>
+      )}
+      {!s.member && (!preview || edit) && <Button size="sm" variant={edit ? "primary" : "secondary"} disabled={!edit || newer || (gone && !!edit)} busy={save.isPending} onClick={doSave} {...tip("Save the file", "save")}>Save</Button>}
     </>
   );
   return (
     <div className="flex h-full flex-col">
-      {phone ? <PanelBar title={base(path)}>{saving}</PanelBar> : <div className="flex min-h-11 items-center gap-1.5 px-2 py-1.5">
-        <IconButton label="Back to all files" className="@2xl:hidden" onClick={onBack}><Chevron open={false} className="rotate-180" /></IconButton>
-        <span className="min-w-0 flex-1 truncate font-mono text-code-small text-ink-medium @2xl:pl-1.5" title={path}><bdi>{path.startsWith(`${s.cwd}/`) ? path.slice(s.cwd.length + 1) : path}</bdi></span>
-        {saving}
-      </div>}
+      <FileHead s={s} path={path} onBack={onBack}>{controls}</FileHead>
       {(newer || (gone && edit)) && (
         <div className="px-2 pb-1.5 phone:pt-2">
           <Caution data-testid="file-conflict">
@@ -174,11 +212,18 @@ export function OpenFile({ s, path, onBack }: { s: Session; path: string; onBack
           {q.error ? <><ErrorText error={gone ? "This file does not exist any more." : q.error} /><Button size="sm" onClick={() => q.refetch()}>Try again</Button></>
             : <p className="flex items-center gap-2 text-ink-soft"><Spinner /> Opening…</p>}
         </div>
+      ) : preview ? (
+        <div tabIndex={0} role="region" aria-label={`Preview of ${path}`} className="min-h-0 flex-1 overflow-y-auto px-5 pt-2 pb-8 phone:px-4 phone:pt-4">
+          <Suspense fallback={<p className="flex items-center gap-2 text-ink-soft"><Spinner /> Opening…</p>}>
+            <MarkdownFile session={s.id} cwd={s.cwd} path={path} text={text} />
+          </Suspense>
+        </div>
       ) : (
         <div className="on-machine relative mx-1.5 mb-1.5 min-h-0 flex-1 overflow-hidden rounded-tile bg-machine shadow-machine phone:m-0 phone:rounded-none phone:shadow-none">
           <Suspense fallback={<p className="flex items-center gap-2 p-3.5 text-machine-ink-soft"><Spinner /> Opening…</p>}>
-            <CodeEditor path={path} text={text} onSave={doSave} readOnly={s.member} phone={phone} onPick={phone ? undefined : setPick}
+            <CodeEditor path={path} text={text} goto={goto} onSave={doSave} readOnly={s.member} phone={phone} onPick={phone ? undefined : setPick}
               onChange={(t) => {
+                setChosen("edit"); // also once an empty file has text
                 const e = getEdit(key);
                 // Back at what is saved: nothing to save.
                 setEdit(key, t === q.data?.content && (!e || e.version === q.data.version) ? null : { text: t, version: e?.version ?? q.data?.version ?? "" });
@@ -196,7 +241,8 @@ export function OpenFile({ s, path, onBack }: { s: Session; path: string; onBack
 export function FilesPanel({ s }: { s: Session }) {
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
-  const file = params.get("file") ?? "";
+  const asked = params.get("file");
+  const file = asked ? resolvePath(s.cwd, asked) : ""; // links of agents may be relative
   const open = (path: string) => setParams(path ? { file: path } : {});
   const [creating, setCreating] = useState(false);
   return (

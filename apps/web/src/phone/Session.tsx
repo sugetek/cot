@@ -21,7 +21,7 @@ import { useConversation } from "../lib/conversation";
 import { useFollow } from "../lib/follow";
 import { gitLabel } from "../lib/git";
 import { useCommands, useShortcut } from "../lib/keys";
-import { canArrive, canFork, failureOf, listPage, place, repoNames, useRelated, useSeen } from "../lib/sessions";
+import { baseName, canArrive, canFork, failureOf, listPage, place, repoNames, useRelated, useSeen } from "../lib/sessions";
 import { useGit } from "../lib/useGit";
 import { SessionFacts, SessionTerminal } from "../pages/Session";
 import { settingsLink } from "../pages/Settings";
@@ -115,7 +115,7 @@ export function View({ s, project }: { s: Session; project?: ProjectParts }) {
             <h1 className="truncate text-title">{title}</h1>
             <p className={cx("flex items-center gap-1.5 text-caption", waiting ? "text-warning-text" : "text-ink-soft")} data-testid="state">
               {state && !s.moved ? <StateDot waiting={waiting} /> : why && <FailedMark label={why} />}
-              <span className="truncate">{state || (project ? project.note : "") || (why && "Failed") || (project ? "Project" : repoNames(s).join(", ") || place(s))}</span>
+              <span className="truncate">{state || (project ? project.note : "") || (why && "Failed") || (project ? "Project" : repoNames(s).map(baseName).join(", ") || place(s))}</span>
             </p>
           </div>
           {project?.button}
@@ -152,7 +152,7 @@ export function View({ s, project }: { s: Session; project?: ProjectParts }) {
         <div className="absolute inset-0 flex flex-col bg-canvas">
           {filesFreed(s) && panel !== "plan" ? <Panel up={home} title={panel[0].toUpperCase() + panel.slice(1)} sub={title}><FreedPanel title="" /></Panel>
             : panel === "changes" ? <ChangesScreen s={s} /> : panel === "files" ? <FilesScreen s={s} /> : panel === "preview" ? <PreviewScreen s={s} />
-            : panel === "plan" ? <Panel up={home} title="Plan" sub={title}><PlanPanel plan={c.plan} /></Panel>
+            : panel === "plan" ? <Panel up={home} title="Plan" sub={title}><PlanPanel session={s.id} plan={c.plan} /></Panel>
             : <Panel up={home} title="Terminal" sub={title}><SessionTerminal id={id} keys /></Panel>}
         </div>
       )}

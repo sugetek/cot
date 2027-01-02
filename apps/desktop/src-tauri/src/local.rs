@@ -37,11 +37,14 @@ pub fn program() -> Option<PathBuf> {
 
 impl Local {
     /// Starts `cotd` unless it runs, and returns an address that signs in.
-    pub fn open(&self, program: &Path, servers: &[String], log: &Path) -> Result<Url, String> {
+    /// `servers` are for the user to choose from; `link` is the one to connect
+    /// if there is none yet.
+    pub fn open(&self, program: &Path, servers: &[String], link: Option<&String>, log: &Path) -> Result<Url, String> {
         let mut running = self.0.lock().unwrap();
         let mut child = Command::new(program)
             .args(["--local", "--until-eof"])
             .env("COT_SERVERS", servers.join(" "))
+            .env("COT_LINK", link.map_or("", |l| l))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -173,7 +176,7 @@ mod tests {
     fn runs_one_and_stops_it() {
         let (p, dir) = cotd(
             "one",
-            r#"echo "$COT_SERVERS $*" >args
+            r#"echo "$COT_SERVERS $COT_LINK $*" >args
 echo noise
 if [ -e running ]; then echo "Open Cot: http://127.0.0.1:7790/auth/local?token=again"; exit; fi
 touch running; echo "Open Cot: http://127.0.0.1:7790/auth/local?token=first"
@@ -181,17 +184,17 @@ cat >/dev/null; rm running; touch stopped"#,
         );
         let (l, log) = (Local::default(), dir.join("logs/cotd.log"));
         let servers = ["http://a/".to_string(), "https://b/".to_string()];
-        assert!(l.open(&p, &servers, &log).unwrap().as_str().ends_with("token=first"));
-        assert_eq!(fs::read_to_string(dir.join("args")).unwrap(), "http://a/ https://b/ --local --until-eof\n");
+        assert!(l.open(&p, &servers, servers.first(), &log).unwrap().as_str().ends_with("token=first"));
+        assert_eq!(fs::read_to_string(dir.join("args")).unwrap(), "http://a/ https://b/ http://a/ --local --until-eof\n");
         for _ in 0..2 {
-            assert!(l.open(&p, &servers, &log).unwrap().as_str().ends_with("token=again"));
+            assert!(l.open(&p, &servers, servers.first(), &log).unwrap().as_str().ends_with("token=again"));
         }
         assert!(dir.join("running").exists());
         l.stop();
         assert!(dir.join("stopped").exists());
         l.stop();
         // After it ended, a new one starts.
-        assert!(l.open(&p, &servers, &log).unwrap().as_str().ends_with("token=first"));
+        assert!(l.open(&p, &servers, servers.first(), &log).unwrap().as_str().ends_with("token=first"));
         l.stop();
         fs::remove_dir_all(dir).unwrap();
     }
@@ -204,10 +207,10 @@ cat >/dev/null; rm running; touch stopped"#,
             ("elsewhere", "echo 'Open Cot: http://example.com/auth/local?token=x'; sleep 5", "not its own"),
         ] {
             let (p, dir) = cotd(name, run);
-            let e = Local::default().open(&p, &[], &dir.join("cotd.log")).unwrap_err();
+            let e = Local::default().open(&p, &[], None, &dir.join("cotd.log")).unwrap_err();
             assert!(e.contains(want), "{name}: {e}");
             fs::remove_dir_all(dir).unwrap();
         }
-        assert!(Local::default().open(Path::new("/nowhere/cotd"), &[], Path::new("/nowhere/log")).is_err());
+        assert!(Local::default().open(Path::new("/nowhere/cotd"), &[], None, Path::new("/nowhere/log")).is_err());
     }
 }

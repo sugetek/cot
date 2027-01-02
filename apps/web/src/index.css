@@ -260,6 +260,15 @@
   .markdown :is(strong, th) { font-weight: 600; }
   .markdown :is(h1, h2, h3, h4) { margin: 1em 0 0.3em; }
   .markdown h1 { @apply text-heading; }
+  /* A document is longer than a message: its headings show their level. */
+  .markdown-file h1 { @apply text-display; font-weight: 600; }
+  .markdown-file h2 { @apply text-heading; }
+  .markdown-file h3 { @apply text-lead; font-weight: 600; }
+  .markdown-file :is(h1, h2, h3, h4) { margin: 1.3em 0 0.4em; }
+  .markdown-file .task-list-item { list-style: none; }
+  .markdown-file .task-list-item input { margin: 0 0.5em 0 -1.4em; vertical-align: -0.1em; }
+  .markdown-file > :first-child { margin-top: 0; }
+  .markdown-file p > a { display: inline; }
   .markdown blockquote { color: var(--color-ink-soft); border-left: 2px solid var(--color-line); padding-left: 0.9em; }
   .markdown hr { border-color: var(--color-line); margin: 1em 0; }
   .markdown code { @apply font-mono; font-size: 0.87em; letter-spacing: 0; background: var(--color-fill); padding: 0.1em 0.35em; border-radius: 4px; }

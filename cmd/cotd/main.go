@@ -340,6 +340,11 @@ func run(log *slog.Logger, cfg config) error {
 			return fmt.Errorf("bootstrap: %w", err)
 		}
 	}
+	if server := os.Getenv("COT_LINK"); cfg.local && server != "" { // from the desktop app
+		if err := svc.AdoptServer(ctx, localUserID(), server); err != nil {
+			log.Warn("connect the desktop app's server", "err", err)
+		}
+	}
 	if err := svc.ConnectRunners(ctx); err != nil {
 		log.Warn("remote runners", "err", err)
 	}

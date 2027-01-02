@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { inOtherChat, useConversation, type PlanDoc } from "../lib/conversation";
+import { useFloatingChat } from "../lib/floatingChat";
 import { useFollow } from "../lib/follow";
 import { tip, useCommands, useShortcut } from "../lib/keys";
 import { Approval } from "./Approval";
 import { Composer } from "./Composer";
 import { GitActions } from "./GitActions";
 import { MovedBar } from "./Handoff";
-import { Announcer, BrokenNotice, markdownParts, Messages } from "./Messages";
+import { AgentMarkdown, Announcer, BrokenNotice, Messages } from "./Messages";
 import { AgentPicker, ContextMeter, OptionSelects } from "./Options";
 import { PlanMeter } from "./PlanLimits";
 import { Selectable } from "./Reply";
@@ -17,7 +16,7 @@ import { PanelBar } from "./SidePanel";
 import { Badge, Chevron, CopyButton, cx, Empty, floatCls, IconButton, Spinner } from "./ui";
 
 // The newest plan, in full and with room to read it.
-export function PlanPanel({ plan }: { plan?: PlanDoc }) {
+export function PlanPanel({ session, plan }: { session: string; plan?: PlanDoc }) {
   return (
     <div className="flex h-full flex-col" data-testid="plan-panel">
       <PanelBar title="Plan">
@@ -26,7 +25,7 @@ export function PlanPanel({ plan }: { plan?: PlanDoc }) {
       </PanelBar>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-8">
         {plan ? (
-          <div className="markdown text-prose"><Markdown remarkPlugins={[remarkGfm]} components={markdownParts}>{plan.text}</Markdown></div>
+          <div className="markdown text-prose"><AgentMarkdown session={session} text={plan.text} /></div>
         ) : (
           <Empty title="No plan yet.">When the agent proposes a plan, it shows here.</Empty>
         )}
@@ -63,6 +62,8 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
   const { st, sess, conn, loaded, offline, lost, status, queue, running, pendingPerm, plan, answer, cancel, switchAgent, compact, hasCompact, canCompact, options } = c;
   const line = float === "line";
   const { scroller, away, onScroll, toEnd } = useFollow();
+  const chat = useFloatingChat(float, onFloat);
+  const write = () => { chat.open(); chat.root.current?.querySelector<HTMLElement>("textarea[aria-label=Message]")?.focus(); };
   useEffect(() => {
     onPlan?.(plan);
     return () => onPlan?.(undefined);
@@ -102,27 +103,27 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
 
   const now = line && nowText(c);
   return (
-    <div data-thread={id} data-testid={float ? "floating-chat" : mini ? "thread-chat" : undefined} data-chat={float}
+    <div ref={chat.root} data-thread={id} data-testid={float ? "floating-chat" : mini ? "thread-chat" : undefined} data-chat={float}
       className={cx("flex flex-col", !float ? "h-full" : "pointer-events-auto relative w-[min(40rem,calc(100%-1.5rem))]", float === "card" && "box box-float mb-2.5 h-[min(38rem,calc(100%-4rem))]")}
+      onFocus={(e) => { if (float && e.target.matches("textarea[aria-label=Message]")) chat.open(); }}
       onKeyDown={(e) => {
         // A menu or the suggestions in it take the key first.
         if (float !== "card" || e.key !== "Escape" || e.defaultPrevented) return;
         e.preventDefault();
-        onFloat?.("line");
-        document.querySelector<HTMLElement>("textarea[aria-label=Message]")?.focus();
+        chat.close();
       }}>
       <Announcer c={c} />
       {details && usageSlot && createPortal(meters, usageSlot)}
       {float === "card" && (
         <div className="flex min-h-10 items-center pr-2 pl-4">
           <h2 className="text-title">Chat</h2>
-          <IconButton label="Make the chat one line" className="ml-auto" aria-expanded onClick={() => onFloat?.("line")}><Chevron open /></IconButton>
+          <IconButton label="Make the chat one line" className="ml-auto" aria-expanded onClick={chat.close}><Chevron open /></IconButton>
         </div>
       )}
       {now && (
         // Beside the line, where the window has the room.
         <button type="button" className="absolute right-full bottom-5 mr-4 hidden max-w-[calc((100cqw-40rem)/2-2rem)] truncate text-caption text-ink-soft transition-colors duration-150 hover:text-ink @min-[62rem]/float:block"
-          data-testid="chat-now" {...tip("Open the chat")} onClick={() => onFloat?.("card")}>{now}</button>
+          data-testid="chat-now" {...tip("Open the chat")} onClick={write}>{now}</button>
       )}
       {/* Behind the line it keeps the size it has in the card, unseen, and so its place. */}
       <div inert={line} className={line ? "invisible absolute inset-x-0 bottom-0 h-96" : "relative min-h-0 flex-1"}>
@@ -176,7 +177,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
         news={line && !!sess?.unread}
         stopping={cancel.isPending}
         float={float}
-        onOpen={() => onFloat?.("card")}
+        onOpen={chat.open}
         mini={mini}
         placeholder={placeholder}
         left={!mini && !sess?.member && <OptionSelects part="mode" {...options} />}

@@ -147,8 +147,11 @@ export default async function ({ page, url, shot, step, writeState }) {
   await page.keyboard.type("echo kept-$KEPT $(jobs | wc -l) $PWD\n");
   await page.waitForFunction(() => document.querySelector("[data-testid=terminal]")?.innerText.includes("kept-yes 1 /home/dev"), null, { timeout: 20000 });
   if (/sbx-/.test(await page.getByTestId("terminal").innerText())) throw new Error("the prompt shows the sandbox");
-  await sessionMenu(page, "Delete…");
-  await page.getByRole("dialog").waitFor();
+  // A narrow window has the panel in full view, without the session's header.
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.keyboard.type("Delete session");
+  await page.keyboard.press("Enter");
+  await page.getByRole("dialog", { name: /^Delete/ }).waitFor();
   if (!(await page.evaluate(() => !!document.activeElement.closest("dialog")))) throw new Error("the dialog did not take the focus");
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "detached" });
