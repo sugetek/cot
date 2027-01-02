@@ -194,6 +194,12 @@ func (s *Service) checkAutomation(ctx context.Context, actor *store.User, req *A
 
 // CreateAutomation adds an automation for the actor.
 func (s *Service) CreateAutomation(ctx context.Context, actor *store.User, req AutomationReq) (*AutomationView, error) {
+	return s.createAutomation(ctx, actor, req, "")
+}
+
+// createAutomation is CreateAutomation. project is the one whose agent
+// proposed it, if any.
+func (s *Service) createAutomation(ctx context.Context, actor *store.User, req AutomationReq, project string) (*AutomationView, error) {
 	if err := authz.Can(actor, authz.SandboxCreate, authz.Resource{}); err != nil {
 		return nil, err
 	}
@@ -207,7 +213,7 @@ func (s *Service) CreateAutomation(ctx context.Context, actor *store.User, req A
 	if len(all) >= maxAutomations {
 		return nil, invalid("you have %d automations already; delete one first", maxAutomations)
 	}
-	a := &store.Automation{ID: "a" + ident.Random(8), OwnerID: actor.ID, Learns: req.Trigger == TriggerSchedule}
+	a := &store.Automation{ID: "a" + ident.Random(8), OwnerID: actor.ID, Learns: req.Trigger == TriggerSchedule, ProjectID: project}
 	return s.saveAutomation(ctx, actor, a, req, "automation.create")
 }
 

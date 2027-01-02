@@ -314,7 +314,7 @@ func (s *Service) lastMessage(ctx context.Context, sessionID string) (store.Queu
 		if json.Unmarshal(evs[i].Payload, &u) != nil {
 			return store.QueuedMessage{}, false
 		}
-		return store.QueuedMessage{ID: "q" + ident.Random(8), Text: u.Text, Images: u.Images, Files: u.Files}, true
+		return store.QueuedMessage{ID: "q" + ident.Random(8), Text: u.Text, From: u.From, By: u.By, Updates: u.Updates, Images: u.Images, Files: u.Files}, true
 	}
 	return store.QueuedMessage{}, false
 }

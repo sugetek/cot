@@ -3,30 +3,35 @@ version: alpha
 name: Cot
 description: Web UI for running coding-agent sessions on your own machine.
 colors:
-  canvas: "#fcfcfc"
-  ground: "#fafafa"
+  canvas: "#ffffff"
+  ground: "#fdfdfd"
   raised: "#ffffff"
-  selected: "#e9e9ec"
-  message: "#eeeef0"
-  action: "#1b4ed8"
+  box: "#ffffff"
+  input: "#f3f3f3"
+  selected: "#ebebeb"
+  message: "#f1f1f1"
+  action: "#191919"
   on-action: "#ffffff"
-  link: "#1d4ed8"
-  ink: "#18181b"
-  ink-soft: "#63636c"
-  ink-medium: "#3f3f46"
+  on-switch: "#ffffff"
+  switch: "#3f7bd9"
+  switch-off: "#b8b8b8"
+  link: "#2a62b8"
+  ink: "#191919"
+  ink-soft: "#666666"
+  ink-medium: "#404040"
   on-ink: "#fafafa"
-  line: "#e4e4e7"
-  edge: "#d4d4d8"
-  field: "#8f8f98"
-  fill: "#18181b0a"
-  fill-hover: "#18181b14"
-  scrim: "#09090b52"
-  machine: "#f6f6f7"
-  machine-raised: "#ebebee"
-  terminal: "#fcfcfc"
-  machine-ink: "#18181b"
-  machine-ink-soft: "#63636c"
-  machine-line: "#e4e4e7"
+  line: "#e3e3e3"
+  edge: "#d9d9d9"
+  field: "#8c8c8c"
+  fill: "#0000000a"
+  fill-hover: "#00000014"
+  scrim: "#00000052"
+  machine: "#f7f7f7"
+  machine-raised: "#ececec"
+  terminal: "#ffffff"
+  machine-ink: "#191919"
+  machine-ink-soft: "#666666"
+  machine-line: "#e3e3e3"
   live: "#10b981"
   waiting: "#d97706"
   success-text: "#047857"
@@ -103,8 +108,8 @@ rounded:
   code: 6px
   control: 8px
   tile: 10px
-  card: 16px
-  glass: 20px
+  card: 12px
+  box: 14px
   pill: 999px
 spacing:
   gutter: 6px
@@ -181,25 +186,45 @@ components:
     rounded: "{rounded.tile}"
     padding: 14px
   composer:
+    backgroundColor: "{colors.box}"
     textColor: "{colors.ink}"
     typography: "{typography.prose}"
-    rounded: "{rounded.glass}"
-    padding: 8px
+    border: "1px {colors.edge}"
+    rounded: "{rounded.box}"
+    padding: 6px
+  button-send:
+    backgroundColor: "{colors.action}"
+    textColor: "{colors.on-action}"
+    rounded: "{rounded.control}"
+    size: 32px
+  field:
+    backgroundColor: "{colors.input}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.control}"
+    padding: 6px 12px
+  switch:
+    backgroundColor: "{colors.switch-off}"
+    rounded: "{rounded.pill}"
+    width: 36px
+    height: 20px
+  switch-on:
+    backgroundColor: "{colors.switch}"
 ---
 
 ## Overview
 
-Cot is where people start coding agents, follow their work, approve actions and review changes. The interface is crisp, quiet and almost monochrome: neutral greys on near-white in light, on true black in dark, with one blue for the main action. The few things that come forward are glass, with an edge that catches the light. The agent's work is the most colourful thing on screen.
+Cot is where people start coding agents, follow their work, approve actions and review changes. The interface is crisp, quiet and almost monochrome: neutral greys on white in light, on near-black in dark. The main action, sending a message included, is ink. Everything is flat. The agent's work is the most colourful thing on screen.
 
 People work with sessions. Never show or name the sandbox behind one.
 
 ## Colors
 
-- `canvas` is the page: the thread, the side panel and settings pages sit on it. `ground` is the sidebar, a shade off it in light and the same in dark; a `line` divides the two. `raised` is for panels, buttons and fields. The composer, approvals, the details, menus and dialogs are glass (see Glass).
-- `selected` is the open session, section or panel button. `message` is what the user wrote in the thread. Both are plain fills; the open session or section and the message also have the glass edge.
+- `canvas` is the page: the thread, the side panel and settings pages sit on it. `ground` is the sidebar, a shade off it; a `line` divides the two. `raised` is for panels, buttons, the details, menus and dialogs. `box` is the composer and approvals (see Boxes). `input` fills form fields.
+- `selected` is the open session, section or panel button. `message` is what the user wrote in the thread. Both are plain fills.
 - `machine` and `terminal` hold what a machine prints or reads: code blocks, tool output, diffs, the file editor and the terminal. They follow the theme, light in light and dark in dark, with a `machine-line` edge.
-- Every neutral is a true grey. Do not tint them. The only colour on the page itself is the light behind the glass.
-- `action` is the one colour for the primary button and the send button. Links in agent messages are `link`; links in the app's own text are `ink` with an underline.
+- Every neutral is a true grey. Do not tint them.
+- `action` is the primary button and the send button: near-black in light, near-white in dark. `switch` is a switch that is on, and ticked checkboxes. Links in agent messages are `link`; links in the app's own text are `ink` with an underline.
 - Hue otherwise means status, and only these: green for live or passed, amber for waiting on the user or asking for their care before they go on, red for failed or destructive, violet (`merged-text`) for a merged pull request.
 - One exception: the syntax colours (`code-*`) on machine panels.
 - Never signal status by colour alone; keep the word next to it, or in the heading above it.
@@ -213,30 +238,35 @@ Light is the default token set above. Dark replaces these values and changes not
 
 | Token | Dark |
 | --- | --- |
-| `canvas` | `#000000` |
-| `ground` | `#000000` |
-| `raised` | `#111111` |
-| `selected` | `#222222` |
-| `message` | `#1e1e1e` |
-| `action` | `#346bf1` |
-| `on-action` | `#ffffff` |
-| `link` | `#60a5fa` |
-| `ink` | `#f5f5f5` |
-| `ink-soft` | `#a3a3a3` |
-| `ink-medium` | `#d4d4d4` |
-| `on-ink` | `#0a0a0a` |
-| `line` | `#ffffff1a` |
-| `edge` | `#ffffff29` |
-| `field` | `#6b6b6b` |
-| `fill` | `#ffffff12` |
-| `fill-hover` | `#ffffff1f` |
-| `scrim` | `#000000a6` |
-| `machine` | `#0c0c0c` |
-| `machine-raised` | `#1c1c1c` |
-| `terminal` | `#000000` |
-| `machine-ink` | `#f5f5f5` |
-| `machine-ink-soft` | `#a3a3a3` |
-| `machine-line` | `#ffffff1a` |
+| `canvas` | `#141414` |
+| `ground` | `#181818` |
+| `raised` | `#1f1f1f` |
+| `box` | `#242424` |
+| `input` | `#2a2a2a` |
+| `selected` | `#2e2e2e` |
+| `message` | `#222222` |
+| `action` | `#f0f0f0` |
+| `on-action` | `#191919` |
+| `on-switch` | `#ffffff` |
+| `switch` | `#407bd9` |
+| `switch-off` | `#4c4c4c` |
+| `link` | `#79a9eb` |
+| `ink` | `#efefef` |
+| `ink-soft` | `#a0a0a0` |
+| `ink-medium` | `#d0d0d0` |
+| `on-ink` | `#141414` |
+| `line` | `#ffffff17` |
+| `edge` | `#ffffff24` |
+| `field` | `#737373` |
+| `fill` | `#ffffff0f` |
+| `fill-hover` | `#ffffff1a` |
+| `scrim` | `#00000099` |
+| `machine` | `#1a1a1a` |
+| `machine-raised` | `#262626` |
+| `terminal` | `#141414` |
+| `machine-ink` | `#efefef` |
+| `machine-ink-soft` | `#a0a0a0` |
+| `machine-line` | `#ffffff17` |
 | `live` | `#34d399` |
 | `waiting` | `#fbbf24` |
 | `success-text` | `#34d399` |
@@ -256,23 +286,17 @@ Light is the default token set above. Dark replaces these values and changes not
 | `code-magenta` | `#c4b5fd` |
 | `code-cyan` | `#22d3ee` |
 
-- **Depth is lightness.** `canvas` and `ground` are black, raised things are lighter, and hairlines do the rest. Avoid milky grey fills over large areas.
+- **Depth is lightness.** `canvas` is the darkest, `ground` a step lighter, then `raised`, `box` and `input`; hairlines do the rest. Avoid milky grey fills over large areas.
 - Shadows barely show on dark. Floating things rely on `raised` and the hairline.
 - Follow the system setting by default, with a System, Light or Dark choice that is remembered. Apply it before the first paint so the page never flashes the other theme.
 - Switch everything together, including `color-scheme`, scrollbars, form controls and the xterm theme. Switching is instant, without a transition.
 - Components use roles only, never a raw colour or a per-theme exception. Check every new screen in both themes.
 
-## Glass
+## Boxes
 
-A bit of shine on what comes forward; everything else stays flat. The values are the `--glass-*`, `--rim*` and `--glow*` variables in `apps/web/src/index.css`, one set per theme.
-
-- **Light:** the page has two still pools of blue light on `canvas` (`.lit`): one at the bottom behind the composer, a fainter one in the top-right corner behind the details. Nothing else on the page is coloured, and the light does not move.
-- **Glass** (`.glass`): the composer, approvals and the details. A translucent white that is stronger at the top, a soft inner gloss, one soft shadow and the edge.
-- **Edge** (`.rim`): a 1px line that is bright in the top-left and bottom-right corners and faint in between. Glass has it, and so do the open session, the open settings section and what the user wrote. Do not put it on an element that scrolls.
-- **Floating glass** (`.glass-float`, through `floatCls`): menus, dialogs, toasts, tooltips and the buttons over the chat. The same look on an opaque `raised`, because text must never show through text.
-- **Gloss** (`gloss`): primary buttons and the enabled send button have a lighter top and a soft glow of their own blue.
-- Do not use `backdrop-filter`. Only still light is behind glass, so a blur would cost frames and change nothing.
-- Code, diffs, the terminal, side panels, settings groups and the sidebar are never glass.
+- **Box** (`.box`): where the user writes or answers on the page: the composer and approvals. `box` with a 1px `edge` and, in light, a faint shadow. While the user writes, its edge is `field`.
+- **Floating** (`.box-float`, through `floatCls`): menus, dialogs, toasts, tooltips and the buttons over the chat. The same shape on `raised`, with `--shadow-float`.
+- Everything is opaque and flat: no gradients, no glow, no blur, no shine.
 
 ## Typography
 
@@ -310,7 +334,7 @@ Names and values put into a text do not count. Only a warning about lost data, s
 - **Don't repeat** the label, the title or what the screen already shows. A switch named "Word wrap" needs no "Turns on word wrap".
 - **Same hint in both states.** A switch says what it does when on. Don't write a second text for off.
 - **Say "you", or start with the verb.** Use the present tense and the active voice. Cot is "Cot", never "we"; the agent goes by its name or "the agent".
-- **Use the user's words** and one word per thing: session, environment, repository, agent, automation. Not sandbox, container, instance, payload or runner, except on admin pages.
+- **Use the user's words** and one word per thing: session, project, thread (a session of a project), environment, repository, agent, automation. Not sandbox, container, instance, payload or runner, except on admin pages.
 - **Be plain.** No "please", "sorry", "simply", "successfully" or exclamation marks. No praise, no jokes.
 - **Be exact.** "Could not reach GitHub", not "Something went wrong". Use numerals: "3 files".
 - **Punctuation:** sentence case. A full stop after sentences, none after labels, buttons and toasts. "…" on a menu item or button that asks for more first, and on work in progress: "Cloning…".
@@ -329,25 +353,26 @@ The first one keeps a second sentence because it is about cost.
 ## Layout
 
 - Scrollbars are thin and hidden until the pointer or the keyboard focus is in the area. They use `scroll`, or `machine-scroll` on machine panels.
-- The shell is two flat columns: the sidebar on `ground`, a `line`, and the page on `canvas`. The sidebar has the toggle and Cot's name on top, then search and New session in one row, then the sessions, and Settings and Automations as icons at the bottom. The toggle stays in the top-left corner when the sidebar is hidden, with search next to it; in the Mac app it sits beside the window buttons and there is no title bar.
+- The shell is two flat columns: the sidebar on `ground`, a `line`, and the page on `canvas`. The sidebar has the toggle and search as icons on top, then New session, then the projects, a row each, the sessions, and Settings and Automations as icons at the bottom. The toggle and search stay in the top-left corner when the sidebar is hidden; in the Mac app they sit beside the window buttons and there is no title bar.
 - A session's header is part of the page, not a panel: the project and the title as a path ("app / Fix the tests") with the session menu next to it, the status, and the buttons of the details and the side panels, which are icons. In the Mac app it is the title bar and moves the window.
 - A session has three places: the rail of sessions, the thread, and an optional side panel for changes, files, the terminal or a preview of the session's web app. The buttons in the header open and close it; there is no button for the thread, which is always there. The side panel is flat, on `canvas`, and takes the full height of the window, beside the header too; a single `line` divides it from the header and the thread. In full view, and in windows under 1280px, it takes the thread's place under the header and the chat floats over it (see Floating chat). The line can be dragged, also with the arrow keys, and Cot remembers the width.
-- **Floating chat:** over a side panel in full view, centered at the bottom, up to 640px wide. As one line it is the message box without its pickers, on floating glass, in a 64px strip that the panel leaves free, so it never covers a prompt or the last lines of a file. The arrow in it, or the quiet text on its left (what the agent does now, or how its last answer starts, where there is room), opens the whole conversation as a floating glass card over the panel, in which nothing else is glass. Escape or the arrow makes it one line again. An approval stands above the line, also over the panel. Nothing restarts when switching: the thread and the panel stay mounted.
-- **Details:** where there is room beside the chat (1000px without the sidebar) and no side panel is open, a glass card on the right says where the agent works (environment, repositories, branch), what it used (each plan limit, context) and what became of it (changes). Changes are one row with the totals until there is a pull request. Then each pull request has a row: its icon and title, and in small type the repository, number, totals and checks (a green dot once they passed, else words); its "⋯" menu has the rest. Repositories with changes but no pull request follow. Its button in the header hides it, and Cot remembers that. Without it, the environment and the branch stand under the title, and plan and context usage in the composer.
+- **Floating chat:** over a side panel in full view, centered at the bottom, up to 640px wide. As one line it is the message box without its pickers, floating, in a 64px strip that the panel leaves free, so it never covers a prompt or the last lines of a file. The arrow in it, or the quiet text on its left (what the agent does now, or how its last answer starts, where there is room), opens the whole conversation as a floating card over the panel. Escape or the arrow makes it one line again. An approval stands above the line, also over the panel. Nothing restarts when switching: the thread and the panel stay mounted.
+- **Details:** where there is room beside the chat (1000px without the sidebar) and no side panel is open, a `raised` card on the right says where the agent works (environment, repositories, branch), what it used (each plan limit, context) and what became of it (changes). Changes are one row with the totals until there is a pull request. Then each pull request has a row: its icon and title, and in small type the repository, number, totals and checks (a green dot once they passed, else words); its "⋯" menu has the rest. Repositories with changes but no pull request follow. Its button in the header hides it, and Cot remembers that. Without it, the environment and the branch stand under the title, and plan and context usage under the composer.
 - In the rail, put sessions that wait on the user where they cannot be missed, grouped apart from those that are working. Order follows the conversation: looking at a session never moves it.
 - Inside a panel, separate sections with space first, then a single `line` hairline.
 - Narrow windows and phones get the phone layout (see Phone), not a squeezed version of this one.
 
+- **Project:** its conversation is a chat like any other. The overview of its threads is a card on the right, where a session has its details. A thread opens in that place as a small chat, divided by a `line`: only its title, messages, approvals and message box, with buttons to mark it as done, open the full session and close it. In the conversation, threads that were started are one tile with a row each, and what they report is one quiet line. In windows without room for both, the thread takes the chat's place. On the phone, the overview and each thread are screens.
 - **Automation:** its page is for reading: Edit, Run now and the Active switch beside the title, then the history of runs on the left and what it does on the right, split by hairlines. The form is a page of its own, behind Edit. On the phone the history comes first, and what it does under it.
 
 ## Phone
 
-Phones have a layout of their own, in `apps/web/src/phone`. It shares colours, glass, messages, approvals and dialogs with the desktop layout, but none of its arrangement. A window narrower than 768px gets it, and so does a phone held sideways; tablets get the desktop layout. The addresses are the same.
+Phones have a layout of their own, in `apps/web/src/phone`. It shares colours, boxes, messages, approvals and dialogs with the desktop layout, but none of its arrangement. A window narrower than 768px gets it, and so does a phone held sideways; tablets get the desktop layout. The addresses are the same.
 
 - **One screen at a time**, under one 56px bar: back on the left, the title with a quiet line under it, one "⋯" on the right. The list of sessions is the first screen. Back goes one level up, and the phone's own Back does the same.
 - **The conversation gets at least 80% of a session's screen.** The line under the title says the status when there is one, else the repository. Everything else waits in a sheet.
 - **Sheet:** rises from the bottom over the `scrim`, with a handle. Rows are 48px, with the current value in `ink-soft` on the right. It closes on a tap beside it, a pull down, Escape and Android's Back. Pickers in it are the phone's own.
-- **Message box:** one line that grows with the text, between "+" and the round button. Files, agent, model and mode are behind "+". Enter is a new line; the button sends and puts the keyboard away. On the list the same box starts a session: it opens a sheet with the repositories, the agent and the text.
+- **Message box:** one line that grows with the text, between "+" and the send button. Files, agent, model and mode are behind "+". Enter is a new line; the button sends and puts the keyboard away. On the list the same box starts a session: it opens a sheet with the repositories, the agent and the text.
 - **Session row:** as in the sidebar, 64px high, and a session that waits says what for in a third line, in `warning-text`.
 - **Next actions:** chips above the message box while the agent rests: Review with the totals, the furthest Git step, and "⋯" for the others. They make way while a message is written.
 - **Approval:** Deny and Allow side by side, 48px high, without their keys. Options with a longer name get a row of their own above.
@@ -362,19 +387,19 @@ Phones have a layout of their own, in `apps/web/src/phone`. It shares colours, g
 
 ## Elevation & Depth
 
-- Panels, cards and rows are flat. Their edge is an inset 1px `line`, or `machine-line` on machine panels. Glass has its own edge and shadow (see Glass).
+- Panels, cards and rows are flat. Their edge is an inset 1px `line`, or `machine-line` on machine panels. The composer and approvals are boxes (see Boxes).
 - Only things that float get a real shadow: menus, dialogs, toasts and the Git actions over the chat, with one soft neutral shadow and a hairline (`--shadow-float`).
-- Nothing is translucent but the glass that lies on the page and the scrim behind a dialog.
+- Nothing is translucent but the scrim behind a dialog.
 
 ## Shapes
 
-- Buttons, form fields, option pickers, session rows and icon buttons are controls (`control`). Badges, meters and the round send button are pills.
-- Tool output, plans and settings groups are tiles. What the user wrote is a card. The composer, approvals, the details, menus and dialogs are `glass`; small floating things keep the shape of a control or a pill. Code inside a tile uses `code`.
+- Buttons, form fields, option pickers, session rows and icon buttons are controls (`control`). So is the send button. Badges, meters and switches are pills.
+- Tool output, plans and settings groups are tiles. What the user wrote is a card. The composer, approvals, the details, menus and dialogs have the `box` radius; small floating things keep the shape of a control or a pill. Code inside a tile uses `code`.
 - A nested shape never has a larger radius than its container.
 
 ## Components
 
-- **Buttons:** one primary per view or decision. Everything else is secondary: `raised` with a 1px `edge` and `ink` text, so it never reads as disabled. Pickers outside a box look the same; inside a box with its own edge, such as the composer, they are only text and a chevron, with a `fill` on hover. Inputs, selects and pickers that stand in a form have the darker `field` edge, which can be made out on any surface. What deletes is red text where it is offered ("Delete…"), and the solid danger button only confirms it. Pressing scales to 0.97.
+- **Buttons:** one primary per view or decision. Everything else is secondary: `raised` with a 1px `edge` and `ink` text, so it never reads as disabled. Pickers outside a box look the same; inside a box with its own edge, such as the composer, they are only text and a chevron, with a `fill` on hover. Inputs, selects and pickers that stand in a form are filled with `input`, without an edge. What deletes is red text where it is offered ("Delete…"), and the solid danger button only confirms it. Pressing scales to 0.97.
 - **Focus:** a thin 1px `ink-soft` outline with a 1px offset on every control, `machine-ink` on machine panels. On the composer the line runs along the box's own edge. Never remove it without a replacement.
 - **Session row:** two lines. First the repositories by their full names ("acme/app, acme/web"), after a neutral icon for where the session works (a laptop for this computer, a cloud for a server), or "No repository"; never the environment. On the right, the age and a mark for the status: an 8px `waiting` dot while it waits on the user, a pulsing `live` dot while it works, a red circle with an exclamation mark after it failed, a check mark once it finished since the user last looked. The marks have no text beside them, because the group heading carries the status in words. Then the name, with the pull request's icon on the right. The branch, the agent and the current step stay out of the row. A pull request's icon is a pull-request icon in `success-text` while it is open, a merge icon in `merged-text` once it is merged, and the pull-request icon in `ink-soft` while it is a draft or if it was closed unmerged; the tooltip says the state in words. The tooltip has the full name, the request or the current step, and all repositories. Groups have a small heading and a count. A session that just waits for the next message, paused or not, shows no status.
 - **Tool card:** a quiet line with an icon for the kind of step (read, search, command, edit, fetch), its target, and the counts in mono and the status in words on the right. The icon is red after a failure and pulses while the step runs. Opening it shows the output in a machine tile. Edits and failures start open, except commands: those stay one line until the user opens them, and then show the whole command and its output in a tile of one fixed height that scrolls. Show commands and edits as such, never as raw JSON. Never truncate output without a way to see the rest. Steps in a row that only read, search, fetch or run something share one line from the second on: it names the one that runs now, and counts them once they are done. So the thread keeps its height while the agent works. Edits and failures never fold.
@@ -387,10 +412,11 @@ Phones have a layout of their own, in `apps/web/src/phone`. It shares colours, g
 - **Tooltip:** a small floating label under the control, or above it where there is no room, with the control's keys after it in `ink-soft`, like "Open Files ⇧⌘E". It shows after the pointer rests for half a second, at once while another one is shown, and on keyboard focus. Give one to every icon-only button and every control with a key, through `tip()` in `apps/web/src/lib/keys.ts`; it also sets `aria-keyshortcuts`. Don't use the browser's `title` for these.
 - **Keyboard:** every action can be reached from the keyboard, at least through the command palette (⌘K or Ctrl+K), which offers what the page can do now. Frequent actions get a key of their own in `apps/web/src/lib/keys.ts`, which also feeds the list under **?**. Single keys (`n`, `j`, `k`, `c`) wait while the user types; keys meant to work while typing use ⌘ or Ctrl. The terminal and the file editor keep their keys, apart from the ones that switch panels: ⌘⇧G, ⌘⇧E, ⌘⇧F (Ctrl+Shift elsewhere, which terminals leave to the window) and Ctrl+`. Avoid keys the browser keeps (⌘N, ⌘T, ⌘W, ⌘,). Show a key in the tooltip of its control and in the palette (`Kbd` keycaps); never on the control itself, except in approvals.
 - **Dialog:** it takes the keyboard and gives it back. Focus starts on the first field, or on Cancel when the action is destructive. Never use the browser's own `confirm`. Once something was typed, a click beside it does nothing, and Escape and Close ask before they discard it. Longer forms on a page of their own keep what was typed while the user looks elsewhere, and say "Not saved yet".
-- **Composer:** text on top; below it attach and the mode on the left, and on the right plan and context usage (once the agent reports a figure, and only while neither the details nor a side panel is shown), the agent, the model with its options, and a round `action` send button. While the agent works, the same button stops it, until something is typed to send. All pickers are quiet: text and a chevron. The row never wraps: with less room the meters lose their words, then the agent its name. A new session has the environment and the repositories in a row above the box. Messages that wait for the agent are listed directly above it.
+- **Composer:** one line: "+" for files, the text, and the send button. Once the text needs a second line, or something is attached, the text gets the whole width above the two buttons, until the box is empty again. The send button is `action`, and a quiet `fill` while there is nothing to send. While the agent works, a plain stop square stands in its place, until something is typed. Under the box, as quiet pickers of text and a chevron: the mode on the left; on the right plan and context usage (once the agent reports a figure, and only while neither the details nor a side panel is shown), the agent, and the model with its options. The row never wraps: with less room the meters lose their words, then the agent its name. A new session has the environment and the repositories in a row above the box. Messages that wait for the agent are listed directly above it.
+- **Switch:** 36 by 20px with a white knob, `switch` when on and `switch-off` when off (`switchCls`). Use it for a setting that is on or off; picking from a list is a checkbox.
 - **Progress:** setup steps show while they happen and leave no trace in the thread. Only problems stay.
 - **Menus:** rare or destructive actions live behind a "⋯" or the user's name, not in the header. Rows of a list have one "⋯" on the right (`RowMenu`) for what can be done with them, never a row of text buttons.
-- **Lists in settings:** the name of the list above its card (`SectionTitle`), with what it holds in small type under it. A page with one list has its blue button beside the page's title; a page with several has a white one beside each list's name. The button and its dialog use the same words: "Add skill".
+- **Lists in settings:** the name of the list above its card (`SectionTitle`), with what it holds in small type under it. A page with one list has its primary button beside the page's title; a page with several has a secondary one beside each list's name. The button and its dialog use the same words: "Add skill".
 - **Text links** are 24px high on the desktop and 44px on the phone (`textLinkCls`). A page below another one has the other's name as a link above its title (`upLinkCls`).
 - **Words for status:** "Needs approval", "Working", "Setting up", "Failed", "Denied", "Paused", the same in the list, the thread, the alerts and the runs.
 - **Meters:** grey, `waiting` from 80%, red from 95%, for the plan and the context alike.
@@ -417,8 +443,8 @@ Phones have a layout of their own, in `apps/web/src/phone`. It shares colours, g
 
 - Do keep one accent of attention per screen: what waits on the user.
 - Do reuse the named roles above. If a value is missing, add it here first.
-- Don't use pure black or white for body text; pure black is for the dark canvas only.
+- Don't use pure black, or pure white for body text.
 - Don't explain in a hint what a clearer label would say.
-- Don't use heavy shadows. Don't use gradients outside glass, its light and primary buttons.
+- Don't use heavy shadows. Don't use gradients.
 - Don't use saturated fills outside status.
 - Don't draw fake window chrome, such as traffic-light buttons, in the web UI.

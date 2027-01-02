@@ -98,6 +98,9 @@ type StartSessionReq struct {
 	// automation is the id of the automation whose run this is. Such a
 	// session cannot change the user's memory, only the automation's.
 	automation string
+	// project is the id of the project that the session belongs to, and role
+	// what it is there. from sends the first message (QueuedMessage.From).
+	project, role, from string
 }
 
 // StartSession records a session and its sandbox, and sets them up in the
@@ -182,7 +185,8 @@ func (s *Service) StartSession(ctx context.Context, actor *store.User, req Start
 		req.Cwd = x.Folder
 	}
 	e := &store.Session{ID: "s" + ident.Random(8), SandboxID: x.ID, OwnerUserID: actor.ID, HarnessID: h.ID,
-		Title: req.Title, TitleSource: titleSource, Cwd: req.Cwd, Status: store.SessionStarting, ModeID: req.ModeID, Picks: req.Config, AutomationID: req.automation}
+		Title: req.Title, TitleSource: titleSource, Cwd: req.Cwd, Status: store.SessionStarting, ModeID: req.ModeID, Picks: req.Config, AutomationID: req.automation,
+		ProjectID: req.project, ProjectRole: req.role}
 	e.Branch = branchName(req.Title, ident.Random(2))
 	err = s.Store.CreateSession(ctx, e)
 	for i := 0; err == nil && i < len(repos); i++ {
@@ -197,6 +201,7 @@ func (s *Service) StartSession(ctx context.Context, actor *store.User, req Start
 	if err == nil && !first.empty() {
 		var m store.QueuedMessage
 		if m, err = s.newMessage(ctx, e.ID, first); err == nil {
+			m.From = req.from
 			err = s.Store.Enqueue(ctx, e.ID, m)
 		}
 	}
@@ -651,7 +656,7 @@ func (s *Service) execAsDev(ctx context.Context, x *store.Sandbox, script string
 func (s *Service) execAsDevWith(ctx context.Context, x *store.Sandbox, stdin, script string, args ...string) (runner.ExecResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	return s.Runner.Exec(ctx, x.DriverRef, runner.ExecReq{
+	return s.execIn(ctx, x, runner.ExecReq{
 		Command: append([]string{"sh", "-c", script, "sh"}, args...), UID: 1000, Cwd: workdir(x), Stdin: stdin,
 		Env: rootEnv(x, map[string]string{"GIT_OPTIONAL_LOCKS": "0"})})
 }

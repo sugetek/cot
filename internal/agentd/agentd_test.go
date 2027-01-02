@@ -31,6 +31,9 @@ func TestMain(m *testing.M) {
 	if os.Getenv("COT_TEST_PARAM_AGENT") == "1" {
 		paramAgent()
 	}
+	if os.Getenv("COT_TEST_USAGE_AGENT") == "1" {
+		usageAgent()
+	}
 	os.Exit(m.Run())
 }
 

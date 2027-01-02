@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -33,47 +32,34 @@ func (s *Service) environmentInfo(ctx context.Context, owner *store.User, x *sto
 		Editable: authz.Can(owner, authz.EnvironmentEdit, s.environmentRes(t)) == nil}
 }
 
-// environmentChange returns the change that a permission request proposes,
-// or nil for a request of the agent's own tools.
-func (s *Service) environmentChange(ctx context.Context, sessionID, requestID string) (*proto.EnvironmentChange, error) {
-	raw, err := s.Store.PermissionEvent(ctx, sessionID, proto.KindPermissionReq, requestID)
-	if errors.Is(err, store.ErrNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var p proto.PermissionRequestedPayload
-	if err := json.Unmarshal(raw, &p); err != nil || p.Environment == nil {
-		return nil, nil
-	}
-	// Never apply a change the agent no longer waits for.
-	if _, err := s.Store.PermissionEvent(ctx, sessionID, proto.KindPermissionRes, requestID); !errors.Is(err, store.ErrNotFound) {
-		if err != nil {
-			return nil, err
-		}
-		return nil, invalid("this request was already answered or cancelled")
-	}
-	return p.Environment, nil
-}
-
-// answerEnvironmentChange applies an approved change and returns the answer
-// for the agent. The error is also for the user.
-func (s *Service) answerEnvironmentChange(ctx context.Context, actor *store.User, e *store.Session, x *store.Sandbox, c *proto.EnvironmentChange, req proto.PermissionReq) (proto.PermissionReq, error) {
+// answerProposal does what an agent proposed and the actor approved, and
+// returns the answer for the agent. The error is also for the user.
+func (s *Service) answerProposal(ctx context.Context, actor *store.User, e *store.Session, x *store.Sandbox, p *proto.PermissionRequestedPayload, req proto.PermissionReq) (proto.PermissionReq, error) {
 	if req.OptionID != proto.OptionApply {
 		return req, nil
 	}
-	msg, err := s.applyEnvironmentChange(ctx, actor, e, x, c)
+	var msg string
+	var err error
+	if p.Environment != nil {
+		msg, err = s.applyEnvironmentChange(ctx, actor, e, x, p.Environment)
+	} else {
+		msg, err = s.applyProposal(ctx, actor, e, p)
+	}
+	if errors.Is(err, authz.ErrDenied) && actor.ID != e.OwnerUserID {
+		return req, err // the owner still may
+	}
 	if err != nil {
 		if !errors.Is(err, ErrInvalid) && !errors.Is(err, authz.ErrDenied) && !errors.Is(err, store.ErrNotFound) {
 			return req, err // perhaps passing: the request stays open
 		}
 		req.OptionID = proto.OptionReject
-		req.Message = fmt.Sprintf("The user approved the change, but Cot could not apply it: %s. Nothing changed.", strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": "))
+		req.Message = fmt.Sprintf("The user approved it, but Cot could not apply it: %s. Nothing changed.", strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": "))
 		return req, err
 	}
 	req.Message = msg
-	req.Environment = s.environmentInfo(ctx, actor, x)
+	if p.Environment != nil {
+		req.Environment = s.environmentInfo(ctx, actor, x)
+	}
 	return req, nil
 }
 

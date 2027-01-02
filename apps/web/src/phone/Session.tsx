@@ -25,6 +25,8 @@ import { canArrive, canFork, failureOf, listPage, place, repoNames, useRelated, 
 import { useGit } from "../lib/useGit";
 import { SessionFacts, SessionTerminal } from "../pages/Session";
 import { settingsLink } from "../pages/Settings";
+import { canJoin, JoinProject, useLeaveProject } from "../pages/Projects";
+import { useHasProjects } from "../lib/projects";
 import { Back, Bar, DownIcon, iconCls, MoreIcon, Panel } from "./Bar";
 import { ChangesScreen } from "./Changes";
 import { Composer } from "./Composer";
@@ -60,23 +62,27 @@ function Loaded({ id }: { id: string }) {
   // It went on in the cloud: so does this screen.
   const now = s.moved?.session && !isCloud(id) && there?.find((x) => !x.moved && x.id === cloudID(s.moved!.session!));
   if (now) return <Navigate to={`/sessions/${now.id}${loc.pathname.slice(`/sessions/${id}`.length)}`} state={loc.state} replace />;
-  return <View s={s} />;
+  return <View key={s.id} s={s} />;
 }
 
 type PanelName = "changes" | "files" | "terminal" | "preview" | "plan";
 
-function View({ s }: { s: Session }) {
+// What a project puts into the screen of its conversation.
+export type ProjectParts = { home: string; title: string; note: string; button: ReactNode; notice: ReactNode; menu: (close: () => void) => ReactNode };
+
+export function View({ s, project }: { s: Session; project?: ProjectParts }) {
   const id = s.id;
-  const home = `/sessions/${id}`;
+  const home = project?.home ?? `/sessions/${id}`;
   const nav = useNavigate();
-  const panel = useLocation().pathname.slice(home.length + 1) as PanelName | "";
+  const path = useLocation().pathname.slice(home.length + 1);
+  const panel = (project ? "" : path) as PanelName | "";
   const c = useConversation(id);
   const { status, running, pendingPerm } = c;
   useSeen(s, !panel);
   const broken = s.workspace_status === "error";
   const { scroller, away, onScroll, toEnd } = useFollow();
   const [sheet, setSheet] = useState<"menu" | "agent" | "usage" | "details" | "git" | null>(null);
-  const [dialog, setDialog] = useState<"rename" | "delete" | "fork" | "continue" | "arrive" | null>(null);
+  const [dialog, setDialog] = useState<"rename" | "delete" | "fork" | "continue" | "arrive" | "join" | null>(null);
   const related = useRelated(s);
   const close = () => setSheet(null);
   const closeDialog = () => setDialog(null);
@@ -84,10 +90,10 @@ function View({ s }: { s: Session }) {
   // A narrow window can have a keyboard, too.
   const flip = (p: PanelName) => (panel === p ? nav(home, { replace: true }) : nav(`${home}/${p}`, { state: { up: home }, replace: !!panel }));
   const hasRepos = !!s.changes?.repo_count || !!s.changes?.files;
-  useShortcut("changes", () => flip("changes"), hasRepos);
-  useShortcut("files", () => flip("files"));
+  useShortcut("changes", () => flip("changes"), hasRepos && !project);
+  useShortcut("files", () => flip("files"), !project);
   useShortcut("stop", () => c.cancel.mutate(), (running || status === "starting") && !c.lost);
-  useShortcut("terminal", () => flip("terminal"));
+  useShortcut("terminal", () => flip("terminal"), !project && !s.member);
   useCommands([
     ...(running ? [{ id: "stop", label: "Stop the agent", group: "Message", run: () => c.cancel.mutate() }] : []),
     ...(c.canCompact ? [{ id: "compact", label: "Compact the conversation", group: "Message", run: () => c.compact.mutate() }] : []),
@@ -96,7 +102,7 @@ function View({ s }: { s: Session }) {
   const waiting = !!pendingPerm || status === "waiting_permission";
   const state = s.moved ? `On ${s.moved.name}` : waiting ? "Needs approval" : status === "starting" ? "Setting up" : running ? "Working" : "";
   const why = s.moved ? "" : failureOf(s);
-  const title = s.title || "New session";
+  const title = project?.title ?? (s.title || "New session");
   const resting = !running && status !== "starting" && !s.moved;
 
   return (
@@ -104,23 +110,25 @@ function View({ s }: { s: Session }) {
       {/* The conversation stays where it was under the other screens. */}
       <div inert={!!panel} className="group/chat flex min-h-0 flex-1 flex-col" data-testid="chat">
         <Bar>
-          <Back to={listPage(s)} />
+          <Back to={project ? "/" : listPage(s)} />
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-title">{title}</h1>
             <p className={cx("flex items-center gap-1.5 text-caption", waiting ? "text-warning-text" : "text-ink-soft")} data-testid="state">
               {state && !s.moved ? <StateDot waiting={waiting} /> : why && <FailedMark label={why} />}
-              <span className="truncate">{state || (why && "Failed") || repoNames(s).join(", ") || place(s)}</span>
+              <span className="truncate">{state || (project ? project.note : "") || (why && "Failed") || (project ? "Project" : repoNames(s).join(", ") || place(s))}</span>
             </p>
           </div>
-          <button type="button" aria-label="Session menu" aria-haspopup="dialog" className={iconCls} onClick={() => setSheet("menu")}><MoreIcon /></button>
+          {project?.button}
+          <button type="button" aria-label={project ? "Project menu" : "Session menu"} aria-haspopup="dialog" className={iconCls} onClick={() => setSheet("menu")}><MoreIcon /></button>
         </Bar>
+          {project?.notice}
           <Announcer c={c} />
           <div className="relative min-h-0 flex-1">
             <div ref={scroller} onScroll={onScroll} className={cx("h-full overflow-y-auto overscroll-contain", !away && "[overflow-anchor:none]")}>
               <Selectable session={id} off={!!panel || broken || !!s.moved} sheet={Sheet} className={cx("flex flex-col gap-3 px-4 pt-4", resting ? "pb-20" : "pb-5")}>{broken && <BrokenNotice s={s} />}<Messages id={id} c={c} /></Selectable>
             </div>
             <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 px-3 pb-1.5 *:pointer-events-auto">
-              {resting && <NextActions s={s} onMore={() => setSheet("git")} />}
+              {resting && !project && s.project_role !== "coordinator" && <NextActions s={s} onMore={() => setSheet("git")} />}
               {away && <button type="button" aria-label="Jump to latest" className={cx(chipCls, "ml-auto w-11 justify-center rounded-pill! px-0!")} onClick={toEnd}><DownIcon /></button>}
             </div>
           </div>
@@ -131,13 +139,12 @@ function View({ s }: { s: Session }) {
           )}
           {pendingPerm && (
             <div className="min-h-0 overflow-y-auto px-3 pt-1">
-              <Approval large id={id} item={pendingPerm} busy={c.answer.isPending || !!c.lost} onShowPlan={() => flip("plan")} onAnswer={(o) => c.answer.mutate({ request_id: pendingPerm.requestId, option_id: o })} />
+              <Approval large id={id} project={s.project_id} member={s.member} item={pendingPerm} busy={c.answer.isPending || !!c.lost} onShowPlan={() => flip("plan")} onAnswer={(o) => c.answer.mutate({ request_id: pendingPerm.requestId, option_id: o })} />
             </div>
           )}
           {s.moved ? <MovedBar s={s} /> : (
-            <Composer id={id} status={status} running={running} commands={c.st.commands} queue={c.queue} onStop={() => c.cancel.mutate()} stopping={c.cancel.isPending} asks={!!pendingPerm} lost={!!c.lost} broken={broken}>
-              <AgentRows c={c} />
-              <ModeRow {...c.options} />
+            <Composer id={id} status={status} running={running} commands={c.st.commands} queue={c.queue} onStop={() => c.cancel.mutate()} stopping={c.cancel.isPending} lost={!!c.lost} broken={broken} placeholder={project && "Message the project"}>
+              {!s.member && <><Divider /><AgentRows c={c} /><ModeRow {...c.options} /></>}
             </Composer>
           )}
       </div>
@@ -150,7 +157,12 @@ function View({ s }: { s: Session }) {
         </div>
       )}
 
-      {sheet === "menu" && (
+      {sheet === "menu" && project && (
+        <Sheet title="Project menu" onClose={close}>
+          <div onClick={(e) => { if ((e.target as Element).closest("a")) close(); }}>{project.menu(close)}</div>
+        </Sheet>
+      )}
+      {sheet === "menu" && !project && (
         <Menu s={s} c={c} home={home} onClose={close} onSheet={setSheet}
           onDialog={(d) => { close(); setDialog(d); }} />
       )}
@@ -169,12 +181,13 @@ function View({ s }: { s: Session }) {
       {dialog === "fork" && <ForkModal s={s} onClose={closeDialog} />}
       {dialog === "continue" && <ContinueModal s={s} onClose={closeDialog} />}
       {dialog === "arrive" && <ArriveModal s={s} onClose={closeDialog} />}
+      {dialog === "join" && <Sheet title="Add to project" heading onClose={closeDialog}><JoinProject s={s} onDone={closeDialog} /></Sheet>}
       {dialog === "rename" && <RenameModal s={s} onClose={closeDialog} />}
     </>
   );
 }
 
-const chipCls = "glass glass-float flex h-11 shrink-0 items-center gap-2 rounded-tile! px-3.5 text-label font-normal whitespace-nowrap active:bg-fill-hover disabled:opacity-60";
+const chipCls = "box box-float flex h-11 shrink-0 items-center gap-2 rounded-tile! px-3.5 text-label font-normal whitespace-nowrap active:bg-fill-hover disabled:opacity-60";
 
 // What to do with the work now that the agent rests, out of the way while a
 // message is written.
@@ -222,12 +235,14 @@ function AgentRows({ c }: { c: Conversation }) {
 
 function Menu({ s, c, home, onClose, onSheet, onDialog }: {
   s: Session; c: Conversation; home: string; onClose: () => void;
-  onSheet: (s: "agent" | "usage" | "details") => void; onDialog: (d: "rename" | "delete" | "fork" | "continue" | "arrive") => void;
+  onSheet: (s: "agent" | "usage" | "details") => void; onDialog: (d: "rename" | "delete" | "fork" | "continue" | "arrive" | "join") => void;
 }) {
   const shared = useShared();
   const copy = useCopyBranch();
   const { all, limit } = useAgents();
   const learning = useLearning(s);
+  const leave = useLeaveProject(s);
+  const hasProjects = useHasProjects();
   const { model, summary } = optionList(c.options.config, c.options.values);
   const agent = all.find((h) => h.id === s.harness)?.display_name ?? s.harness;
   const usage = c.st.usage ?? s.usage;
@@ -243,23 +258,25 @@ function Menu({ s, c, home, onClose, onSheet, onDialog }: {
       <div onClick={(e) => { if ((e.target as Element).closest("a")) onClose(); }}>
         {(!!s.changes?.repo_count || files > 0) && row("changes", "Changes", files ? `${files} ${files === 1 ? "file" : "files"}` : "None")}
         {row("files", "Files")}
-        {row("terminal", "Terminal")}
-        {outside ? <Row label="Preview" onClick={() => { window.open(outside, "_blank", "noopener"); onClose(); }} /> : !s.folder && row("preview", "Preview")}
+        {!s.member && row("terminal", "Terminal")}
+        {s.member ? null : outside ? <Row label="Preview" onClick={() => { window.open(outside, "_blank", "noopener"); onClose(); }} /> : !s.folder && row("preview", "Preview")}
         {c.plan && row("plan", "Plan")}
       </div>
       <Divider />
-      {!s.moved && <Row label="Agent and model" note={model ? `${agent} · ${summary}` : agent} more onClick={() => onSheet("agent")} />}
-      {!s.moved && <ModeRow {...c.options} />}
-      {used && <Row label="Usage" note={used} more onClick={() => onSheet("usage")} />}
+      {!s.moved && !s.member && <Row label="Agent and model" note={model ? `${agent} · ${summary}` : agent} more onClick={() => onSheet("agent")} />}
+      {!s.moved && !s.member && <ModeRow {...c.options} />}
+      {used && !s.member && <Row label="Usage" note={used} more onClick={() => onSheet("usage")} />}
       <Row label="Details" more onClick={() => onSheet("details")} />
       <Divider />
       {branch && <Row label="Copy branch name" note={<span className="font-mono text-code-small">{branch}</span>} onClick={() => { copy(branch); onClose(); }} />}
       {s.folder && !s.moved && <Row label="Continue in the cloud…" onClick={() => onDialog("continue")} />}
       {canArrive(s) && <Row label="Move to this computer…" onClick={() => onDialog("arrive")} />}
+      {canJoin(s) && hasProjects && <Row label={s.project_id ? "Move to another project…" : "Add to project…"} onClick={() => onDialog("join")} />}
+      {canJoin(s) && s.project_id && <Row label="Remove from the project" onClick={() => { leave.mutate(); onClose(); }} />}
       {canFork(s) && <Row label="Fork…" onClick={() => onDialog("fork")} />}
-      <Row label="Rename…" onClick={() => onDialog("rename")} />
+      {!s.member && <Row label="Rename…" onClick={() => onDialog("rename")} />}
       {learning && <Row label={learning.label} onClick={() => { learning.toggle(); onClose(); }} />}
-      <Row label="Delete…" danger onClick={() => onDialog("delete")} />
+      {!s.member && <Row label="Delete…" danger onClick={() => onDialog("delete")} />}
     </Sheet>
   );
 }

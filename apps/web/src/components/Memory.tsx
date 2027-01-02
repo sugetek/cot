@@ -7,12 +7,15 @@ import { Button, cx, ErrorText, switchCls, textareaCls, timeAgo, useToast } from
 
 type Change = Extract<Item, { t: "memory" }>;
 
-const memoryPath = (automation?: string) => (automation ? `/automations/${automation}/memory` : "/memory");
+// Whose memory it is: the user's own, or that of one of their automations or
+// projects, by the id that its server knows.
+export type MemoryOf = { automation?: string; project?: string };
+const memoryPath = ({ automation, project }: MemoryOf) => (automation ? `/automations/${automation}/memory` : project ? `/projects/${project}/memory` : "/memory");
 
-// The user's memory, or that of one of their automations.
-export function useMemory(enabled = true, automation?: string) {
+export function useMemory(enabled = true, of: MemoryOf = {}) {
   const shared = useShared();
-  return useQuery({ queryKey: shared.key("memory", ...(automation ? [automation] : [])), queryFn: () => shared.get<MemoryState>(memoryPath(automation)), staleTime: 30000, enabled });
+  const id = of.automation ?? of.project;
+  return useQuery({ queryKey: shared.key("memory", ...(id ? [id] : [])), queryFn: () => shared.get<MemoryState>(memoryPath(of)), staleTime: 30000, enabled });
 }
 
 export function MemorySwitch({ label, hint, on, disabled, onChange }: { label: string; hint?: string; on: boolean; disabled: boolean; onChange: (on: boolean) => void }) {
@@ -35,19 +38,24 @@ const examples = {
 ## acme/app
 - Deploys run on Mondays.`,
   automation: "- Skip the flaky login test.",
+  project: "- Invoices are in yen, without decimals.",
 };
+const labels = { user: "What Cot remembers", automation: "What its runs remember", project: "What its threads remember" };
+const hints = { user: "Keep secrets out.", automation: "Goes before your own memory where the two conflict.", project: "The agents add to it. You can edit it." };
 
-// The text itself: the user's, or that of one of their automations.
-export function MemoryEditor({ memory, automation }: { memory: MemoryState; automation?: string }) {
+// The text itself.
+export function MemoryEditor({ memory, of = {} }: { memory: MemoryState; of?: MemoryOf }) {
+  const shared = useShared();
+  const kind = of.automation ? "automation" : of.project ? "project" : "user";
   const qc = useQueryClient();
   const toast = useToast();
   // What the user changed, and the version they began with.
   const [draft, setDraft] = useState<{ text: string; basedOn: string }>();
   const text = draft?.text ?? memory.text;
-  const reload = () => qc.invalidateQueries({ queryKey: ["memory"] });
+  const reload = () => qc.invalidateQueries({ queryKey: shared.key("memory") });
   const save = useMutation({
     mutationFn: async (d: { text: string; basedOn: string }) => {
-      await put(`${memoryPath(automation)}/text`, { text: d.text, based_on: d.basedOn });
+      await put(`${shared.cloud ? "/cloud" : ""}${memoryPath(of)}/text`, { text: d.text, based_on: d.basedOn });
       await reload();
     },
     onSuccess: () => { setDraft(undefined); toast("Memory saved"); },
@@ -57,16 +65,16 @@ export function MemoryEditor({ memory, automation }: { memory: MemoryState; auto
   const over = size > memory.max;
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (draft) save.mutate(draft); }}>
-      <label htmlFor="memory-text" className="text-label">{automation ? "What its runs remember" : "What Cot remembers"}</label>
-      <p className="mt-0.5 text-caption text-ink-soft">{automation ? "Goes before your own memory where the two conflict." : "Keep secrets out."}</p>
-      <textarea id="memory-text" className={cx(textareaCls, "mt-3 [field-sizing:content]", automation ? "max-h-80 min-h-24" : "min-h-80")} placeholder={examples[automation ? "automation" : "user"]} readOnly={save.isPending}
+      <label htmlFor="memory-text" className="text-label">{labels[kind]}</label>
+      <p className="mt-0.5 text-caption text-ink-soft">{hints[kind]}</p>
+      <textarea id="memory-text" className={cx(textareaCls, "mt-3 [field-sizing:content]", kind === "user" ? "min-h-80" : "max-h-80 min-h-24")} placeholder={examples[kind]} readOnly={save.isPending}
         value={text} onChange={(e) => setDraft({ text: e.target.value, basedOn: draft?.basedOn ?? memory.updated_at })} />
       <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
         <p className={cx("mr-auto text-caption", over ? "text-danger-text" : "text-ink-soft")}>
           {size.toLocaleString("en")} of {memory.max.toLocaleString("en")} characters{!draft && memory.updated_at && ` · changed ${timeAgo(memory.updated_at)}`}
         </p>
         {draft && <Button type="button" variant="ghost" disabled={save.isPending} onClick={() => { setDraft(undefined); save.reset(); }}>Discard changes</Button>}
-        {(draft || !automation) && <Button type="submit" variant="primary" busy={save.isPending} disabled={!draft || draft.text === memory.text || over}>Save</Button>}
+        {(draft || kind === "user") && <Button type="submit" variant="primary" busy={save.isPending} disabled={!draft || draft.text === memory.text || over}>Save</Button>}
       </div>
       <ErrorText error={save.error} />
     </form>
@@ -103,9 +111,9 @@ export function MemoryLine({ item }: { item: Change }) {
   const qc = useQueryClient();
   const toast = useToast();
   // The pages of the server's automations are not in this Cot.
-  const q = useMemory(!(shared.cloud && item.automation), item.automation);
+  const q = useMemory(!(shared.cloud && item.automation), item);
   const undo = useMutation({
-    mutationFn: () => post(shared.cloud ? "/cloud/memory/undo" : "/memory/undo", { old: item.old, new: item.new, learned: item.learned, automation_id: item.automation }),
+    mutationFn: () => post(shared.cloud ? "/cloud/memory/undo" : "/memory/undo", { old: item.old, new: item.new, learned: item.learned, automation_id: item.automation, project_id: item.project }),
     onSettled: () => qc.invalidateQueries({ queryKey: shared.key("memory") }),
     onError: (e) => toast((e as Error).message, "error"),
   });

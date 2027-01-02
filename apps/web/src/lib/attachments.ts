@@ -60,6 +60,12 @@ async function read(f: File): Promise<Attachment> {
   return { name: f.name, data: (await encode(f)).data };
 }
 
+// A file with its name, whatever it is: images are not scaled.
+export async function readFile(f: File): Promise<FileData> {
+  if (f.size > maxFile) throw new Error(`${f.name} is larger than 10 MB.`);
+  return { name: f.name, data: (await encode(f)).data };
+}
+
 export const isFile = (a: Attachment): a is FileData => "name" in a;
 export const bytes = (a: Attachment) => Math.floor((a.data.length * 3) / 4);
 export const sizeText = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.round(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`);

@@ -11,6 +11,7 @@ import { deniedCalls, lastIndex, plainError, type Conversation, type EnvChange, 
 import { changedLines, diffTotals } from "../lib/diff";
 import { Totals } from "./Changes";
 import { MemoryLine } from "./Memory";
+import { Author, Reports, StartedThreads, Task } from "./Projects";
 import { useAgentName } from "./Options";
 import { againOf } from "../lib/newSession";
 import { quoteParts } from "../lib/quotes";
@@ -207,7 +208,8 @@ const looksAround = (it: Item): it is ToolItem => it.t === "tool" && it.tool.sta
 const isFiller = (it: Item) => it.t === "thought" || (it.t === "notice" && it.level === "info") || it.t === "permission";
 
 type ToolItem = Extract<Item, { t: "tool" }>;
-type Row = { at: number; item: Item } | { at: number; steps: Item[] };
+type StartItem = Extract<Item, { t: "start" }>;
+type Row = { at: number; item: Item } | { at: number; steps: Item[] } | { at: number; starts: StartItem[] };
 
 function toRows(items: Item[], denied: Set<string>): Row[] {
   const isRoutine = (it: Item): it is ToolItem => looksAround(it) && !denied.has(it.tool.tool_call_id);
@@ -218,7 +220,18 @@ function toRows(items: Item[], denied: Set<string>): Row[] {
       if (isRoutine(items[j])) end = j;
     }
     const last = rows[rows.length - 1];
-    if (isRoutine(items[i])) rows.push({ at: i, steps: items.slice(i, end + 1) });
+    const it = items[i];
+    // The thread in the list below says the same.
+    if (it.t === "tool" && it.tool.status === "completed" && /(^|_)start_thread$/.test(it.tool.title ?? "")) continue;
+    if (it.t === "start") {
+      // Threads that were started one after another are one list, before the
+      // steps that the agent took for it.
+      let j = rows.length - 1;
+      while (j >= 0 && "steps" in rows[j]) j--;
+      const list = rows[j];
+      if (list && "starts" in list) list.starts.push(it);
+      else rows.push({ at: i, starts: [it] });
+    } else if (isRoutine(items[i])) rows.push({ at: i, steps: items.slice(i, end + 1) });
     // One thought after another reads as one.
     else if (items[i].t === "thought" && last && "item" in last && last.item.t === "thought")
       last.item = { ...last.item, text: `${last.item.text}\n\n${(items[i] as Extract<Item, { t: "thought" }>).text}` };
@@ -382,7 +395,7 @@ function AgentText({ session, text, streaming, answer }: { session: string; text
 function UserText({ session, text, images, files, unsent }: { session: string; text: string; images?: string[]; files?: SentFile[]; unsent?: boolean }) {
   const parts = useMemo(() => quoteParts(text), [text]);
   return (
-    <div className={cx("max-w-[80%] rim self-end rounded-card bg-message px-3.5 py-2 text-prose whitespace-pre-wrap [overflow-wrap:anywhere]", unsent && "text-ink-soft")} data-testid={unsent ? undefined : "user-message"}>
+    <div className={cx("max-w-[80%] self-end rounded-card bg-message px-3.5 py-2 text-prose whitespace-pre-wrap [overflow-wrap:anywhere]", unsent && "text-ink-soft")} data-testid={unsent ? undefined : "user-message"}>
       {images && (
         <div className={cx("flex flex-wrap gap-2", text ? "mt-1 mb-2" : "my-1")}>
           {images.map((i, n) => (
@@ -459,6 +472,17 @@ function Warning({ text, old }: { text: string; old: boolean }) {
   );
 }
 
+// A message that Cot sent the agent by itself, such as about failed checks.
+function FromCot({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="text-ink-soft" data-testid="from-cot">
+      <button type="button" className={stepCls} aria-expanded={open} onClick={() => setOpen(!open)}><span className="min-w-0 truncate">Cot: {text.split("\n", 1)[0]}</span><Chevron open={open} /></button>
+      {open && <div className="mt-1.5 border-l-2 border-line pl-3 whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</div>}
+    </div>
+  );
+}
+
 // Why the work stopped, in plain words, and a way on if it is the last thing
 // that happened.
 function Failure({ c, text, turn, last }: { c: Conversation; text: string; turn?: boolean; last: boolean }) {
@@ -531,11 +555,16 @@ export function Messages({ id, c }: { id: string; c: Conversation }) {
       <p className="py-4 text-lead">This session is ready. <span className="text-ink-soft">Send a message to start.</span></p>
     )}
     {rows.map((row) => {
+      if ("starts" in row) return <StartedThreads key={row.starts[0].key} project={c.sess?.project_id} items={row.starts} />;
       if ("steps" in row) return <Steps key={row.steps[0].key} items={row.steps} />;
       const it = row.item;
       switch (it.t) {
         case "user":
-          return <UserText key={it.key} session={id} text={it.text} images={it.images} files={it.files} />;
+          if (it.updates?.length) return <Reports key={it.key} project={c.sess?.project_id} updates={it.updates} />;
+          if (it.from === "coordinator") return <Task key={it.key} text={it.text} />;
+          if (it.from) return <FromCot key={it.key} text={it.text} />;
+          return it.by ? <div key={it.key} className="flex flex-col"><Author id={it.by} /><UserText session={id} text={it.text} images={it.images} files={it.files} /></div>
+            : <UserText key={it.key} session={id} text={it.text} images={it.images} files={it.files} />;
         case "agent": {
           const after = st.items[row.at + 1];
           return <AgentText key={it.key} session={id} text={it.text} answer={after ? after.t === "user" : !running} />;

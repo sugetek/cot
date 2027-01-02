@@ -5,9 +5,11 @@ import { useLocal } from "../lib/cloud";
 import { useMe } from "../lib/hooks";
 import { AutomationEditor, AutomationPage, AutomationsPage } from "../pages/Automations";
 import { SettingsPage, settingsLink, settingsSections } from "../pages/Settings";
+import { NewProjectPage, ProjectSettingsPage, ProjectsPage } from "../pages/Projects";
 import { Back, Bar } from "./Bar";
 import { Home } from "./Home";
 import { usePhoneFrame } from "./layout";
+import { OverviewScreen, ProjectScreen } from "./Project";
 import { SessionScreen } from "./Session";
 import { LinkRow } from "./Sheet";
 
@@ -17,11 +19,17 @@ import { LinkRow } from "./Sheet";
 export function PhoneApp() {
   usePhoneFrame();
   return (
-    <div className="lit fixed inset-x-0 top-(--app-top) flex h-(--app-height) flex-col" data-testid="phone">
+    <div className="fixed inset-x-0 top-(--app-top) flex h-(--app-height) flex-col" data-testid="phone">
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/sessions/:id" element={<SessionScreen />} />
         {["changes", "files", "terminal", "preview", "plan"].map((p) => <Route key={p} path={`/sessions/:id/${p}`} element={<SessionScreen />} />)}
+        <Route path="/projects" element={<Under up="/"><ProjectsPage /></Under>} />
+        <Route path="/projects/new" element={<Under up="/projects"><NewProjectPage /></Under>} />
+        <Route path="/projects/:id" element={<ProjectScreen />} />
+        <Route path="/projects/:id/overview" element={<OverviewScreen />} />
+        <Route path="/projects/:id/threads/:thread" element={<FullThread />} />
+        <Route path="/projects/:id/settings" element={<ProjectSettings />} />
         <Route path="/automations" element={<Under up="/"><AutomationsPage /></Under>} />
         <Route path="/automations/new" element={<Under up="/automations"><AutomationEditor key="new" /></Under>} />
         <Route path="/automations/:id" element={<Under up="/automations"><AutomationPage /></Under>} />
@@ -62,6 +70,16 @@ const useSections = () => settingsSections(useMe().data?.role === "admin", useLo
 
 function SettingsItem() {
   return <Under up={settingsLink(useParams().section!)}><SettingsPage /></Under>;
+}
+
+function ProjectSettings() {
+  return <Under up={`/projects/${useParams().id}`}><ProjectSettingsPage /></Under>;
+}
+
+// Beside its project there is no room for a thread here.
+function FullThread() {
+  const { id, thread } = useParams();
+  return <Navigate to={`/sessions/${thread}`} state={{ up: `/projects/${id}` }} replace />;
 }
 
 function EditAutomation() {

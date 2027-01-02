@@ -46,12 +46,16 @@ var mcpTools = []map[string]any{
 
 // ServeMCP serves cot's MCP server on r and w (`cot-agent mcp`). It asks the
 // agent at addr, as the session that token belongs to. memory adds the tools
-// for the user's memory.
-func ServeMCP(r io.Reader, w io.Writer, addr, token, version string, memory bool) error {
+// for the user's memory, and project those of its role in a project.
+func ServeMCP(r io.Reader, w io.Writer, addr, token, version string, memory bool, project string) error {
 	instructions, tools := mcpInstructions, mcpTools
 	if memory {
 		instructions += " " + memoryInstructions
-		tools = append(tools[:len(tools):len(tools)], memoryTools...)
+		tools = append(tools[:len(tools):len(tools)], memoryToolsFor(project)...)
+	}
+	if project != "" {
+		instructions += " " + projectInstructions
+		tools = append(tools[:len(tools):len(tools)], projectTools(project)...)
 	}
 	t := &toolClient{base: "http://" + addr, token: token}
 	conn := acp.NewConn(r, w, func(ctx context.Context, method string, params json.RawMessage) (any, error) {
@@ -141,6 +145,13 @@ func (t *toolClient) call(ctx context.Context, name string, args json.RawMessage
 			Message string `json:"message"`
 		}
 		err := t.do(ctx, "POST", "memory", req, &res)
+		return res.Message, err
+	}
+	if isProjectTool(name) {
+		var res struct {
+			Message string `json:"message"`
+		}
+		err := t.do(ctx, "POST", "project", proto.ProjectRequest{Op: name, Args: args}, &res)
 		return res.Message, err
 	}
 	return "", fmt.Errorf("unknown tool %q", name)

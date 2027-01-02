@@ -619,6 +619,7 @@ func (s *Server) Handler() http.Handler {
 		return s.upgrade(w, r, f)
 	}))
 	s.sessionRoutes(m, v)
+	s.projectRoutes(m, v)
 	s.terminalRoutes(m, v)
 	return m
 }

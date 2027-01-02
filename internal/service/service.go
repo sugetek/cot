@@ -101,6 +101,7 @@ type Service struct {
 	// Push sends alerts to browsers in which Cot is not open.
 	Push       webpush.Sender
 	AlertDelay time.Duration // replaces alertDelay in tests
+	ReportWait time.Duration // replaces reportWait in tests
 	pushKeyMu  sync.Mutex
 	prChecks   prChecks
 	following  sync.Map // store.Follow keys that are being checked
@@ -564,6 +565,12 @@ func (s *Service) RemoveUser(ctx context.Context, actor *store.User, id string) 
 	if err := s.Store.DeleteUserAutomations(ctx, id); err != nil {
 		res.Errors = append(res.Errors, fmt.Sprintf("delete automations: %v", err))
 	}
+	if err := s.Store.DeleteUserProjects(ctx, id); err != nil {
+		res.Errors = append(res.Errors, fmt.Sprintf("delete projects: %v", err))
+	}
+	if err := s.Store.LeaveProjects(ctx, id); err != nil {
+		res.Errors = append(res.Errors, fmt.Sprintf("leave projects: %v", err))
+	}
 	if err := s.Store.DeletePersonalMCPServers(ctx, id); err != nil {
 		res.Errors = append(res.Errors, fmt.Sprintf("delete MCP servers: %v", err))
 	}
@@ -991,7 +998,7 @@ func (s *Service) SandboxShell(ctx context.Context, actor *store.User, name stri
 	}
 	return func(ctx context.Context, stream io.ReadWriter) (int, error) {
 		defer s.trackAttach(x.ID)()
-		return s.Runner.Attach(ctx, x.DriverRef, ar, stream)
+		return s.attachIn(ctx, x, ar, stream)
 	}, nil
 }
 
@@ -1014,7 +1021,7 @@ func (s *Service) SandboxExec(ctx context.Context, actor *store.User, name strin
 	if x.Folder != "" {
 		ar.Cwd = x.Folder
 	}
-	return s.Runner.Exec(ctx, x.DriverRef, runner.ExecReq{Command: ar.Command, UID: ar.UID, Env: ar.Env, Cwd: ar.Cwd})
+	return s.execIn(ctx, x, runner.ExecReq{Command: ar.Command, UID: ar.UID, Env: ar.Env, Cwd: ar.Cwd})
 }
 
 // ---------------------------------------------------------------------------

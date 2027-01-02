@@ -20,7 +20,7 @@ func mcpClient(t *testing.T, addr, tok string) *acp.Conn {
 	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
-	go func() { _ = ServeMCP(inR, outW, addr, tok, "test", true); outW.Close() }()
+	go func() { _ = ServeMCP(inR, outW, addr, tok, "test", true, ""); outW.Close() }()
 	t.Cleanup(func() { inW.Close() })
 	c := acp.NewConn(outR, inW, nil)
 	if err := c.Call(context.Background(), "initialize", map[string]any{"protocolVersion": "2025-06-18"}, nil); err != nil {

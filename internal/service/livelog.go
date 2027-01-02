@@ -27,8 +27,8 @@ func (s *Service) publishSetupOutput(sessionID, text string) {
 }
 
 // followLog sends the last lines of a log in the sandbox to live every few
-// seconds, until the returned stop is called. redact hides secrets.
-func (s *Service) followLog(ctx context.Context, ref string, uid uint32, path string, live func(string), redact func(string) string) (stop func()) {
+// seconds, until the returned stop is called. run runs a command there. redact hides secrets.
+func (s *Service) followLog(ctx context.Context, run func(context.Context, runner.ExecReq) (runner.ExecResult, error), uid uint32, path string, live func(string), redact func(string) string) (stop func()) {
 	if live == nil {
 		return func() {}
 	}
@@ -43,7 +43,7 @@ func (s *Service) followLog(ctx context.Context, ref string, uid uint32, path st
 				return
 			case <-time.After(2 * time.Second):
 			}
-			res, err := s.Runner.Exec(ctx, ref, runner.ExecReq{Command: []string{"tail", "-n", "5", "-c", "1000", path}, UID: uid})
+			res, err := run(ctx, runner.ExecReq{Command: []string{"tail", "-n", "5", "-c", "1000", path}, UID: uid})
 			if err != nil || res.Exit != 0 {
 				continue
 			}
