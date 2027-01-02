@@ -580,7 +580,7 @@ export function AutomationEditor() {
   const connected = (h: Harness) => h.strategy !== "env_token" || h.optional || !!auth.data?.find((x) => x.id === h.id)?.connection;
   const agent = agents.find((h) => h.id === agentPick) ?? agents.find((h) => h.id === "claude") ?? agents.find(installable) ?? agents[0];
   const options = agent && known.data?.[agent.id];
-  const modes = useModes(options?.modes?.availableModes);
+  const modes = useModes(agent?.id, options?.modes?.availableModes);
   const mayAsk = mode !== "yolo";
 
   const ready = !agent || connected(agent); // else it waits, paused, until the agent is connected

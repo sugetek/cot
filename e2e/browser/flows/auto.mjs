@@ -1,24 +1,28 @@
-// Auto mode: off until a provider is chosen, then it allows what is safe.
+// Auto mode: an agent without its own needs a decision model, which then
+// allows what is safe.
 import { openSettings, sessionMenu, setTheme } from "../lib.mjs";
 
 export default async function ({ page, url, shot, step }) {
   await page.goto(url);
   const mode = page.getByLabel("Mode", { exact: true });
   const auto = mode.locator("option[value=auto]");
-  await page.waitForFunction(() => document.querySelector("[aria-label=Mode] option[value=auto]")?.disabled);
+  await page.getByLabel("Agent").selectOption("echo");
+  await auto.and(page.locator(":disabled")).waitFor({ state: "attached" });
+  await page.getByLabel("Agent").selectOption("claude");
+  await auto.and(page.locator(":enabled")).waitFor({ state: "attached" });
   if ((await mode.inputValue()) !== "ask") throw new Error("a new session does not start in Ask");
   await openSettings(page);
-  const provider = page.getByLabel("Auto mode");
+  const provider = page.getByLabel("Decision model");
   if ((await provider.inputValue()) !== "") throw new Error("a provider was chosen for the user");
   await provider.selectOption({ label: "Gemini Decision 2" });
-  await page.getByText("Auto mode is on").waitFor();
+  await page.getByText("Decision model is on").waitFor();
   await shot("60-auto-settings");
   await page.getByRole("link", { name: "Back" }).click();
+  await page.getByLabel("Agent").selectOption("echo");
   await auto.and(page.locator(":enabled")).waitFor({ state: "attached" });
   await shot("60-auto-new-session");
-  step("Auto is off until a provider is chosen");
+  step("Auto needs a decision model, but not for Claude Code");
 
-  await page.getByLabel("Agent").selectOption("echo");
   await mode.selectOption("auto");
   await page.getByLabel("First message").fill("Write the first file");
   await page.getByLabel("First message").press("Enter");
@@ -51,4 +55,7 @@ export default async function ({ page, url, shot, step }) {
   await sessionMenu(page, "Delete…");
   await page.getByRole("dialog").getByRole("button", { name: /^Delete/ }).click();
   await page.getByRole("heading", { name: "What should the agent work on?" }).waitFor({ timeout: 60000 });
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector("[aria-label=Mode]")?.value === "yolo");
+  step("the next session starts in the mode used last");
 }

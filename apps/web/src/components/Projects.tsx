@@ -253,7 +253,7 @@ export function AgentFields({ label, value, agents, onChange }: { label: string;
   const at = useShared();
   const known = useQuery({ queryKey: at.key("harness-options"), queryFn: () => at.get<HarnessOptions>("/harness-options") }).data;
   const options = known?.[value.harness];
-  const modes = useModes(options?.modes?.availableModes);
+  const modes = useModes(value.harness, options?.modes?.availableModes);
   return (
     <div>
       <p className="mb-1.5 text-label">{label}</p>

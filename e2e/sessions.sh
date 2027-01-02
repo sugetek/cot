@@ -356,7 +356,7 @@ section "Auto mode, with a fake Gemini"
 check "alice connects a Gemini key" bash -c "echo $GMKEY | runuser -u alice -- cot auth set-token gemini"
 if browse auto; then ok "Auto mode allows what is safe and asks about the rest"; else bad "Auto mode allows what is safe and asks about the rest"; fi
 runuser -u alice -- cot auth rm gemini >/dev/null
-check "without the key, Auto mode is off" bash -c "runuser -u alice -- curl -s http://$WEB/api/v1/auto-mode | grep -q '\"available\": *false'"
+check "without the key, nobody judges" bash -c "runuser -u alice -- curl -s http://$WEB/api/v1/auto-mode | grep -q '\"available\": *false'"
 
 section "secrets and the startup script"
 write() { local u=$1 m=$2 p=$3; shift 3; runuser -u "$u" -- curl -s -o /dev/null -w '%{http_code}' -X "$m" -H 'X-Cot-Request: 1' "http://$WEB/api/v1/$p" "$@"; }

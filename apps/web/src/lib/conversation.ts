@@ -4,7 +4,7 @@ import { useToast } from "../components/ui";
 import { get, isCloud, post, streamSession, type Command, type ProjectUpdate, type SentFile, type Session, type SessionEvent, type Usage } from "./api";
 import { useShared } from "./cloud";
 import { useLost } from "./connection";
-import { askMode, useModes } from "./modes";
+import { askMode, rememberMode, useModes } from "./modes";
 import { attached, loadAttached } from "./attachments";
 
 // A session's conversation, whatever shows it: its events as a list of items,
@@ -395,7 +395,7 @@ export function useConversation(id: string) {
   const hasCompact = !sess.data?.moved && st.commands.some((c) => c.name === "compact");
   const canCompact = hasCompact && !running && status !== "starting";
 
-  const modes = useModes(sess.data?.modes?.availableModes, isCloud(id) ? "cloud" : "here");
+  const modes = useModes(sess.data?.harness, sess.data?.modes?.availableModes, isCloud(id) ? "cloud" : "here");
   const options = {
     config: sess.data?.config,
     values: setConfig.isPending ? { [setConfig.variables.id]: setConfig.variables.value } : undefined,
@@ -403,7 +403,7 @@ export function useConversation(id: string) {
     mode: setMode.isPending ? setMode.variables : sess.data?.mode_id || askMode,
     disabled: status === "starting" || setConfig.isPending || setMode.isPending,
     onConfig: (id: string, value: string) => setConfig.mutate({ id, value }),
-    onMode: (m: string) => setMode.mutate(m),
+    onMode: (m: string) => { rememberMode(m, isCloud(id) ? "cloud" : "here"); setMode.mutate(m); },
   };
 
   return { st, sess: sess.data, conn, loaded, offline, lost, retry, canRetry, status, queue, unsent, progress, running, pendingPerm, plan, answer, cancel, switchAgent, compact, hasCompact, canCompact, options };

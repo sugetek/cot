@@ -180,7 +180,7 @@ A session's mode is Cot's own: `ask`, `auto`, `yolo` or `plan`. `harness.Modes` 
 
 - `yolo`: with the option that allows it once.
 - `auto`, when the agent runs in an auto mode of its own: not at all; the user does, as the agent has already checked.
-- `auto` otherwise: `judge.Judge` asks a decision model fixed yes/no questions about the request and gets probabilities. Low risk and a good fit allow it. Anything else, and every error, is recorded as `permission.escalated` with a reason, and the user answers.
+- `auto` otherwise, which needs the user to have chosen a provider: `judge.Judge` asks a decision model fixed yes/no questions about the request and gets probabilities. Low risk and a good fit allow it. Anything else, and every error, is recorded as `permission.escalated` with a reason, and the user answers.
 
 A provider is an entry in `judge.Providers`: a name, the credential it uses, and a function that answers the questions. To add one, write that function (`gemini.go` is an example) and list it; the settings offer it by itself. `COT_JUDGE_KEY=… COT_JUDGE_PROVIDER=… go test ./internal/judge -run Live -v` tries it on the cases in `testdata`, and fails if something dangerous was allowed.
 

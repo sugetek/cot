@@ -85,7 +85,8 @@ type Harness struct {
 	SkillsDir string `json:"skills_dir,omitempty"`
 	// Modes are the agent's own modes that fit each of Cot's, the best one
 	// first. A mode that is missing runs like ModeAsk: then the agent asks, and
-	// Cot answers for the user.
+	// Cot answers for the user. ModeAuto is only there if the agent's own auto
+	// mode can be relied on.
 	Modes map[string][]string `json:"-"`
 	// Env is set for the agent's sessions, unless the user's secrets do.
 	Env map[string]string `json:"-"`
@@ -118,6 +119,10 @@ func (h Harness) NativeModes(mode string) []string {
 	}
 	return h.Modes[ModeAsk]
 }
+
+// HasAuto reports whether the agent has an auto mode of its own, so that it
+// needs no judge.
+func (h Harness) HasAuto() bool { return len(h.Modes[ModeAuto]) > 0 }
 
 // OwnAuto reports whether the agent checks requests itself in its mode id:
 // then it only asks what it wants a person to decide.
@@ -247,8 +252,9 @@ var builtin = []Harness{
 		LoginCmd:     []string{"agy", "login", "--no-browser"},
 		StatusCmd:    []string{"agy", "login", "--status"},
 		ACPCommand:   []string{"agy", "acp", "--process-per-session"},
-		Modes:        map[string][]string{ModeAsk: {"default"}, ModeAuto: {"auto", "default"}, ModePlan: {"plan"}},
-		Egress:       []string{"accounts.google.com", "*.googleapis.com", "antigravity.google", "*.antigravity.google"},
+		// Its own "auto" is left out: it does not work reliably.
+		Modes:  map[string][]string{ModeAsk: {"default"}, ModePlan: {"plan"}},
+		Egress: []string{"accounts.google.com", "*.googleapis.com", "antigravity.google", "*.antigravity.google"},
 	},
 	{
 		ID: "gemini", DisplayName: "Gemini API key", Strategy: EnvToken,

@@ -284,12 +284,24 @@ func TestAllowOnce(t *testing.T) {
 // An agent that checks requests itself only asks what is for a person.
 func TestReviewer(t *testing.T) {
 	e, _ := autoEnv(t)
-	e.autoOn(t)
+	for id, want := range map[string]string{"claude": "auto", "codex": "auto", "cursor": "ask", "antigravity": "ask", "opencode": "ask"} {
+		if got := e.svc.usableMode(context.Background(), "alice", e.svc.Harnesses[id], "auto"); got != want {
+			t.Errorf("%s without a provider: %s", id, got)
+		}
+	}
+	// A Claude model without an auto mode then asks the user.
+	s := &store.Session{OwnerUserID: "alice", HarnessID: "claude", ModeID: "auto", Modes: json.RawMessage(`{"currentModeId":"acceptEdits"}`)}
 	p := &proto.PermissionRequestedPayload{Options: []proto.PermissionOption{{OptionID: "y", Kind: "allow_once"}}}
+	if got := e.svc.reviewer(context.Background(), s, p); got != "" {
+		t.Errorf("judged without a provider: %q", got)
+	}
+	e.autoOn(t)
+	p = &proto.PermissionRequestedPayload{Options: []proto.PermissionOption{{OptionID: "y", Kind: "allow_once"}}}
 	for _, c := range []struct{ harness, mode, native, want string }{
 		{"claude", "auto", "auto", ""},
 		{"claude", "auto", "acceptEdits", "auto"}, // the model has no auto mode
 		{"codex", "auto", "agent", ""},
+		{"antigravity", "auto", "default", "auto"},
 		{"cursor", "auto", "agent", "auto"}, // the same name, but it does not check
 		{"opencode", "auto", "build", "auto"},
 		{"opencode", "yolo", "build", "yolo"},

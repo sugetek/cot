@@ -15,14 +15,22 @@ export function useAutoMode(side?: Side) {
 }
 
 // The modes to choose from. offered are the agent's own, if they are known:
-// some can also plan first.
-export function useModes(offered?: Mode[], side?: Side): Mode[] {
-  const auto = useAutoMode(side)?.available;
+// some can also plan first. Without an auto mode of its own, the agent needs a
+// decision model for Auto.
+export function useModes(agent?: string, offered?: Mode[], side?: Side): Mode[] {
+  const by = useAutoMode(side);
+  const auto = !by || by.available || !!by.agents?.includes(agent ?? "");
   const computer = useLocal() && !useShared(side).cloud;
   return [
     { id: "ask", name: names.ask, description: "Asks before edits and commands." },
-    { id: "auto", name: auto ? names.auto : "Auto (off)", description: auto ? "Allows safe steps and asks about the rest." : "Turn it on under Settings → General.", off: !auto },
+    { id: "auto", name: auto ? names.auto : "Auto (off)", description: auto ? "Allows safe steps and asks about the rest." : "Needs a decision model: Settings → General.", off: !auto },
     { id: "yolo", name: names.yolo, description: computer ? "Allows everything, without a sandbox." : "Allows everything." },
     ...(offered?.some((m) => m.id === "plan") ? [{ id: "plan", name: names.plan, description: "Plans before it changes anything." }] : []),
   ];
 }
+
+// The mode used last, which the next session starts in. This computer has its
+// own: what is fine in a sandbox may not be here.
+const last = (side: Side) => `cot.mode.${side}`;
+export const lastMode = (side: Side) => localStorage.getItem(last(side)) || askMode;
+export const rememberMode = (mode: string, side: Side) => localStorage.setItem(last(side), mode);

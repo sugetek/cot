@@ -6,7 +6,7 @@ import { defaultEnvironment, installable, isCloud, post, type AuthStatus, type E
 import { useCloud, useCloudTrouble, useShared, type Side } from "./cloud";
 import { useDraft } from "./draft";
 import { useUIConfig } from "./hooks";
-import { askMode, useModes } from "./modes";
+import { askMode, lastMode, rememberMode, useModes } from "./modes";
 import { attached, useAttachments } from "./attachments";
 
 // Starting a session: what can be picked, what was picked last time, and the
@@ -89,17 +89,20 @@ export function useNewSession() {
   }, [env, again]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (again?.prompt) setPrompt(again.prompt); }, [again]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The agent's options are known after its first session. Model and effort
-  // start as last used; the permission mode does not.
+  // The agent's options are known after its first session. They and
+  // the permission mode start as last used.
   const known = useQuery({ queryKey: at.key("harness-options"), queryFn: () => at.get<HarnessOptions>("/harness-options"), staleTime: 0, enabled: asks });
   const options = agent && known.data?.[agent.id];
   const [config, setConfig] = useState<Record<string, string>>({});
-  const [mode, setMode] = useState(askMode);
-  const modes = useModes(options?.modes?.availableModes, at.cloud ? "cloud" : "here");
+  const [modePick, setMode] = useState(askMode);
+  const modes = useModes(agent?.id, options?.modes?.availableModes, at.cloud ? "cloud" : "here");
   useEffect(() => {
     const same = again && agent?.id === again.harness;
-    setConfig(same ? again.config ?? {} : {}); setMode(again?.mode ?? askMode);
+    setConfig(same ? again.config ?? {} : {});
   }, [agent?.id, side, again]);
+  useEffect(() => setMode(again?.mode ?? lastMode(at.cloud ? "cloud" : "here")), [at.cloud, again]);
+  // Not every agent has every mode; the pick stays for one that does.
+  const mode = modes.some((m) => m.id === modePick && !m.off) ? modePick : askMode;
 
   const ready = asks && (local ? !!folder.trim() : !!env) && !!agent && connected(agent);
 
@@ -123,6 +126,7 @@ export function useNewSession() {
         remember.set(`repos.${env}`, JSON.stringify(repos));
       }
       remember.set("agent", agent!.id);
+      rememberMode(modePick, at.cloud ? "cloud" : "here");
       if (both) remember.set("side", side);
       qc.setQueryData(["session", s.id], s);
       qc.invalidateQueries({ queryKey: ["sessions"] });

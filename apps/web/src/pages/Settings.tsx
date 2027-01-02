@@ -142,8 +142,8 @@ function Row({ label, hint, children }: { label: string; hint?: ReactNode; child
   );
 }
 
-// Who checks what agents ask for in Auto mode. Nobody does until the user
-// chooses, as their messages and commands go to that company.
+// Who checks what agents without an auto mode of their own ask for in Auto
+// mode. Nobody does until the user chooses, as their messages and commands go to that company.
 function AutoModeRow() {
   const qc = useQueryClient();
   const toast = useToast();
@@ -151,16 +151,16 @@ function AutoModeRow() {
   const auto = useAutoMode("here");
   const save = useMutation({
     mutationFn: (provider: string) => put<AutoMode>("/auto-mode", { provider }),
-    onSuccess: (m) => { qc.setQueryData(["auto-mode"], m); toast(m.provider ? "Auto mode is on" : "Auto mode is off"); },
+    onSuccess: (m) => { qc.setQueryData(["auto-mode"], m); toast(m.provider ? "Decision model is on" : "Decision model is off"); },
     onError: (e) => toast((e as Error).message, "error"),
   });
   if (!auto) return null;
   const lacking = auto.providers.find((p) => !p.connected && (p.id === auto.provider || !auto.providers.some((x) => x.connected)));
   return (
-    <Row label="Auto mode" hint={lacking
-      ? <>Needs your {lacking.credential_name}. {local ? <Link className={textLinkCls} to={settingsLink("secrets")}>Save it as {lacking.key_name}</Link> : <Link className={textLinkCls} to={settingsLink("credentials")}>Add it</Link>}</>
-      : "This model sees your messages and what agents want to do."}>
-      <select aria-label="Auto mode" className={pillSelectCls} disabled={save.isPending} value={save.isPending ? save.variables : auto.provider} onChange={(e) => save.mutate(e.target.value)}>
+    <Row label="Decision model" hint={lacking
+      ? <>Gives Cursor, Antigravity and OpenCode Auto mode. Needs your {lacking.credential_name}. {local ? <Link className={textLinkCls} to={settingsLink("secrets")}>Save it as {lacking.key_name}</Link> : <Link className={textLinkCls} to={settingsLink("credentials")}>Add it</Link>}</>
+      : "Gives Cursor, Antigravity and OpenCode Auto mode. Sees messages and commands."}>
+      <select aria-label="Decision model" className={pillSelectCls} disabled={save.isPending} value={save.isPending ? save.variables : auto.provider} onChange={(e) => save.mutate(e.target.value)}>
         <option value="">Off</option>
         {auto.providers.map((p) => <option key={p.id} value={p.id} disabled={!p.connected}>{p.name}</option>)}
       </select>

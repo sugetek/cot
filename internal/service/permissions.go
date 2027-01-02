@@ -22,18 +22,22 @@ import (
 //   - ask: nothing; the user answers.
 //   - auto: an agent with an auto mode of its own checks its requests itself,
 //     and what it still asks is for the user. For the others, a decision model
-//     judges each request (package judge). Cot only ever allows: what the model
-//     is not sure about, and every error, goes to the user.
+//     judges each request (package judge), and without one they have no auto
+//     mode. Cot only ever allows: what the model is not sure about, and every
+//     error, goes to the user.
 //   - yolo: everything is allowed.
 //
 // Plans, and changes that outlive the session, always go to the user.
 
-// AutoMode is a user's choice of who judges requests in Auto mode.
+// AutoMode is a user's choice of who judges the requests of agents without an
+// auto mode of their own.
 type AutoMode struct {
-	Provider string `json:"provider"` // "" turns Auto mode off
-	// Available says whether sessions can use Auto mode now: a provider is
-	// chosen, and its key is there.
-	Available bool           `json:"available"`
+	Provider string `json:"provider"` // "" for nobody
+	// Available says whether the provider can judge now: one is chosen, and its
+	// key is there.
+	Available bool `json:"available"`
+	// Agents have their own auto mode, and need no provider.
+	Agents    []string       `json:"agents"`
 	Providers []AutoProvider `json:"providers"`
 }
 
@@ -88,7 +92,12 @@ func (s *Service) GetAutoMode(ctx context.Context, actor *store.User) (*AutoMode
 	if err != nil {
 		return nil, err
 	}
-	m := &AutoMode{Providers: []AutoProvider{}}
+	m := &AutoMode{Agents: []string{}, Providers: []AutoProvider{}}
+	for _, h := range s.Harnesses.List() {
+		if h.HasAuto() {
+			m.Agents = append(m.Agents, h.ID)
+		}
+	}
 	for _, p := range s.judges() {
 		h := s.Harnesses[p.Credential]
 		a := AutoProvider{Provider: p, CredentialName: h.DisplayName, KeyName: h.TokenEnv, Connected: s.judgeKey(ctx, actor.ID, p) != ""}
@@ -100,8 +109,8 @@ func (s *Service) GetAutoMode(ctx context.Context, actor *store.User) (*AutoMode
 	return m, nil
 }
 
-// SetAutoMode chooses the actor's provider; "" turns Auto mode off. Sessions
-// that are in it ask from then on.
+// SetAutoMode chooses the actor's provider; "" is nobody. Sessions that need
+// one in Auto mode ask from then on.
 func (s *Service) SetAutoMode(ctx context.Context, actor *store.User, provider string) (*AutoMode, error) {
 	m, err := s.GetAutoMode(ctx, actor)
 	if err != nil {
@@ -125,7 +134,9 @@ func (s *Service) SetAutoMode(ctx context.Context, actor *store.User, provider s
 	return s.GetAutoMode(ctx, actor)
 }
 
-const autoOff = "Auto mode is off. Choose who checks requests under Settings → General"
+func autoOff(h harness.Harness) string {
+	return h.DisplayName + " needs a decision model for Auto mode. Choose one under Settings → General"
+}
 
 // usableMode is the mode a session of owner with agent h runs in when it
 // should be in mode: ask takes the place of one that is not available.
@@ -134,7 +145,7 @@ func (s *Service) usableMode(ctx context.Context, owner string, h harness.Harnes
 	if mode == harness.ModePlan && len(h.Modes[mode]) == 0 {
 		return harness.ModeAsk
 	}
-	if mode == harness.ModeAuto {
+	if mode == harness.ModeAuto && !h.HasAuto() {
 		if _, _, ok := s.autoJudge(ctx, owner); !ok {
 			return harness.ModeAsk
 		}
@@ -148,7 +159,7 @@ func (s *Service) startMode(ctx context.Context, e *store.Session, h harness.Har
 	mode := s.usableMode(ctx, e.OwnerUserID, h, e.ModeID)
 	if mode != e.ModeID {
 		if harness.Mode(e.ModeID) == harness.ModeAuto {
-			s.record(ctx, e.ID, proto.KindSystemNotice, proto.TextPayload{Text: autoOff + ". This session asks you instead.", Level: "warn"})
+			s.record(ctx, e.ID, proto.KindSystemNotice, proto.TextPayload{Text: autoOff(h) + ". This session asks you instead.", Level: "warn"})
 		}
 		_ = s.Store.UpdateSession(ctx, e.ID, store.SessionUpdate{ModeID: &mode})
 		e.ModeID = mode
@@ -172,7 +183,7 @@ func (s *Service) SetMode(ctx context.Context, actor *store.User, id, mode strin
 	}
 	if s.usableMode(ctx, e.OwnerUserID, h, mode) != mode {
 		if mode == harness.ModeAuto {
-			return invalid("%s", autoOff)
+			return invalid("%s", autoOff(h))
 		}
 		return invalid("%s has no such mode", h.DisplayName)
 	}
@@ -216,7 +227,7 @@ func (s *Service) agentMode(ctx context.Context, sessionID string, p proto.ModeP
 	if usable == mode {
 		return
 	}
-	s.record(ctx, sessionID, proto.KindSystemNotice, proto.TextPayload{Text: autoOff + ". This session asks you instead.", Level: "warn"})
+	s.record(ctx, sessionID, proto.KindSystemNotice, proto.TextPayload{Text: autoOff(h) + ". This session asks you instead.", Level: "warn"})
 	if x, err := s.Store.GetSandboxByID(ctx, e.SandboxID); err == nil {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
