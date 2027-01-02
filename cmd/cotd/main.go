@@ -272,7 +272,7 @@ func run(log *slog.Logger, cfg config) error {
 		Store:   st, Runner: runners, Pool: runners, RunnerID: pool.LocalID, Harnesses: harnesses,
 		Audit: &audit.Log{Store: st, Log: log}, Defaults: cfg.defaults, Log: log, NoSandboxes: cfg.noLocal, BaseImage: cfg.baseImage, Version: version,
 		// Overridden only by the end-to-end tests.
-		GitHub: github.Client{BaseURL: os.Getenv("COT_GITHUB_API")},
+		GitHub: github.Client{BaseURL: os.Getenv("COT_GITHUB_API"), WebURL: os.Getenv("COT_GITHUB_WEB")},
 	}
 	if cfg.local {
 		svc.KnownServers = strings.Fields(os.Getenv("COT_SERVERS")) // from the desktop app
@@ -423,6 +423,22 @@ func run(log *slog.Logger, cfg config) error {
 		}
 	}()
 
+	// Keep GitHub App installation tokens fresh in running sandboxes' egress proxies.
+	if !cfg.local {
+		go func() {
+			t := time.NewTicker(service.GitHubAppRefreshEvery)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					svc.RefreshGitHubAppTokens(ctx)
+				}
+			}
+		}()
+	}
+
 	// Start the automations that are due, at the start of each minute.
 	go func() {
 		for {
@@ -467,7 +483,7 @@ func run(log *slog.Logger, cfg config) error {
 	if cfg.local {
 		localAuth = &auth.Local{UID: os.Getuid()}
 	}
-	apiHandler, hooks := apiSrv.Handler(), apiSrv.HooksHandler()
+	apiHandler, hooks, ghApp := apiSrv.Handler(), apiSrv.HooksHandler(), apiSrv.GitHubAppHandler()
 	srv := &http.Server{
 		Handler:           apiHandler,
 		ConnContext:       auth.ConnContext,
@@ -488,10 +504,10 @@ func run(log *slog.Logger, cfg config) error {
 		if err != nil {
 			return err
 		}
-		wc := web.Config{API: apiHandler, Hooks: hooks, Hosts: cfg.webHosts, Port: web.PortOf(wl.Addr().String()), PreviewPorts: previews.Ports}
+		wc := web.Config{API: apiHandler, Hooks: hooks, GitHubApp: ghApp, Hosts: cfg.webHosts, Port: web.PortOf(wl.Addr().String()), PreviewPorts: previews.Ports}
 		webSrv = &http.Server{ConnContext: auth.TCPConnContext, ReadHeaderTimeout: 10 * time.Second}
 		if cfg.local {
-			wc.Local, wc.Hooks, wc.Auth = true, nil, localAuth.Handler()
+			wc.Local, wc.Hooks, wc.GitHubApp, wc.Auth = true, nil, nil, localAuth.Handler()
 			webSrv.Handler, webSrv.ConnContext = localAuth.Identify(web.Handler(wc)), nil
 			apiSrv.OpenURL = func() string { return "http://" + wl.Addr().String() + localAuth.Path() }
 		} else {
@@ -514,7 +530,7 @@ func run(log *slog.Logger, cfg config) error {
 		svc.Previews = previews
 	}
 	if cfg.publicListen != "" {
-		if err := servePublic(ctx, log, cfg, st, svc, apiHandler, hooks); err != nil {
+		if err := servePublic(ctx, log, cfg, st, svc, apiHandler, hooks, ghApp); err != nil {
 			return err
 		}
 	}
@@ -528,7 +544,7 @@ func run(log *slog.Logger, cfg config) error {
 			tc := tailnet.Config{
 				Hostname: cfg.tailscale, Dir: filepath.Join(cfg.dataDir, "tailscale"), Log: log,
 				Handler: func(hosts []string) http.Handler {
-					return web.Handler(web.Config{API: apiHandler, Hooks: hooks, Hosts: append(hosts, cfg.webHosts...), PreviewPorts: previews.Ports})
+					return web.Handler(web.Config{API: apiHandler, Hooks: hooks, GitHubApp: ghApp, Hosts: append(hosts, cfg.webHosts...), PreviewPorts: previews.Ports})
 				},
 				PreviewPorts: previews.Ports(),
 				Preview: func(port int, hosts []string) http.Handler {
@@ -619,7 +635,7 @@ func servePreviews(ctx context.Context, log *slog.Logger, cfg config, previews *
 
 // servePublic serves Cot to a TLS proxy, for people outside the tailnet.
 // Only a Google sign-in identifies callers there.
-func servePublic(ctx context.Context, log *slog.Logger, cfg config, st *store.Store, svc *service.Service, apiHandler, hooks http.Handler) error {
+func servePublic(ctx context.Context, log *slog.Logger, cfg config, st *store.Store, svc *service.Service, apiHandler, hooks, ghApp http.Handler) error {
 	if cfg.publicURL == "" || cfg.googleID == "" {
 		return errors.New("--public-listen needs --public-url and --google-client-id: outside the tailnet, people sign in with Google")
 	}
@@ -640,7 +656,7 @@ func servePublic(ctx context.Context, log *slog.Logger, cfg config, st *store.St
 		return err
 	}
 	srv := &http.Server{
-		Handler:           signin.Identify(web.Handler(web.Config{API: apiHandler, Hooks: hooks, Auth: signin.Handler(), Hosts: []string{u.Host}})),
+		Handler:           signin.Identify(web.Handler(web.Config{API: apiHandler, Hooks: hooks, GitHubApp: ghApp, Auth: signin.Handler(), Hosts: []string{u.Host}})),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {

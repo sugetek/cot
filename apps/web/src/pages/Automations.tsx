@@ -477,18 +477,43 @@ function HookSetup({ a }: { a: Automation }) {
           {service} cannot reach Cot yet. Start cotd with <code className={codeCls}>--tailscale-funnel</code> or, behind a proxy, <code className={codeCls}>--hooks-url</code>.
         </Caution>
       ) : a.trigger === "github" ? (
-        <ol className="list-decimal space-y-2.5 pl-5">
-          <li>In the repository or organization on GitHub, open Settings → Webhooks → Add webhook.</li>
-          <li className="space-y-1">Payload URL: <Copyable text={hook.url} label="Payload URL" /></li>
-          <li>Content type: <code className={codeCls}>application/json</code></li>
-          <li className="space-y-1">
-            Secret:{" "}
-            {secret ? <Copyable text={secret} label="Secret" />
-              : <Button type="button" size="sm" busy={show.isPending} onClick={() => show.mutate()}>Show secret</Button>}
-            <ErrorText error={show.error} />
-          </li>
-          <li>Events: choose <i>Let me select individual events</i> and tick {[...new Set((a.trigger_config.github?.events ?? []).map((e) => githubNames[e.split(".")[0]]))].join(", ")}.</li>
-        </ol>
+        <>
+          {hook.via_app && (
+            <p className="text-ink-soft">
+              Events from {hook.app_account || "your organization"} arrive through the GitHub App. No repository webhook is needed.
+            </p>
+          )}
+          {hook.via_app ? (
+            <details>
+              <summary className="cursor-pointer text-caption text-ink-soft phone:min-h-11">Connect another repository manually</summary>
+              <ol className="mt-3 list-decimal space-y-2.5 pl-5">
+                <li>In the repository or organization on GitHub, open Settings → Webhooks → Add webhook.</li>
+                <li className="space-y-1">Payload URL: <Copyable text={hook.url} label="Payload URL" /></li>
+                <li>Content type: <code className={codeCls}>application/json</code></li>
+                <li className="space-y-1">
+                  Secret:{" "}
+                  {secret ? <Copyable text={secret} label="Secret" />
+                    : <Button type="button" size="sm" busy={show.isPending} onClick={() => show.mutate()}>Show secret</Button>}
+                  <ErrorText error={show.error} />
+                </li>
+                <li>Events: choose <i>Let me select individual events</i> and tick {[...new Set((a.trigger_config.github?.events ?? []).map((e) => githubNames[e.split(".")[0]]))].join(", ")}.</li>
+              </ol>
+            </details>
+          ) : (
+            <ol className="list-decimal space-y-2.5 pl-5">
+              <li>In the repository or organization on GitHub, open Settings → Webhooks → Add webhook.</li>
+              <li className="space-y-1">Payload URL: <Copyable text={hook.url} label="Payload URL" /></li>
+              <li>Content type: <code className={codeCls}>application/json</code></li>
+              <li className="space-y-1">
+                Secret:{" "}
+                {secret ? <Copyable text={secret} label="Secret" />
+                  : <Button type="button" size="sm" busy={show.isPending} onClick={() => show.mutate()}>Show secret</Button>}
+                <ErrorText error={show.error} />
+              </li>
+              <li>Events: choose <i>Let me select individual events</i> and tick {[...new Set((a.trigger_config.github?.events ?? []).map((e) => githubNames[e.split(".")[0]]))].join(", ")}.</li>
+            </ol>
+          )}
+        </>
       ) : (
         <ol className="list-decimal space-y-2.5 pl-5">
           <li className="space-y-1">In your Slack app, turn on Event Subscriptions for the bot event <code className={codeCls}>app_mention</code>, with this Request URL:

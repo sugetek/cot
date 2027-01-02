@@ -45,11 +45,12 @@ const (
 	SkillsShared  Action = "skills.shared"  // set and delete skills that everyone gets
 	MCPShared     Action = "mcp.shared"     // set and delete MCP servers that everyone gets
 
-	UserManage   Action = "user.manage"
-	RunnerManage Action = "runner.manage" // invite, remove and open remote runners
-	AuditRead    Action = "audit.read"
-	SystemUpdate Action = "system.update" // see and install new releases of Cot
-	SelfRead     Action = "self.read"
+	UserManage      Action = "user.manage"
+	RunnerManage    Action = "runner.manage" // invite, remove and open remote runners
+	GitHubAppManage Action = "github_app.manage"
+	AuditRead       Action = "audit.read"
+	SystemUpdate    Action = "system.update" // see and install new releases of Cot
+	SelfRead        Action = "self.read"
 )
 
 // Resource is what an action targets.
@@ -91,7 +92,7 @@ func Can(u *store.User, a Action, r Resource) error {
 			return nil
 		}
 		return deny("only the owner may do this")
-	case SecretsShared, SkillsShared, MCPShared, UserManage, RunnerManage, AuditRead, SystemUpdate:
+	case SecretsShared, SkillsShared, MCPShared, UserManage, RunnerManage, GitHubAppManage, AuditRead, SystemUpdate:
 		if admin {
 			return nil
 		}

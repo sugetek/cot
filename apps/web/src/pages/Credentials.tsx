@@ -16,6 +16,9 @@ const broken = (c: Conn) => c.status === "expired" || c.status === "error";
 
 // One line: whose it is and whether it works.
 function meta(h: AuthStatus, c: Conn) {
+  if (c.strategy === "github_app") {
+    return c.account_label ? `${c.account_label} · organization app` : "Organization app";
+  }
   const fix = "Reconnect it";
   const parts = [c.account_label];
   if (c.status === "expired") parts.push(`${fix} to keep using it`);
@@ -87,7 +90,9 @@ function Row({ h, c, signIn, replace }: { h: AuthStatus; c: Conn; signIn: () => 
       </div>
       {/* Only a broken one asks for it; otherwise it waits in the menu. */}
       {broken(c) && <Button size="sm" variant="primary" onClick={h.login_cmd ? signIn : replace}>Reconnect</Button>}
-      <RowMenu label={`More for ${h.display_name}`} items={[
+      <RowMenu label={`More for ${h.display_name}`} items={c.strategy === "github_app" ? [
+        { label: "Use personal token…", run: replace },
+      ] : [
         !broken(c) && { label: "Reconnect", run: h.login_cmd ? signIn : replace },
         h.checkable && { label: "Check again", disabled: check.isPending, run: () => check.mutate() },
         tokenBased && !!h.login_cmd && { label: "Replace token…", run: replace },

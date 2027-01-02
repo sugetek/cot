@@ -19,7 +19,16 @@ import (
 // Client calls the API. Tokens are passed per call and only sent to BaseURL.
 type Client struct {
 	BaseURL string // default https://api.github.com
+	WebURL  string // default https://github.com
 	HTTP    *http.Client
+}
+
+// Web returns GitHub's web origin without a trailing slash.
+func (c *Client) Web() string {
+	if c.WebURL != "" {
+		return strings.TrimSuffix(c.WebURL, "/")
+	}
+	return "https://github.com"
 }
 
 // Error is an API error response.

@@ -37,6 +37,13 @@ func TestPlaceholder(t *testing.T) {
 	if p := Placeholder(key, "x", "abc_def-ghi"); !strings.HasPrefix(p, "cotph") {
 		t.Fatalf("unknown key: %q", p)
 	}
+	sp := StablePlaceholder(key, "sbx-1/gh-app", "ghs_")
+	if !strings.HasPrefix(sp, "ghs_cotph") || len(sp) != 40 {
+		t.Fatalf("stable placeholder: %q", sp)
+	}
+	if StablePlaceholder(key, "sbx-1/gh-app", "ghs_") != sp || StablePlaceholder(key, "sbx-2/gh-app", "ghs_") == sp {
+		t.Fatal("stable placeholder not deterministic per sandbox")
+	}
 }
 
 // TestIntercept checks that a sandbox's placeholder becomes the secret on

@@ -95,6 +95,8 @@ type HookView struct {
 	URL         string `json:"url"`
 	HasSecret   bool   `json:"has_secret"`
 	HasBotToken bool   `json:"has_bot_token,omitempty"`
+	ViaApp      bool   `json:"via_app,omitempty"`
+	AppAccount  string `json:"app_account,omitempty"`
 }
 
 var slackID = regexp.MustCompile(`^[A-Z0-9]{2,20}$`)
@@ -216,7 +218,7 @@ func (s *Service) openHook(a *store.Automation) (hookSecrets, error) {
 	return sec, json.Unmarshal([]byte(v), &sec)
 }
 
-func (s *Service) hookView(a *store.Automation) *HookView {
+func (s *Service) hookView(ctx context.Context, a *store.Automation) *HookView {
 	if a.HookID == "" {
 		return nil
 	}
@@ -228,6 +230,12 @@ func (s *Service) hookView(a *store.Automation) *HookView {
 	}
 	if sec, err := s.openHook(a); err == nil {
 		v.HasSecret, v.HasBotToken = sec.Secret != "", sec.BotToken != ""
+	}
+	if a.Trigger == TriggerGitHub && s.githubAppWebhookURL() != "" {
+		if app, err := s.Store.GetGitHubApp(ctx); err == nil && app.InstallationID > 0 && len(app.WebhookSecret) > 0 {
+			v.ViaApp = true
+			v.AppAccount = app.AccountLogin
+		}
 	}
 	return v
 }
@@ -552,6 +560,101 @@ func (s *Service) githubHook(ctx context.Context, a *store.Automation, sec hookS
 		return hookReply(http.StatusAccepted, "ignored: "+why)
 	}
 	return s.startFromHook(ctx, a, "gh:"+h.Get("X-GitHub-Delivery"), ev)
+}
+
+// GitHubAppHook handles an event delivered to /hooks/github-app by the
+// organization GitHub App, verifying the App's webhook signature and fanning
+// the event out to every matching enabled GitHub automation.
+func (s *Service) GitHubAppHook(ctx context.Context, h http.Header, body []byte) HookReply {
+	app, err := s.Store.GetGitHubApp(ctx)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && len(app.WebhookSecret) == 0) {
+		return hookReply(http.StatusNotFound, "no GitHub App webhook is configured")
+	}
+	if err != nil {
+		return hookReply(http.StatusInternalServerError, "Cot could not read the GitHub App configuration")
+	}
+	secret, err := s.Secrets.Open(githubAppWebhookLabel, app.WebhookSecret)
+	if err != nil {
+		s.Log.Error("github-app hook: open secret", "err", err)
+		return hookReply(http.StatusServiceUnavailable, "Cot cannot read the GitHub App webhook secret; see cotd's log")
+	}
+	sig, ok := strings.CutPrefix(h.Get("X-Hub-Signature-256"), "sha256=")
+	if !ok || !validMAC(secret, body, sig) {
+		s.Log.Info("github-app hook: bad signature")
+		return hookReply(http.StatusUnauthorized, "the signature does not match the GitHub App webhook secret")
+	}
+	kind := h.Get("X-GitHub-Event")
+	if kind == "ping" {
+		return hookReply(http.StatusOK, "pong")
+	}
+	if kind == "installation" {
+		var instEv struct {
+			Action       string `json:"action"`
+			Installation struct {
+				ID int64 `json:"id"`
+			} `json:"installation"`
+		}
+		if err := json.Unmarshal(body, &instEv); err != nil {
+			return hookReply(http.StatusBadRequest, "the payload is not JSON")
+		}
+		if instEv.Action == "deleted" && instEv.Installation.ID > 0 && instEv.Installation.ID == app.InstallationID {
+			app.InstallationID = 0
+			_ = s.Store.PutGitHubApp(ctx, app)
+			s.ghApp.clearToken()
+			s.refreshGitHubAppSandboxes(ctx)
+			s.Audit.Record(ctx, "system", "github_app.uninstall", "github_app", fmt.Sprint(app.AppID), map[string]any{"installation_id": instEv.Installation.ID})
+			return hookReply(http.StatusOK, "installation removed")
+		}
+		return hookReply(http.StatusAccepted, "ignored: installation."+instEv.Action)
+	}
+	var p ghPayload
+	if err := json.Unmarshal(body, &p); err != nil {
+		return hookReply(http.StatusBadRequest, "the payload is not JSON; set the content type to application/json in GitHub")
+	}
+	var inst struct {
+		Installation *struct {
+			ID int64 `json:"id"`
+		} `json:"installation"`
+	}
+	_ = json.Unmarshal(body, &inst)
+	if app.InstallationID > 0 && inst.Installation != nil && inst.Installation.ID > 0 && inst.Installation.ID != app.InstallationID {
+		return hookReply(http.StatusAccepted, "ignored: event is for another GitHub App installation")
+	}
+	all, err := s.Store.ListGitHubAutomations(ctx)
+	if err != nil {
+		return hookReply(http.StatusInternalServerError, "Cot could not list automations")
+	}
+	delivery := "gh:" + h.Get("X-GitHub-Delivery")
+	started, already := 0, 0
+	for _, a := range all {
+		var cfg triggerConfig
+		_ = json.Unmarshal(a.TriggerConfig, &cfg)
+		if cfg.GitHub == nil {
+			continue
+		}
+		ev, _ := matchGitHub(cfg.GitHub, kind, &p)
+		if ev == nil {
+			continue
+		}
+		res := s.startFromHook(ctx, a, delivery, ev)
+		switch res.Status {
+		case http.StatusAccepted:
+			started++
+		case http.StatusOK:
+			already++
+		}
+	}
+	if started > 0 {
+		noun := "runs"
+		if started == 1 {
+			noun = "run"
+		}
+		return hookReply(http.StatusAccepted, fmt.Sprintf("started %d %s", started, noun))
+	}
+	if already > 0 {
+		return hookReply(http.StatusOK, "already taken")
+	}
+	return hookReply(http.StatusAccepted, "ignored: no automation matched")
 }
 
 // matchGitHub turns an event into a run, or says why it starts none.

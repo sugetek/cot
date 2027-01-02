@@ -10,7 +10,8 @@ import (
 func TestGuards(t *testing.T) {
 	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
 	hooks := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(202) })
-	h := Handler(Config{API: api, Hooks: hooks, Port: "7780", Hosts: []string{"devbox:7780"}})
+	ghApp := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(201) })
+	h := Handler(Config{API: api, Hooks: hooks, GitHubApp: ghApp, Port: "7780", Hosts: []string{"devbox:7780"}})
 	cases := []struct {
 		name, method, host, path string
 		hdr                      map[string]string
@@ -31,7 +32,10 @@ func TestGuards(t *testing.T) {
 		{"ui", "GET", "127.0.0.1:7780", "/sandboxes/x", nil, 200},
 		// GitHub and Slack post from their own hosts, through a proxy.
 		{"hook", "POST", "cot.example.com", "/hooks/h1", map[string]string{"Origin": "https://github.com"}, 202},
+		{"github app hook", "POST", "cot.example.com", "/hooks/github-app", map[string]string{"Origin": "https://github.com"}, 202},
 		{"api through the hook host", "POST", "cot.example.com", "/api/v1/sandboxes", map[string]string{RequestHeader: "1"}, 421},
+		{"github app callback", "GET", "devbox:7780", "/github-app/callback?code=x&state=y", map[string]string{"Sec-Fetch-Site": "cross-site"}, 201},
+		{"github app callback bad host", "GET", "evil.example:7780", "/github-app/callback?code=x&state=y", map[string]string{"Sec-Fetch-Site": "cross-site"}, 421},
 	}
 	for _, c := range cases {
 		r := httptest.NewRequest(c.method, "http://"+c.host+c.path, nil)

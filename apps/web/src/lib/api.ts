@@ -162,7 +162,7 @@ export type Automation = {
   trigger_config: { github?: GitHubTrigger; slack?: SlackTrigger };
   // Where GitHub or Slack sends events; url is empty while Cot has no public
   // address.
-  hook?: { url: string; has_secret: boolean; has_bot_token?: boolean };
+  hook?: { url: string; has_secret: boolean; has_bot_token?: boolean; via_app?: boolean; app_account?: string };
   schedule: string; // cron; empty for event triggers
   timezone: string;
   enabled: boolean;
@@ -176,6 +176,33 @@ export type Automation = {
 
 
 export type GitHubRepo = { full_name: string; private: boolean; default_branch: string; pushed_at: string };
+
+export type GitHubAppStatus = {
+  configured: boolean;
+  installed: boolean;
+  app_id?: number;
+  app_slug?: string;
+  app_name?: string;
+  bot_name?: string;
+  html_url?: string;
+  install_url?: string;
+  configure_url?: string;
+  account_login?: string;
+  account_type?: string;
+  installation_id?: number;
+  webhook_enabled?: boolean;
+  webhook_url?: string;
+  public_url?: string;
+  updated_by?: string;
+  updated_at?: string;
+};
+
+export type GitHubInstallation = {
+  id: number;
+  account: { login: string; type: string };
+  repository_selection: string;
+  html_url?: string;
+};
 // Either repo (owner/name or an https URL) or path (a folder in the sandbox).
 export type RepoPick = { repo?: string; path?: string; branch?: string };
 
@@ -249,7 +276,7 @@ export type Harness = {
 export const installable = (h: Harness) => !!h.acp_command?.length && h.strategy !== "none";
 
 export type AuthStatus = Harness & {
-  connection?: { status: string; account_label?: string; last_verified_at?: string; updated_at: string };
+  connection?: { strategy?: string; status: string; account_label?: string; last_verified_at?: string; updated_at: string };
   checkable?: boolean; // Cot can ask the provider whether the key works
   quota?: { pools: QuotaPool[]; updated_at: string }; // the plan limits the agent last reported
 };
