@@ -15,8 +15,9 @@ import { LinkRow } from "./Sheet";
 import { Tabs } from "./Tabs";
 
 // The phone layout: one screen at a time, each with one bar on top, tabs
-// under the first ones, and everything else in sheets from the bottom. It shares its parts, data and
-// addresses with the desktop layout, and none of its arrangement.
+// under the first ones, and everything else in sheets from the bottom. It
+// shares its parts, data and addresses with the desktop layout, and none of
+// its arrangement.
 export function PhoneApp() {
   usePhoneFrame();
   return (
