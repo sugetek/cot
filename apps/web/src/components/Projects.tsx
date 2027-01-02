@@ -6,7 +6,7 @@ import { sizeText } from "../lib/attachments";
 import { useShared } from "../lib/cloud";
 import type { Item, NewAutomation, ProjectChange } from "../lib/conversation";
 import { useMe } from "../lib/hooks";
-import { modeChoices } from "../lib/newSession";
+import { askMode, useModes } from "../lib/modes";
 import { projectBusy, projectNeeds, threadGroups, useProject, useProjectActions } from "../lib/projects";
 import { describe } from "../lib/schedule";
 import { usePhone } from "../phone/layout";
@@ -253,6 +253,7 @@ export function AgentFields({ label, value, agents, onChange }: { label: string;
   const at = useShared();
   const known = useQuery({ queryKey: at.key("harness-options"), queryFn: () => at.get<HarnessOptions>("/harness-options") }).data;
   const options = known?.[value.harness];
+  const modes = useModes(options?.modes?.availableModes);
   return (
     <div>
       <p className="mb-1.5 text-label">{label}</p>
@@ -260,8 +261,9 @@ export function AgentFields({ label, value, agents, onChange }: { label: string;
         <select aria-label={label} className={cx(pillSelectCls, "h-8")} value={value.harness} onChange={(e) => onChange({ harness: e.target.value })}>
           {agents.map((h) => <option key={h.id} value={h.id}>{h.display_name}</option>)}
         </select>
-        {options && <OptionSelects boxed config={options.config} values={value.config} modes={options.modes && modeChoices(options.modes)} mode={value.mode_id ?? ""}
-          onConfig={(id, v) => onChange({ ...value, config: { ...value.config, [id]: v } })} onMode={(m) => onChange({ ...value, mode_id: m || undefined })} />}
+        {options && <OptionSelects boxed config={options.config} values={value.config} part="options"
+          onConfig={(id, v) => onChange({ ...value, config: { ...value.config, [id]: v } })} onMode={() => {}} />}
+        <OptionSelects boxed part="mode" modes={modes} mode={value.mode_id || askMode} onConfig={() => {}} onMode={(m) => onChange({ ...value, mode_id: m })} />
       </div>
     </div>
   );

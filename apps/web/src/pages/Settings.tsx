@@ -2,9 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, NavLink, useParams } from "react-router";
 import { notifications, syncPush, type NotifyChoice } from "../lib/alerts";
-import { devUser, get, post } from "../lib/api";
+import { devUser, get, post, put, type AutoMode } from "../lib/api";
 import { useLocal } from "../lib/cloud";
 import { useMe, useUIConfig } from "../lib/hooks";
+import { useAutoMode } from "../lib/modes";
 import { setThemeChoice, themeChoice, type ThemeChoice } from "../lib/theme";
 import { Button, Card, cx, ErrorText, inputCls, Kbd, Modal, Page, pillSelectCls, SectionTitle, Spinner, useToast, textLinkCls } from "../components/ui";
 import { runCommand, shortcuts } from "../lib/keys";
@@ -138,6 +139,32 @@ function Row({ label, hint, children }: { label: string; hint?: ReactNode; child
       </div>
       <div className="min-w-0 max-w-full break-words">{children}</div>
     </div>
+  );
+}
+
+// Who checks what agents ask for in Auto mode. Nobody does until the user
+// chooses, as their messages and commands go to that company.
+function AutoModeRow() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const local = useLocal();
+  const auto = useAutoMode("here");
+  const save = useMutation({
+    mutationFn: (provider: string) => put<AutoMode>("/auto-mode", { provider }),
+    onSuccess: (m) => { qc.setQueryData(["auto-mode"], m); toast(m.provider ? "Auto mode is on" : "Auto mode is off"); },
+    onError: (e) => toast((e as Error).message, "error"),
+  });
+  if (!auto) return null;
+  const lacking = auto.providers.find((p) => !p.connected && (p.id === auto.provider || !auto.providers.some((x) => x.connected)));
+  return (
+    <Row label="Auto mode" hint={lacking
+      ? <>Needs your {lacking.credential_name}. {local ? <Link className={textLinkCls} to={settingsLink("secrets")}>Save it as {lacking.key_name}</Link> : <Link className={textLinkCls} to={settingsLink("credentials")}>Add it</Link>}</>
+      : "This model sees your messages and what agents want to do."}>
+      <select aria-label="Auto mode" className={pillSelectCls} disabled={save.isPending} value={save.isPending ? save.variables : auto.provider} onChange={(e) => save.mutate(e.target.value)}>
+        <option value="">Off</option>
+        {auto.providers.map((p) => <option key={p.id} value={p.id} disabled={!p.connected}>{p.name}</option>)}
+      </select>
+    </Row>
   );
 }
 
@@ -295,6 +322,7 @@ export function GeneralSettings() {
         <Card className="divide-y divide-line">
           <Row label="Theme" hint="Only in this browser."><ThemeSelect /></Row>
           <NotifySelect />
+          <AutoModeRow />
           {u?.role === "admin" && <VersionRow />}
           {!phone && <Row label="Keyboard shortcuts" hint={<>Hover over a button to see its key, or press <Kbd keys={shortcuts.palette.keys} />.</>}>
             <Button size="sm" onClick={() => runCommand("help")}>Show all</Button>

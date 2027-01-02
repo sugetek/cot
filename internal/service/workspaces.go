@@ -124,7 +124,7 @@ func (s *Service) StartSession(ctx context.Context, actor *store.User, req Start
 	if label, out := s.usedUp(ctx, actor.ID, h.ID); out {
 		if f, ok := s.fallbackAgent(ctx, actor.ID, h.ID); ok {
 			fellBack = &proto.AgentSwitchedPayload{From: h.ID, To: f.ID, Reason: "limit", Limit: label}
-			h, req.ModeID, req.Config = f.Harness, "", f.config // the choices were for the other agent
+			h, req.Config = f.Harness, f.config // the choices were for the other agent
 		}
 	}
 	first, err := checkMessage(Message{Text: req.Prompt, Images: req.Images, Files: req.Files})
@@ -185,7 +185,7 @@ func (s *Service) StartSession(ctx context.Context, actor *store.User, req Start
 		req.Cwd = x.Folder
 	}
 	e := &store.Session{ID: "s" + ident.Random(8), SandboxID: x.ID, OwnerUserID: actor.ID, HarnessID: h.ID,
-		Title: req.Title, TitleSource: titleSource, Cwd: req.Cwd, Status: store.SessionStarting, ModeID: req.ModeID, Picks: req.Config, AutomationID: req.automation,
+		Title: req.Title, TitleSource: titleSource, Cwd: req.Cwd, Status: store.SessionStarting, ModeID: harness.Mode(req.ModeID), Picks: req.Config, AutomationID: req.automation,
 		ProjectID: req.project, ProjectRole: req.role}
 	e.Branch = branchName(req.Title, ident.Random(2))
 	err = s.Store.CreateSession(ctx, e)

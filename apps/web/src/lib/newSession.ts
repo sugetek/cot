@@ -6,6 +6,7 @@ import { defaultEnvironment, installable, isCloud, post, type AuthStatus, type E
 import { useCloud, useCloudTrouble, useShared, type Side } from "./cloud";
 import { useDraft } from "./draft";
 import { useUIConfig } from "./hooks";
+import { askMode, useModes } from "./modes";
 import { attached, useAttachments } from "./attachments";
 
 // Starting a session: what can be picked, what was picked last time, and the
@@ -33,13 +34,6 @@ function rememberedFolders(): string[] {
   } catch {
     return [];
   }
-}
-
-// The agent's own default comes first. It stays "" so that the agent decides,
-// also when its settings change.
-export function modeChoices(m: NonNullable<HarnessOptions[string]["modes"]>) {
-  const usual = m.availableModes.find((x) => x.id === m.currentModeId);
-  return [{ id: "", name: usual ? usual.name : "Default mode" }, ...m.availableModes.filter((x) => x !== usual)];
 }
 
 // Another session like one there is, to change before it starts.
@@ -100,10 +94,11 @@ export function useNewSession() {
   const known = useQuery({ queryKey: at.key("harness-options"), queryFn: () => at.get<HarnessOptions>("/harness-options"), staleTime: 0, enabled: asks });
   const options = agent && known.data?.[agent.id];
   const [config, setConfig] = useState<Record<string, string>>({});
-  const [mode, setMode] = useState("");
+  const [mode, setMode] = useState(askMode);
+  const modes = useModes(options?.modes?.availableModes, at.cloud ? "cloud" : "here");
   useEffect(() => {
     const same = again && agent?.id === again.harness;
-    setConfig(same ? again.config ?? {} : {}); setMode(same ? again.mode ?? "" : "");
+    setConfig(same ? again.config ?? {} : {}); setMode(again?.mode ?? askMode);
   }, [agent?.id, side, again]);
 
   const ready = asks && (local ? !!folder.trim() : !!env) && !!agent && connected(agent);
@@ -115,7 +110,7 @@ export function useNewSession() {
         harness: agent!.id,
         prompt: prompt.trim() || undefined,
         ...attached(att.list),
-        mode_id: mode || undefined,
+        mode_id: mode,
         config: Object.fromEntries(choosable(options?.config).map((o) => [o.id, config[o.id] ?? o.currentValue])),
       }),
     onSuccess: (s) => {
@@ -143,7 +138,7 @@ export function useNewSession() {
     folders, folder, setFolder, worktree, setWorktree,
     envs, env, setEnv, repos, setRepos,
     agents, agent, setAgent, connected, signedIn: auth.isSuccess, github: !!auth.data?.find((a) => a.id === "gh")?.connection, hasLogin: (id: string) => !!auth.data?.find((a) => a.id === id)?.connection,
-    options, optionsKnown: known.isSuccess, config, setConfig, mode, setMode,
+    options, optionsKnown: known.isSuccess, config, setConfig, modes, mode, setMode,
     prompt, setPrompt, att, ready, start, submit,
     error: environments.error ?? harnesses.error ?? auth.error,
   };

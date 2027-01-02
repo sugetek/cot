@@ -8,7 +8,7 @@ or on a test box, never on someone's machine.
 | Suite | Checks | Run |
 | --- | --- | --- |
 | `isolation.sh` | Environments, the credential scan, two users' sandboxes running `docker compose` on the same ports without reaching each other, the host or the tailnet, an egress allowlist, credentials and offboarding, through the CLI | `sudo make e2e-isolation` |
-| `sessions.sh` | Sessions through the web UI as `alice`, with the built-in echo agent and a fake GitHub: approvals, the queue, the terminal, repositories and pull requests, forks and their isolation, files, previews of web apps, pause and resume, a project with a thread and sharing it with `bob`, secrets and startup scripts, the web guards, and that `bob` and the admin cannot see `alice`'s other sessions | `sudo make e2e-sessions` |
+| `sessions.sh` | Sessions through the web UI as `alice`, with the built-in echo agent a fake GitHub and a fake Gemini: approvals, Auto mode, the queue, the terminal, repositories and pull requests, forks and their isolation, files, previews of web apps, pause and resume, a project with a thread and sharing it with `bob`, secrets and startup scripts, the web guards, and that `bob` and the admin cannot see `alice`'s other sessions | `sudo make e2e-sessions` |
 
 `sudo make e2e` runs both.
 
@@ -19,6 +19,7 @@ e2e/
   isolation.sh, sessions.sh   one suite each: setup, then checks in sections
   lib/common.sh               results, setup, cotd start and stop, cleanup
   lib/fake-github.py          the GitHub API calls that Cot makes
+  lib/fake-gemini.py          the decision model that Auto mode asks
   browser/run.mjs             runs one browser flow: node run.mjs <flow> <url> <artifacts>
   browser/flows/*.mjs         the flows that sessions.sh calls, one per file
   browser/lib.mjs             helpers that several flows use

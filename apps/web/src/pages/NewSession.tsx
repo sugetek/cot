@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { Harness } from "../lib/api";
 import { canPickFolder, pickFolder, SideContext, thisComputer, type Side } from "../lib/cloud";
-import { modeChoices, useNewSession, type NewSession } from "../lib/newSession";
+import { useNewSession, type NewSession } from "../lib/newSession";
 import { AttachButton, Attachments } from "../components/Attachments";
 import { OptionSelects } from "../components/Options";
 import { RepoPicker } from "../components/RepoPicker";
@@ -56,7 +56,7 @@ export function NewSessionPage() {
   const n = useNewSession();
   const noAgent = useFirstRun();
   const { both, side, setSide, local, unlinked, away, trouble, at, envs, env, setEnv, repos, setRepos,
-    agents, agent, setAgent, connected, options, config, setConfig, mode, setMode, prompt, setPrompt, att, ready, start, submit } = n;
+    agents, agent, setAgent, connected, options, config, setConfig, modes, mode, setMode, prompt, setPrompt, att, ready, start, submit } = n;
   const agentOption = (h: Harness) => (
     <option key={h.id} value={h.id}>
       {h.display_name.replace(/ \(test agent, no AI\)$/, " (no AI)")}{connected(h) ? "" : " (not connected)"}
@@ -129,12 +129,12 @@ export function NewSessionPage() {
                       <OptionSelects
                         config={options.config}
                         values={config}
-                        modes={options.modes && modeChoices(options.modes)}
-                        mode={mode}
+                        part="options"
                         onConfig={(id, value) => setConfig((c) => ({ ...c, [id]: value }))}
                         onMode={setMode}
                       />
                     )}
+                    {agent && <OptionSelects part="mode" modes={modes} mode={mode} onConfig={() => {}} onMode={setMode} />}
                     {!options && n.optionsKnown && agent && connected(agent) && (
                       <span className={cx(quietPillCls, "text-ink-soft")}>Models load after you start the session.</span>
                     )}

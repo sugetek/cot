@@ -9,6 +9,7 @@ package harness
 import (
 	_ "embed" // the install script
 	"fmt"
+	"slices"
 	"sort"
 )
 
@@ -82,10 +83,79 @@ type Harness struct {
 	// SkillsDir is where the agent looks for skills (<name>/SKILL.md) in a
 	// sandbox; empty if it has no skills. Cot writes the user's skills there.
 	SkillsDir string `json:"skills_dir,omitempty"`
+	// Modes are the agent's own modes that fit each of Cot's, the best one
+	// first. A mode that is missing runs like ModeAsk: then the agent asks, and
+	// Cot answers for the user.
+	Modes map[string][]string `json:"-"`
+	// Env is set for the agent's sessions, unless the user's secrets do.
+	Env map[string]string `json:"-"`
 	// Egress lists the hosts the CLI needs, sign-in included. Sandboxes of
 	// environments with an egress allowlist may always reach them.
 	Egress []string `json:"egress,omitempty"`
 }
+
+// Cot's permission modes, the same for every agent.
+const (
+	ModeAsk  = "ask"  // the user answers every request
+	ModeAuto = "auto" // the agent's own auto mode or Cot's judge, then the user
+	ModeYolo = "yolo" // everything is allowed
+	ModePlan = "plan" // for agents that have one: plans first, asks like ModeAsk
+)
+
+// Mode returns id if it is one of Cot's modes, and else ModeAsk.
+func Mode(id string) string {
+	switch id {
+	case ModeAuto, ModeYolo, ModePlan:
+		return id
+	}
+	return ModeAsk
+}
+
+// NativeModes are the agent's modes to run Cot's in.
+func (h Harness) NativeModes(mode string) []string {
+	if ids := h.Modes[mode]; len(ids) > 0 {
+		return ids
+	}
+	return h.Modes[ModeAsk]
+}
+
+// OwnAuto reports whether the agent checks requests itself in its mode id:
+// then it only asks what it wants a person to decide.
+func (h Harness) OwnAuto(id string) bool {
+	ids := h.Modes[ModeAuto]
+	return len(ids) > 0 && ids[0] == id && !slices.Contains(h.Modes[ModeAsk], id)
+}
+
+// ModeOf is the mode of Cot that the agent's mode id, which it took by
+// itself, stands for; cur is the session's so far.
+func (h Harness) ModeOf(id, cur string) string {
+	if ids := h.NativeModes(cur); len(ids) > 0 && ids[0] == id {
+		return cur
+	}
+	for _, m := range []string{ModePlan, ModeAsk, ModeAuto, ModeYolo} {
+		if slices.Contains(h.Modes[m], id) {
+			return m
+		}
+	}
+	if cur == ModePlan {
+		return ModeAsk // such as Claude Code's "accept edits", once its plan is approved
+	}
+	return cur
+}
+
+// openCodeAsks has OpenCode ask before it changes or runs something. By
+// default it asks almost nothing. The rules are for the agents it comes with:
+// one for all would also undo what the plan agent must not do. Another agent,
+// which brings rules of its own, needs a yes before it starts.
+const openCodeAsks = `{"agents":{"build":` + openCodeRules + `,"general":` + openCodeRules +
+	`,"plan":{"permissions":[{"action":"shell","resource":"*","effect":"ask"}]}` +
+	`,"explore":{"permissions":[{"action":"shell","resource":"*","effect":"ask"}]}}}`
+
+const openCodeRules = `{"permissions":[{"action":"*","resource":"*","effect":"ask"},` +
+	`{"action":"read","resource":"*","effect":"allow"},{"action":"read","resource":"*.env","effect":"ask"},{"action":"read","resource":"*.env.*","effect":"ask"},` +
+	`{"action":"grep","resource":"*","effect":"allow"},{"action":"glob","resource":"*","effect":"allow"},{"action":"skill","resource":"*","effect":"allow"},` +
+	`{"action":"question","resource":"*","effect":"allow"},{"action":"websearch","resource":"*","effect":"allow"},` +
+	`{"action":"subagent","resource":"general","effect":"allow"},{"action":"subagent","resource":"explore","effect":"allow"}]}`
 
 // Agent reports whether the harness can run sessions.
 func (h Harness) Agent() bool { return len(h.ACPCommand) > 0 }
@@ -125,6 +195,7 @@ var builtin = []Harness{
 		LoginCmd:    []string{"claude", "setup-token"},
 		StatusCmd:   []string{"claude", "auth", "status"},
 		ACPCommand:  []string{"claude-agent-acp"},
+		Modes:       map[string][]string{ModeAsk: {"default"}, ModeAuto: {"auto", "default"}, ModeYolo: {"bypassPermissions", "default"}, ModePlan: {"plan"}},
 		SkillsDir:   "/home/dev/.claude/skills",
 		Egress:      []string{"anthropic.com", "*.anthropic.com", "claude.ai", "*.claude.ai", "claude.com", "*.claude.com"},
 	},
@@ -137,6 +208,7 @@ var builtin = []Harness{
 		LoginCmd:     []string{"codex", "login", "--device-auth"},
 		StatusCmd:    []string{"codex", "login", "status"},
 		ACPCommand:   []string{"codex-acp"},
+		Modes:        map[string][]string{ModeAsk: {"read-only", "workspace-write"}, ModeAuto: {"agent", "read-only", "workspace-write"}, ModeYolo: {"agent-full-access", "workspace-write"}},
 		SkillsDir:    AuthMountRoot + "/codex/skills", // in CODEX_HOME, the vault
 		Egress:       []string{"openai.com", "*.openai.com", "chatgpt.com", "*.chatgpt.com"},
 	},
@@ -146,8 +218,11 @@ var builtin = []Harness{
 		LoginHint:  "Create a user API key at cursor.com/dashboard and add it here.",
 		StatusCmd:  []string{"cursor-agent", "status"},
 		ACPCommand: []string{"cursor-agent", "acp", "--trust"}, // the workspace is the session's own sandbox; without it session/new fails with "Workspace Trust Required"
-		SkillsDir:  "/home/dev/.agents/skills",                 // the shared folder, which cursor-agent reads too
-		Egress:     []string{"cursor.com", "*.cursor.com", "cursor.sh", "*.cursor.sh"},
+		// Its modes say what the agent is for, not what it may do: its "ask"
+		// answers questions and changes nothing.
+		Modes:     map[string][]string{ModeAsk: {"agent"}, ModePlan: {"plan"}},
+		SkillsDir: "/home/dev/.agents/skills", // the shared folder, which cursor-agent reads too
+		Egress:    []string{"cursor.com", "*.cursor.com", "cursor.sh", "*.cursor.sh"},
 	},
 	{
 		ID: "opencode", DisplayName: "OpenCode", Strategy: EnvToken, Optional: true,
@@ -155,6 +230,8 @@ var builtin = []Harness{
 		Inject:     true,
 		LoginHint:  "Free models work without this. Add an API key from opencode.ai for the paid ones.",
 		ACPCommand: []string{"opencode", "acp"},
+		Modes:      map[string][]string{ModeAsk: {"build"}, ModePlan: {"plan"}},
+		Env:        map[string]string{"OPENCODE_CONFIG_CONTENT": openCodeAsks},
 		SkillsDir:  "/home/dev/.agents/skills", // the shared folder, which OpenCode reads too
 		Egress:     []string{"opencode.ai", "*.opencode.ai", "models.dev"},
 	},
@@ -170,6 +247,7 @@ var builtin = []Harness{
 		LoginCmd:     []string{"agy", "login", "--no-browser"},
 		StatusCmd:    []string{"agy", "login", "--status"},
 		ACPCommand:   []string{"agy", "acp", "--process-per-session"},
+		Modes:        map[string][]string{ModeAsk: {"default"}, ModeAuto: {"auto", "default"}, ModePlan: {"plan"}},
 		Egress:       []string{"accounts.google.com", "*.googleapis.com", "antigravity.google", "*.antigravity.google"},
 	},
 	{
@@ -197,6 +275,7 @@ var builtin = []Harness{
 	{
 		ID: "echo", DisplayName: "Echo (test agent, no AI)", Strategy: None,
 		ACPCommand: []string{"/usr/local/bin/cot-agent", "acp-echo"},
+		Modes:      map[string][]string{ModeAsk: {"ask"}, ModeYolo: {"yolo"}},
 		SkillsDir:  "/home/dev/.agents/skills", // so tests can see what an agent gets
 		LoginHint:  "Built in: needs no credentials.",
 	},

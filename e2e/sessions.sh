@@ -28,6 +28,12 @@ python3 e2e/lib/fake-github.py "$GHPORT" "$GHTOKEN" &
 at_exit "kill $!"
 export COT_GITHUB_API="http://127.0.0.1:$GHPORT"
 
+# So is Google's decision model, which Auto mode asks.
+GMPORT=7798 GMKEY=gemini_e2e_key
+python3 e2e/lib/fake-gemini.py "$GMPORT" "$GMKEY" &
+at_exit "kill $!"
+export COT_GEMINI_API="http://127.0.0.1:$GMPORT"
+
 IDLE=30m
 start_web() {
   start_cotd --web-listen "$WEB" --idle-timeout "$IDLE" --learn-after "${LEARN:-10m}"
@@ -110,6 +116,10 @@ check "bob adds his own" test "$(mcp bob '{"scope":"personal","name":"e2e-bob","
 section "browser as alice: start an echo session, approval, terminal"
 if browse create; then ok "UI flow as alice"; else bad "UI flow as alice"; fi
 if browse phone; then ok "the phone layout: start, approve, switch the mode, look around, delete"; else bad "the phone layout: start, approve, switch the mode, look around, delete"; fi
+check "alice connects a Gemini key" bash -c "echo $GMKEY | runuser -u alice -- cot auth set-token gemini"
+if browse auto; then ok "Auto mode allows what is safe and asks about the rest"; else bad "Auto mode allows what is safe and asks about the rest"; fi
+runuser -u alice -- cot auth rm gemini >/dev/null
+check "without the key, Auto mode is off" bash -c "runuser -u alice -- curl -s http://$WEB/api/v1/auto-mode | grep -q '\"available\": *false'"
 if browse memory; then ok "memory: what the user and the agent wrote reaches the next session"; else bad "memory: what the user and the agent wrote reaches the next session"; fi
 
 section "a project, and sharing it"

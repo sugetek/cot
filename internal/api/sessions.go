@@ -137,7 +137,9 @@ func (s *Server) sessionRoutes(m *http.ServeMux, v string) {
 			}
 			return nil, svc.ResolvePermission(ctx, u, id, req)
 		case "mode":
-			var req proto.ModeReq
+			var req struct {
+				ModeID string `json:"mode_id"`
+			}
 			if err := decode(r, &req); err != nil {
 				return nil, err
 			}

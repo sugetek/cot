@@ -4,6 +4,7 @@ import { useToast } from "../components/ui";
 import { get, isCloud, post, streamSession, type Command, type ProjectUpdate, type SentFile, type Session, type SessionEvent, type Usage } from "./api";
 import { useShared } from "./cloud";
 import { useLost } from "./connection";
+import { askMode, useModes } from "./modes";
 import { attached, loadAttached } from "./attachments";
 
 // A session's conversation, whatever shows it: its events as a list of items,
@@ -42,7 +43,7 @@ export type Item =
   | { t: "thought"; key: string; text: string }
   | { t: "plan"; key: string; entries: PlanEntry[] }
   | { t: "tool"; key: string; tool: Tool }
-  | { t: "permission"; key: string; requestId: string; tool: Tool; options: PermOption[]; env?: EnvChange; project?: ProjectChange; automation?: NewAutomation; resolved?: { option_id?: string; outcome: string } }
+  | { t: "permission"; key: string; requestId: string; tool: Tool; options: PermOption[]; env?: EnvChange; project?: ProjectChange; automation?: NewAutomation; reviewing?: boolean; why?: string; resolved?: { option_id?: string; outcome: string } }
   | { t: "notice"; key: string; text: string; level?: string }
   | { t: "memory"; key: string; old: string; new: string; learned?: boolean; automation?: string; project?: string }
   | { t: "start"; key: string; start: string; title: string; thread?: string; dismissed?: boolean }
@@ -175,9 +176,17 @@ function reduce(s: State, e: SessionEvent): State {
     case "permission.requested": {
       const call = (p.tool as Tool | undefined)?.tool_call_id ?? "";
       s.perms.set(call, [...(s.perms.get(call) ?? []), items.length]);
-      push({ t: "permission", key, requestId: p.request_id, tool: p.tool ?? {}, options: p.options ?? [], env: p.environment, project: p.project, automation: p.automation });
+      push({ t: "permission", key, requestId: p.request_id, tool: p.tool ?? {}, options: p.options ?? [], env: p.environment, project: p.project, automation: p.automation, reviewing: !!p.review });
       return next;
     }
+    case "permission.escalated": // Cot leaves it to the user
+      for (const at of s.perms.values()) {
+        for (const i of at) {
+          const it = items[i] as Permission;
+          if (it.requestId === p.request_id) items[i] = { ...it, reviewing: false, why: p.why };
+        }
+      }
+      return next;
     case "permission.resolved":
       for (const at of s.perms.values()) {
         for (const i of at) {
@@ -331,7 +340,7 @@ export function useConversation(id: string) {
   const progress = newest?.t === "notice" && newest.level === "info" ? newest.text : undefined;
   const running = status === "running" || status === "waiting_permission";
   // Only a working agent can take an answer.
-  const pendingPerm = running ? st.items.find((it): it is Permission => it.t === "permission" && !it.resolved) : undefined;
+  const pendingPerm = running ? st.items.find((it): it is Permission => it.t === "permission" && !it.resolved && !it.reviewing) : undefined;
 
   const plan = useMemo<PlanDoc | undefined>(() => {
     for (let i = st.items.length - 1; i >= 0; i--) {
@@ -386,11 +395,12 @@ export function useConversation(id: string) {
   const hasCompact = !sess.data?.moved && st.commands.some((c) => c.name === "compact");
   const canCompact = hasCompact && !running && status !== "starting";
 
+  const modes = useModes(sess.data?.modes?.availableModes, isCloud(id) ? "cloud" : "here");
   const options = {
     config: sess.data?.config,
     values: setConfig.isPending ? { [setConfig.variables.id]: setConfig.variables.value } : undefined,
-    modes: sess.data?.modes?.availableModes,
-    mode: setMode.isPending ? setMode.variables : sess.data?.mode_id || sess.data?.modes?.currentModeId,
+    modes,
+    mode: setMode.isPending ? setMode.variables : sess.data?.mode_id || askMode,
     disabled: status === "starting" || setConfig.isPending || setMode.isPending,
     onConfig: (id: string, value: string) => setConfig.mutate({ id, value }),
     onMode: (m: string) => setMode.mutate(m),

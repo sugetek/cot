@@ -159,7 +159,7 @@ func (s *Server) Handler() http.Handler {
 		if !decode(w, r, &req) {
 			return
 		}
-		opErr(w, sess.SetMode(req.ModeID))
+		opErr(w, sess.SetMode(req.ModeIDs))
 	}))
 	mux.HandleFunc("POST /v1/sessions/{id}/config", withSession(func(w http.ResponseWriter, r *http.Request, sess *Session) {
 		var req proto.ConfigReq

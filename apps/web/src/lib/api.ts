@@ -258,7 +258,13 @@ export type AuthStatus = Harness & {
 export type QuotaMeter = { meterId: string; label?: string; usedPercent?: number; window?: string; resetsAt?: string; status?: string };
 export type QuotaPool = { poolId: string; label?: string; description?: string; state?: string; meters: QuotaMeter[] };
 
-export type Mode = { id: string; name: string; description?: string };
+export type Mode = { id: string; name: string; description?: string; off?: boolean }; // off: it cannot be chosen now
+
+// Who checks requests in Auto mode; "" turns it off.
+export type AutoMode = {
+  provider: string; available: boolean;
+  providers: { id: string; name: string; credential: string; credential_name: string; key_name: string; connected: boolean }[];
+};
 
 export type QueuedMessage = { id: string; text: string; from?: string; by?: string; images?: string[]; files?: SentFile[] };
 export type TextFile = { path: string; content: string; version: string }; // version of the content
