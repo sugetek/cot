@@ -225,6 +225,13 @@ OpenCode asks almost nothing by default, so Cot passes it rules that make it ask
 3. Any queued initial prompt is delivered once the agent is ready.
 4. If the agent sends a title (ACP `session_info_update`), `cotd` takes it only while the title still comes from the prompt (`sessions.title_source`), and ignores one that repeats the prompt. The work branch keeps the name made from the prompt.
 
+### Messages While the Agent Works
+
+1. A message joins the session's queue. If the turn is running, `cotd` posts it to `/v1/sessions/{id}/steer` (`service/steer.go`), and tries again when an approval is answered or a tool call starts.
+2. `cot-agent` passes it on with the ACP extension `_session/steering`, only if the harness advertises it. It refuses while an approval is open, during a slash command and after a cancel.
+3. Once the agent has it, `cot-agent` adds a `message.steered` event after what the agent was saying. `cotd` then moves the message from the queue into the thread.
+4. Anything else, including an older `cot-agent` without the route, leaves it queued for the end of the turn. A message ID is delivered once, so a repeat after a lost answer is safe.
+
 ### Forking a Session
 
 `POST /sessions/{id}/fork` (`service/fork.go`), for the owner only, while no turn runs:

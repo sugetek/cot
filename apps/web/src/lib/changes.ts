@@ -39,7 +39,7 @@ export function useChanges(s: Session, onSent?: () => void) {
     mutationFn: () => post(`/sessions/${s.id}/prompt`, { text: commentsMessage(comments) }),
     onSuccess: () => {
       setComments([]);
-      toast(busy ? "Your comments are sent when the agent is done" : "Comments sent");
+      toast(busy ? "Comments queued" : "Comments sent");
       qc.invalidateQueries({ queryKey: ["session", s.id] });
       onSent?.();
     },

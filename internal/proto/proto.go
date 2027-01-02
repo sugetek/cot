@@ -18,21 +18,23 @@ const AgentTokenPath = "/etc/cot/agent-token"
 
 // Event kinds (architecture §4.2).
 const (
-	KindUserMessage     = "user.message"
-	KindAgentDelta      = "agent.delta"   // ephemeral
-	KindThoughtDelta    = "thought.delta" // ephemeral
-	KindAgentMessage    = "agent.message"
-	KindAgentThought    = "agent.thought"
-	KindAgentPlan       = "agent.plan"
-	KindToolStart       = "tool.start"
-	KindToolUpdate      = "tool.update"
-	KindPermissionReq   = "permission.requested"
-	KindPermissionAsk   = "permission.escalated" // from cotd: Auto mode left a request to the user (PermissionEscalatedPayload)
-	KindPermissionRes   = "permission.resolved"
-	KindModeChanged     = "session.mode_changed"
-	KindTurnStarted     = "turn.started"
-	KindTurnCompleted   = "turn.completed"
-	KindTurnFailed      = "turn.failed"
+	KindUserMessage   = "user.message"
+	KindAgentDelta    = "agent.delta"   // ephemeral
+	KindThoughtDelta  = "thought.delta" // ephemeral
+	KindAgentMessage  = "agent.message"
+	KindAgentThought  = "agent.thought"
+	KindAgentPlan     = "agent.plan"
+	KindToolStart     = "tool.start"
+	KindToolUpdate    = "tool.update"
+	KindPermissionReq = "permission.requested"
+	KindPermissionAsk = "permission.escalated" // from cotd: Auto mode left a request to the user (PermissionEscalatedPayload)
+	KindPermissionRes = "permission.resolved"
+	KindModeChanged   = "session.mode_changed"
+	KindTurnStarted   = "turn.started"
+	KindTurnCompleted = "turn.completed"
+	KindTurnFailed    = "turn.failed"
+	// KindMessageSteered says that a steered message belongs here in the thread.
+	KindMessageSteered  = "message.steered"
 	KindSessionStarted  = "session.started"
 	KindSessionEnded    = "session.ended"
 	KindSystemNotice    = "system.notice"
@@ -256,6 +258,29 @@ type PromptReq struct {
 	Images []Image `json:"images,omitempty"`
 }
 
+// SteerReq adds a message to the running turn. The agent takes each ID once.
+type SteerReq struct {
+	ID string `json:"id"`
+	PromptReq
+}
+
+// What became of a steered message.
+const (
+	SteerInjected    = "injected"    // the agent has it
+	SteerLater       = "later"       // not now: try again, or send it as a prompt
+	SteerUnsupported = "unsupported" // this agent cannot take messages mid-turn
+)
+
+// SteerRes answers a SteerReq.
+type SteerRes struct {
+	Outcome string `json:"outcome"`
+}
+
+// SteeredPayload is the payload of KindMessageSteered.
+type SteeredPayload struct {
+	ID string `json:"id"`
+}
+
 // Image is a picture attached to a prompt.
 type Image struct {
 	MimeType string `json:"mime_type"`
@@ -352,6 +377,7 @@ type SessionStartedPayload struct {
 	Modes             json.RawMessage `json:"modes,omitempty"`  // ACP SessionModeState
 	Config            json.RawMessage `json:"config,omitempty"` // ACP config options
 	Resumed           bool            `json:"resumed,omitempty"`
+	Steering          bool            `json:"steering,omitempty"` // takes messages mid-turn
 }
 
 // ToolPayload is a tool call start or update (ACP ToolCall / ToolCallUpdate).

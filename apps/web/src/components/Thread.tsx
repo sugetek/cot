@@ -168,6 +168,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
         id={id}
         status={status}
         running={running}
+        steering={st.steering}
         commands={st.commands}
         queue={queue}
         onStop={stop}

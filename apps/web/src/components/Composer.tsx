@@ -10,7 +10,7 @@ import { Button, Chevron, cx, ErrorText, floatCls, IconButton, sendCls, SendIcon
 import { ariaKeys, tip, useCommands, useShortcut } from "../lib/keys";
 
 // Messages that wait for the agent, or that a stopped turn left behind.
-export function Queue({ id, queue, running, onEdit }: { id: string; queue: QueuedMessage[]; running: boolean; onEdit: (m: QueuedMessage) => Promise<void> }) {
+export function Queue({ id, queue, running, steering, onEdit }: { id: string; queue: QueuedMessage[]; running: boolean; steering?: boolean; onEdit: (m: QueuedMessage) => Promise<void> }) {
   const qc = useQueryClient();
   const toast = useToast();
   const act = useMutation({
@@ -21,16 +21,19 @@ export function Queue({ id, queue, running, onEdit }: { id: string; queue: Queue
   });
   return (
     <section className="mb-2 rounded-tile px-3 py-2 shadow-hairline" aria-label="Waiting messages" data-testid="queue">
-      <h2 className="text-caption text-ink-soft">{running ? "Sent when the agent is done" : "Not sent yet"}</h2>
+      <h2 className="text-caption text-ink-soft">{!running ? "Not sent yet" : steering ? "Sent at the agent's next step" : "Sent when the agent is done"}</h2>
       <ul>
         {queue.map((m) => (
           <li key={m.id} className="flex flex-wrap items-center gap-x-2">
             <span className="min-w-0 flex-1 basis-40 truncate" title={m.text}>{m.text}{(m.images || m.files) && <span className="text-ink-soft"> {attachedText(m)}</span>}</span>
-            <span className="-mr-2 flex">
-              <Button size="sm" variant="ghost" disabled={act.isPending} onClick={() => act.mutate({ what: "edit", m })}>Edit</Button>
-              <Button size="sm" variant="ghost" disabled={act.isPending} onClick={() => act.mutate({ what: "remove", m })}>Remove</Button>
-              <Button size="sm" variant="ghost" disabled={act.isPending} onClick={() => act.mutate({ what: "send", m })}>{running ? "Stop and send" : "Send"}</Button>
-            </span>
+            {/* The agent has it: too late to take it back. */}
+            {m.steered ? <span className="text-caption text-ink-soft">Sending…</span> : (
+              <span className="-mr-2 flex">
+                <Button size="sm" variant="ghost" disabled={act.isPending} onClick={() => act.mutate({ what: "edit", m })}>Edit</Button>
+                <Button size="sm" variant="ghost" disabled={act.isPending} onClick={() => act.mutate({ what: "remove", m })}>Remove</Button>
+                <Button size="sm" variant="ghost" disabled={act.isPending} onClick={() => act.mutate({ what: "send", m })}>{running ? "Stop and send" : "Send"}</Button>
+              </span>
+            )}
           </li>
         ))}
       </ul>
@@ -40,10 +43,11 @@ export function Queue({ id, queue, running, onEdit }: { id: string; queue: Queue
 
 // float: over a side panel that takes the chat's space, in a card with the
 // conversation, or as one line, which leaves out everything but the text.
-export function Composer({ id, status, running, commands, queue, onStop, stopping, left, children, float, onOpen, above = 0, lost, broken, news, mini, placeholder = "Message the agent (@ file, / command)" }: {
+export function Composer({ id, status, running, steering, commands, queue, onStop, stopping, left, children, float, onOpen, above = 0, lost, broken, news, mini, placeholder = "Message the agent (@ file, / command)" }: {
   id: string;
   status?: string;
   running: boolean;
+  steering?: boolean; // the agent takes messages mid-turn
   commands: Command[];
   queue: QueuedMessage[];
   onStop: () => void;
@@ -78,7 +82,7 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
     <div className={cx("@container/composer mx-auto w-full max-w-3xl", line ? "pt-2 pb-2.5" : float ? "px-3 pt-2 pb-3" : mini ? "px-3 pt-2 pb-2" : "px-5 pt-2 pb-2")}>
       <div className="relative">
         {(send.error || att.error) && <div className="mb-2"><ErrorText error={send.error ?? att.error} /></div>}
-        {queue.length > 0 && !starting && !line && <Queue id={id} queue={queue} running={running} onEdit={edit} />}
+        {queue.length > 0 && !starting && !line && <Queue id={id} queue={queue} running={running} steering={steering} onEdit={edit} />}
         {options.length > 0 && (
           <ul role="listbox" aria-label="Suggestions" style={{ marginBottom: above + 6 }} className={cx(floatCls, "absolute bottom-full left-0 z-20 w-full max-w-xl overflow-hidden p-1.5")}>
             {options.map((o, i) => (
@@ -102,7 +106,7 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
             className={cx("resize-none px-2 py-1 text-prose outline-none placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap", tall ? "mb-1 w-full" : "min-w-0 flex-1")}
             rows={1}
             disabled={broken}
-            placeholder={broken ? "This session cannot run any more" : starting ? "Setting up…" : status === "ended" ? "Send a message to continue…" : running ? (mini ? "Add a message for later" : "Add a message for when the agent is done") : placeholder}
+            placeholder={broken ? "This session cannot run any more" : starting ? "Setting up…" : status === "ended" ? "Send a message to continue…" : running ? (steering ? (mini ? "Add a message" : "Add a message for the agent") : mini ? "Add a message for later" : "Add a message for when the agent is done") : placeholder}
             value={text}
             onChange={(e) => change(e.target.value, e.target.selectionStart)}
             onSelect={(e) => setAt(e.currentTarget.selectionStart)}
@@ -126,7 +130,7 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
                 {stopping ? <Spinner className="size-3.5" /> : <StopIcon />}
               </button>
             ) : (
-              <button key="send" type="button" aria-label={running ? "Send when the agent is done" : "Send"} onClick={submit} disabled={send.isPending || empty || broken}
+              <button key="send" type="button" aria-label={!running ? "Send" : steering ? "Send at the next step" : "Send when the agent is done"} onClick={submit} disabled={send.isPending || empty || broken}
                 className={sendCls}>
                 {send.isPending ? <Spinner className="size-3.5" /> : <SendIcon />}
               </button>

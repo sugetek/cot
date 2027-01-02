@@ -31,6 +31,9 @@ type session struct {
 	used   int
 	tools  *toolServer // cot's own MCP server
 	cancel context.CancelFunc
+	// For steering: whether a turn takes messages, and what it was given.
+	busy    bool
+	steered []string
 }
 
 type agent struct {
@@ -41,6 +44,10 @@ type agent struct {
 	// Delay between streamed chunks.
 	Delay time.Duration
 }
+
+// SteeringEnv set to "1" makes the echo agent take messages mid-turn, as
+// Claude Code does. Without it, it is an agent that cannot.
+const SteeringEnv = "COT_ECHO_STEERING"
 
 // Serve runs the echo agent until in closes.
 func Serve(in io.Reader, out io.Writer, delay time.Duration) error {
@@ -65,12 +72,38 @@ var modes = map[string]any{
 func (a *agent) handle(ctx context.Context, method string, params json.RawMessage) (any, error) {
 	switch method {
 	case "initialize":
-		return map[string]any{
+		res := map[string]any{
 			"protocolVersion":   acp.ProtocolVersion,
 			"agentCapabilities": map[string]any{"loadSession": false, "promptCapabilities": map[string]bool{"image": true}, "sessionCapabilities": map[string]any{"additionalDirectories": map[string]any{}}, "quota": map[string]any{}, "mcpCapabilities": map[string]bool{"http": true}},
 			"agentInfo":         map[string]string{"name": "cot-echo", "version": "1"},
 			"authMethods":       []any{},
-		}, nil
+		}
+		if os.Getenv(SteeringEnv) == "1" {
+			res["_meta"] = map[string]any{"steering": map[string]bool{"supported": true}}
+		}
+		return res, nil
+	case "_session/steering":
+		if os.Getenv(SteeringEnv) != "1" {
+			break
+		}
+		var p struct {
+			SessionID string `json:"sessionId"`
+			Prompt    []struct {
+				Text string `json:"text"`
+			} `json:"prompt"`
+		}
+		_ = json.Unmarshal(params, &p)
+		s := a.get(p.SessionID)
+		if s == nil || len(p.Prompt) == 0 {
+			return nil, &acp.Error{Code: acp.CodeInvalidParams, Message: "unknown session or no prompt"}
+		}
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if !s.busy {
+			return map[string]any{"outcome": "promptRequired"}, nil
+		}
+		s.steered = append(s.steered, p.Prompt[0].Text)
+		return map[string]any{"outcome": "injected"}, nil
 	case "quota/status":
 		return a.quota(), nil
 	case "session/new":
@@ -220,10 +253,24 @@ func (a *agent) handle(ctx context.Context, method string, params json.RawMessag
 		a.mu.Lock()
 		s.turn++
 		s.cancel = cancel
+		s.busy, s.steered = true, nil
 		turn, mode := s.turn, s.mode
 		a.mu.Unlock()
 		defer cancel()
 		reason := a.turn(tctx, p.SessionID, s, turn, mode, strings.Join(text, " "))
+		for {
+			a.mu.Lock()
+			got := s.steered
+			s.steered = nil
+			s.busy = len(got) > 0 && reason == "end_turn"
+			done := !s.busy
+			a.mu.Unlock()
+			if done {
+				break
+			}
+			a.stream(ctx, p.SessionID, "agent_thought_chunk", "Something new came in.")
+			a.stream(ctx, p.SessionID, "agent_message_chunk", "I also got: **"+strings.Join(got, "**, **")+"**")
+		}
 		a.mu.Lock()
 		a.prompts++
 		a.mu.Unlock()

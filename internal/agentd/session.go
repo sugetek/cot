@@ -57,6 +57,7 @@ type Session struct {
 	file       *os.File
 	dir        string
 	msgBuf     strings.Builder
+	msgID      string // the agent's id of the message in msgBuf, if it says
 	thoughtBuf strings.Builder
 	perms      map[string]chan proto.PermissionReq // request id -> answer (no option = cancelled)
 	env        *proto.EnvironmentInfo              // the session's environment, for cot's own tools
@@ -79,6 +80,13 @@ type Session struct {
 	mode       string              // its current one
 	switching  bool                // cotd switches it: the harness's own report is an echo
 	modeMu     sync.Mutex          // one switch at a time
+
+	steering bool            // the harness advertises steeringMethod
+	command  bool            // the running turn is a slash command
+	steered  map[string]bool // ids of the messages the harness took mid-turn
+	held     []string        // of those, the ones not yet in the history
+	// steerMu makes a steer and the end of its turn happen one after the other.
+	steerMu sync.Mutex
 
 	conn   *acp.Conn
 	cmd    *exec.Cmd
@@ -160,6 +168,12 @@ func (s *Session) flushLocked() {
 		t := s.msgBuf.String()
 		s.msgBuf.Reset()
 		s.emitLocked(proto.KindAgentMessage, proto.TextPayload{Text: t}, true)
+	}
+	// After the text, not in the middle of it.
+	held := s.held
+	s.held = nil
+	for _, id := range held {
+		s.emitLocked(proto.KindMessageSteered, proto.SteeredPayload{ID: id}, true)
 	}
 }
 
@@ -400,6 +414,11 @@ func (s *Session) handshake(req proto.StartSessionReq) {
 			Name    string `json:"name"`
 			Version string `json:"version"`
 		} `json:"agentInfo"`
+		Meta struct {
+			Steering struct {
+				Supported bool `json:"supported"`
+			} `json:"steering"`
+		} `json:"_meta"`
 	}
 	err := s.conn.Call(ctx, "initialize", map[string]any{
 		"protocolVersion": acp.ProtocolVersion,
@@ -473,13 +492,14 @@ func (s *Session) handshake(req proto.StartSessionReq) {
 	s.mu.Lock()
 	s.images = init.AgentCapabilities.PromptCapabilities.Image
 	s.providerID = sess.SessionID
+	s.steering = init.Meta.Steering.Supported
 	s.mu.Unlock()
 	sess.Config = s.applyConfig(ctx, sess.SessionID, sess.Config, req.Config)
 	sess.Modes = s.applyMode(ctx, sess.SessionID, sess.Modes, req.ModeIDs)
 	sess.Config = syncMode(sess.Config, sess.Modes)
 	s.emit(proto.KindSessionStarted, proto.SessionStartedPayload{
 		ProviderSessionID: sess.SessionID, AgentName: init.AgentInfo.Name, AgentVersion: init.AgentInfo.Version,
-		Modes: sess.Modes, Config: sess.Config, Resumed: resumed,
+		Modes: sess.Modes, Config: sess.Config, Resumed: resumed, Steering: init.Meta.Steering.Supported,
 	}, true)
 	s.mu.Lock()
 	if s.state != StateEnded {
@@ -711,8 +731,7 @@ func (s *Session) Stop() {
 // ---------------------------------------------------------------------------
 // Turns
 
-// Prompt starts a turn and returns once it is accepted.
-func (s *Session) Prompt(req proto.PromptReq) error {
+func promptBlocks(req proto.PromptReq) []map[string]any {
 	blocks := []map[string]any{}
 	if req.Text != "" {
 		blocks = append(blocks, map[string]any{"type": "text", "text": req.Text})
@@ -720,6 +739,12 @@ func (s *Session) Prompt(req proto.PromptReq) error {
 	for _, i := range req.Images {
 		blocks = append(blocks, map[string]any{"type": "image", "mimeType": i.MimeType, "data": i.Data})
 	}
+	return blocks
+}
+
+// Prompt starts a turn and returns once it is accepted.
+func (s *Session) Prompt(req proto.PromptReq) error {
+	blocks := promptBlocks(req)
 	s.mu.Lock()
 	if len(req.Images) > 0 && !s.images && s.state == StateIdle {
 		s.mu.Unlock()
@@ -738,6 +763,7 @@ func (s *Session) Prompt(req proto.PromptReq) error {
 	}
 	s.state = StateRunning
 	s.cancelled = false
+	s.command = strings.HasPrefix(req.Text, "/")
 	sid, reading := s.providerID, s.reading
 	s.mu.Unlock()
 	s.emit(proto.KindTurnStarted, nil, true)
@@ -762,6 +788,9 @@ func (s *Session) Prompt(req proto.PromptReq) error {
 				"prompt":    blocks,
 			}, &res)
 		}
+		// A steer in flight goes into this turn's history, before its end.
+		s.steerMu.Lock()
+		defer s.steerMu.Unlock()
 		s.flush()
 		s.storeUsage()
 		// Both at once: cotd may send the next prompt as soon as it knows.
@@ -786,6 +815,72 @@ func (s *Session) Prompt(req proto.PromptReq) error {
 		s.readUsageLocked(err != nil) // a failure may be a limit that ran out
 	}()
 	return nil
+}
+
+// steeringMethod is the ACP extension that adds a message to a running turn.
+const steeringMethod = "_session/steering"
+
+// Steer adds a message to the running turn and reports what became of it, as
+// one of proto's Steer outcomes. It can be repeated with the same ID: a message
+// that was taken is not given twice.
+func (s *Session) Steer(req proto.SteerReq) (string, error) {
+	if req.ID == "" {
+		return "", errors.New("a steered message needs an id")
+	}
+	s.steerMu.Lock()
+	defer s.steerMu.Unlock()
+	s.mu.Lock()
+	switch {
+	case s.state == StateEnded:
+		s.mu.Unlock()
+		return "", ErrEnded
+	case s.steered[req.ID]:
+		s.mu.Unlock()
+		return proto.SteerInjected, nil
+	case s.state != StateStarting && !s.steering:
+		s.mu.Unlock()
+		return proto.SteerUnsupported, nil
+	// While an approval is open, agents put a message off or drop the request.
+	// A turn that is cancelled, or a command, must not get one either.
+	case s.state != StateRunning || s.cancelled || s.command || s.reading != nil,
+		len(req.Images) > 0 && !s.images:
+		s.mu.Unlock()
+		return proto.SteerLater, nil
+	}
+	sid := s.providerID
+	s.mu.Unlock()
+	var res struct {
+		Outcome string `json:"outcome"`
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	err := s.conn.Call(ctx, steeringMethod, map[string]any{
+		"sessionId": sid,
+		"prompt":    promptBlocks(req.PromptReq),
+		// Without this, a turn that just ended would get a new one that nobody
+		// waits for.
+		"_meta": map[string]any{"steering": map[string]string{"idleBehavior": "promptRequired"}},
+	}, &res)
+	var ae *acp.Error
+	switch {
+	case errors.As(err, &ae) && ae.Code == acp.CodeMethodNotFound:
+		return proto.SteerUnsupported, nil
+	case err != nil:
+		return "", fmt.Errorf("steer: %w", err)
+	case res.Outcome != "injected" && res.Outcome != "startedNewTurn":
+		return proto.SteerLater, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.steered == nil {
+		s.steered = map[string]bool{}
+	}
+	s.steered[req.ID] = true
+	s.held = append(s.held, req.ID)
+	if s.msgBuf.Len() == 0 && s.thoughtBuf.Len() == 0 {
+		s.flushLocked()
+	}
+	return proto.SteerInjected, nil
 }
 
 // Cancel cancels the running turn and any pending permission requests.
@@ -941,6 +1036,7 @@ func (s *Session) onUpdate(raw json.RawMessage) {
 		Size          int64           `json:"size"`
 		Cost          json.RawMessage `json:"cost"`
 		Title         string          `json:"title"`
+		MessageID     string          `json:"messageId"`
 	}
 	if err := json.Unmarshal(raw, &u); err != nil {
 		return
@@ -982,18 +1078,17 @@ func (s *Session) onUpdate(raw json.RawMessage) {
 			return
 		}
 		if u.SessionUpdate == "agent_message_chunk" {
-			if s.thoughtBuf.Len() > 0 {
-				t := s.thoughtBuf.String()
-				s.thoughtBuf.Reset()
-				s.emitLocked(proto.KindAgentThought, proto.TextPayload{Text: t}, true)
+			// A steered message goes between what the agent said before it read
+			// it and the next thing it says.
+			if s.thoughtBuf.Len() > 0 || len(s.held) > 0 && u.MessageID != s.msgID {
+				s.flushLocked()
 			}
+			s.msgID = u.MessageID
 			s.msgBuf.WriteString(b.Text)
 			s.emitLocked(proto.KindAgentDelta, proto.TextPayload{Text: b.Text}, false)
 		} else {
 			if s.msgBuf.Len() > 0 {
-				t := s.msgBuf.String()
-				s.msgBuf.Reset()
-				s.emitLocked(proto.KindAgentMessage, proto.TextPayload{Text: t}, true)
+				s.flushLocked()
 			}
 			s.thoughtBuf.WriteString(b.Text)
 			s.emitLocked(proto.KindThoughtDelta, proto.TextPayload{Text: b.Text}, false)

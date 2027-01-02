@@ -143,7 +143,7 @@ export function View({ s, project }: { s: Session; project?: ProjectParts }) {
             </div>
           )}
           {s.moved ? <MovedBar s={s} /> : (
-            <Composer id={id} status={status} running={running} commands={c.st.commands} queue={c.queue} onStop={() => c.cancel.mutate()} stopping={c.cancel.isPending} lost={!!c.lost} broken={broken} placeholder={project && "Message the project"}>
+            <Composer id={id} status={status} running={running} steering={c.st.steering} commands={c.st.commands} queue={c.queue} onStop={() => c.cancel.mutate()} stopping={c.cancel.isPending} lost={!!c.lost} broken={broken} placeholder={project && "Message the project"}>
               {!s.member && <><Divider /><AgentRows c={c} /><ModeRow {...c.options} /></>}
             </Composer>
           )}

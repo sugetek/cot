@@ -590,7 +590,8 @@ export function Messages({ id, c }: { id: string; c: Conversation }) {
           return it.by ? <div key={it.key} className="flex flex-col"><Author id={it.by} /><UserText session={id} text={it.text} images={it.images} files={it.files} /></div>
             : <UserText key={it.key} session={id} text={it.text} images={it.images} files={it.files} />;
         case "agent": {
-          const after = items[row.at + 1];
+          // A message steered into the turn does not end what came before it.
+          const after = items.slice(row.at + 1).find((x) => !(x.t === "user" && x.steered));
           return <AgentText key={it.key} session={id} text={it.text} answer={after ? after.t === "user" : !running} />;
         }
         case "thought":

@@ -133,6 +133,18 @@ func (s *Server) Handler() http.Handler {
 		}
 		opErr(w, sess.Prompt(req))
 	}))
+	mux.HandleFunc("POST /v1/sessions/{id}/steer", withSession(func(w http.ResponseWriter, r *http.Request, sess *Session) {
+		var req proto.SteerReq
+		if !decode(w, r, &req) {
+			return
+		}
+		outcome, err := sess.Steer(req)
+		if err != nil {
+			opErr(w, err)
+			return
+		}
+		writeJSON(w, 200, proto.SteerRes{Outcome: outcome})
+	}))
 	mux.HandleFunc("POST /v1/sessions/{id}/cancel", withSession(func(w http.ResponseWriter, r *http.Request, sess *Session) {
 		opErr(w, sess.Cancel())
 	}))
