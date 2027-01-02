@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
@@ -207,5 +208,17 @@ func TestEvents(t *testing.T) {
 		case <-ctx.Done():
 			t.Fatal("no event")
 		}
+	}
+}
+
+func TestUnreachable(t *testing.T) {
+	hs := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic(http.ErrAbortHandler) // drops the connection during the call
+	}))
+	defer hs.Close()
+	c := NewClient("gpu", strings.TrimPrefix(hs.URL, "http://"), "s", nil)
+	_, err := c.Exec(context.Background(), "bld-1", runner.ExecReq{})
+	if !errors.Is(err, runner.ErrUnreachable) || !strings.Contains(err.Error(), "cannot reach runner gpu") {
+		t.Fatalf("a dropped connection: %v", err)
 	}
 }

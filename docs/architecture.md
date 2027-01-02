@@ -218,7 +218,8 @@ OpenCode asks almost nothing by default, so Cot passes it rules that make it ask
 2. `StartSession` records the session and sandbox rows immediately and returns; background setup streams progress events to the client:
    - Acquires a per-`(runner, environment)` lock (`withBuild`).
    - Computes `buildKey = sha256(buildFormat + setupScript)`. If no ready build exists on that runner, creates a build container from `--base-image` (`debian/13`), runs the setup script (no secrets), stops, snapshots, and runs the host-side credential scan. Old builds for that environment on the runner are deleted.
-   - If the requested agent is missing from the build or older than 7 days, starts the build container, runs `harness.InstallScript`, stops, snapshots, and scans again.
+   - If the requested agent is missing from the build or older than 7 days, starts the build container, runs `harness.InstallScript`, stops, snapshots, and scans again. An install that takes longer than 10 minutes is stopped.
+   - If the connection to a remote runner drops during a build or an install, waits up to 30 seconds for the runner to come back and does that step again, at most twice.
    - CoW-clones the snapshot, generalizes the clone, writes the root-only agent token, applies resource limits and egress policy, starts the sandbox, and registers proxy secrets in memory.
    - Clones requested repositories inside the sandbox as `dev` onto `cot/...` branches, syncs the user's global + personal skills into the agent's skills directory, runs the environment's startup script (with session secrets), and starts the ACP session in `cot-agent`.
 3. Any queued initial prompt is delivered once the agent is ready.

@@ -234,3 +234,7 @@ type WindowSize struct {
 
 // ErrNotFound is returned for missing instances.
 var ErrNotFound = errors.New("instance not found")
+
+// ErrUnreachable marks errors of calls to a remote runner whose connection
+// failed. The call may have run there, in part or in full.
+var ErrUnreachable = errors.New("runner unreachable")

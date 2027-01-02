@@ -32,6 +32,10 @@ const buildFormat = "1"
 // installed again, to pick up new versions.
 const agentMaxAge = 7 * 24 * time.Hour
 
+// installTimeout ends an agent install that hangs. Every session that needs
+// the build waits for it.
+const installTimeout = 10 * time.Minute
+
 // buildKey names what a build is made from.
 func buildKey(t *store.Environment) string {
 	sum := sha256.Sum256([]byte(buildFormat + "\n" + t.SetupScript))
@@ -81,19 +85,64 @@ func (s *Service) withBuild(ctx context.Context, t *store.Environment, runnerID 
 	}
 	if b == nil {
 		say("Setting up " + t.Name + " (the first session after a change to its setup script waits for this)…")
-		if b, err = s.build(ctx, t, runnerID, key); err != nil {
+		if err = s.overDrops(ctx, runnerID, say, func() error {
+			b, err = s.build(ctx, t, runnerID, key)
+			return err
+		}); err != nil {
 			return err
 		}
 		s.dropOldBuilds(ctx, t.ID, runnerID, b.ID)
 	}
 	if h.ID != "" && h.Installable() && !agentFresh(b, h.ID) {
 		say("Installing " + h.DisplayName + " in " + t.Name + "…")
-		if err := s.addAgent(ctx, t, b, h); err != nil {
+		if err := s.overDrops(ctx, runnerID, say, func() error { return s.addAgent(ctx, t, b, h) }); err != nil {
 			return err
 		}
 	}
 	_ = s.Store.TouchBuild(ctx, b.ID)
 	return use(b)
+}
+
+// The connection to a remote runner can drop for a moment, for example when a
+// load balancer in front of cotd closes it. The runner connects again by
+// itself, usually within seconds.
+var (
+	runnerBack      = 30 * time.Second // how long to wait for that
+	runnerBackCheck = time.Second
+)
+
+// overDrops runs f, a step on a runner that can be repeated, again if the
+// connection to the runner dropped during it.
+func (s *Service) overDrops(ctx context.Context, runnerID string, say func(string), f func() error) error {
+	for try := 1; ; try++ {
+		err := f()
+		if try == 3 || !errors.Is(err, runner.ErrUnreachable) || !s.awaitRunner(ctx, runnerID) {
+			return err
+		}
+		s.Log.Warn("the connection to the runner dropped during a build; trying again", "runner", runnerID, "err", err)
+		say("The connection to the machine dropped. Trying again…")
+	}
+}
+
+// awaitRunner waits until a remote runner answers, and says whether it does.
+func (s *Service) awaitRunner(ctx context.Context, id string) bool {
+	if s.Pool == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, runnerBack)
+	defer cancel()
+	for {
+		if r, err := s.Pool.Get(id); err == nil {
+			if _, err := r.Capabilities(ctx); err == nil {
+				return true
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(runnerBackCheck):
+		}
+	}
 }
 
 func agentFresh(b *store.Build, id string) bool {
@@ -128,6 +177,9 @@ func (s *Service) build(ctx context.Context, t *store.Environment, runnerID, key
 			return
 		}
 		bg := context.WithoutCancel(ctx)
+		if errors.Is(err, runner.ErrUnreachable) {
+			s.awaitRunner(ctx, runnerID) // or the build stays there
+		}
 		if derr := s.Runner.Delete(bg, b.DriverRef); derr != nil && !errors.Is(derr, runner.ErrNotFound) {
 			s.Log.Warn("delete failed build", "build", b.DriverRef, "err", derr)
 		}
@@ -202,12 +254,30 @@ func (s *Service) snapshotBuild(ctx context.Context, t *store.Environment, b *st
 
 // addAgent installs an agent in a build and snapshots it again.
 func (s *Service) addAgent(ctx context.Context, t *store.Environment, b *store.Build, h harness.Harness) error {
+	// If the connection to the runner dropped during an install, the build
+	// still runs, and so does that install. Two at once break each other.
+	if err := s.Runner.Stop(ctx, b.DriverRef); err != nil {
+		return fmt.Errorf("stop the build of %s: %w", t.Name, err)
+	}
 	if err := s.Runner.Start(ctx, b.DriverRef); err != nil {
 		return fmt.Errorf("start the build of %s: %w", t.Name, err)
 	}
-	res, err := s.Runner.Exec(ctx, b.DriverRef, runner.ExecReq{Command: []string{"bash", "-s", "--", h.ID}, Stdin: harness.InstallScript, Cwd: "/root"})
+	// The command has the limit itself, which ends it cleanly. The one here is
+	// for a runner that never answers.
+	ectx, cancel := context.WithTimeout(ctx, installTimeout+time.Minute)
+	defer cancel()
+	res, err := s.Runner.Exec(ectx, b.DriverRef, runner.ExecReq{
+		Command: []string{"timeout", "-k", "10", strconv.Itoa(int(installTimeout.Seconds())), "bash", "-s", "--", h.ID},
+		Stdin:   harness.InstallScript, Cwd: "/root"})
+	if ectx.Err() != nil && ctx.Err() == nil {
+		res, err = runner.ExecResult{Exit: 124}, nil
+	}
 	if err == nil && res.Exit != 0 {
-		err = &BuildError{Environment: t.Name, What: "Installing " + h.DisplayName + " in " + t.Name + " failed.", Output: tail(res.Stderr, 1500)}
+		what := "Installing " + h.DisplayName + " in " + t.Name + " failed."
+		if res.Exit == 124 || res.Exit == 137 {
+			what = fmt.Sprintf("Installing %s in %s did not finish within %s and was stopped.", h.DisplayName, t.Name, installTimeout)
+		}
+		err = &BuildError{Environment: t.Name, What: what, Output: tail(res.Stdout+res.Stderr, 1500)}
 	}
 	if err != nil {
 		_ = s.Runner.Stop(context.WithoutCancel(ctx), b.DriverRef)
@@ -218,6 +288,10 @@ func (s *Service) addAgent(ctx context.Context, t *store.Environment, b *store.B
 		return fmt.Errorf("install %s: %w", h.DisplayName, err)
 	}
 	next := "s" + strconv.Itoa(snapshotNumber(b.Snapshot)+1)
+	// An earlier try may have made it before its connection dropped.
+	if err := s.Runner.DeleteSnapshot(ctx, b.DriverRef, next); err != nil {
+		return fmt.Errorf("delete an unfinished snapshot of %s: %w", t.Name, err)
+	}
 	if b.Agents == nil {
 		b.Agents = map[string]string{}
 	}

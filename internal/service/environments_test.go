@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/sugetek/cot/internal/harness"
 	"github.com/sugetek/cot/internal/runner"
+	"github.com/sugetek/cot/internal/runner/pool"
 	"github.com/sugetek/cot/internal/store"
 )
 
@@ -215,5 +217,89 @@ func TestBuildWithCredentialsFails(t *testing.T) {
 	}
 	if builds, _ := e.svc.Store.ListBuilds(ctx, "", ""); len(builds) != 0 {
 		t.Fatalf("a dirty build is kept: %+v", builds)
+	}
+}
+
+// flaky is a remote runner whose connection drops during the first setup
+// script and the first agent install, which both go on there.
+type flaky struct {
+	runner.Runner
+	down                   int // calls that fail until it is back
+	installing             bool
+	setups, installs, gone int
+}
+
+func (r *flaky) reach() error {
+	if r.down > 0 {
+		r.down--
+		return fmt.Errorf("cannot reach runner: %w", runner.ErrUnreachable)
+	}
+	return nil
+}
+
+func (r *flaky) Capabilities(ctx context.Context) (runner.Info, error) {
+	if err := r.reach(); err != nil {
+		return runner.Info{}, err
+	}
+	return r.Runner.Capabilities(ctx)
+}
+
+func (r *flaky) Stop(ctx context.Context, ref string) error {
+	if err := r.reach(); err != nil {
+		return err
+	}
+	r.installing = false
+	return r.Runner.Stop(ctx, ref)
+}
+
+func (r *flaky) Delete(ctx context.Context, ref string) error {
+	if err := r.reach(); err != nil {
+		return err
+	}
+	r.gone++
+	return r.Runner.Delete(ctx, ref)
+}
+
+func (r *flaky) Exec(ctx context.Context, ref string, req runner.ExecReq) (runner.ExecResult, error) {
+	switch {
+	case req.Stdin == harness.InstallScript:
+		r.installs++
+		if r.installs == 1 {
+			r.down, r.installing = 2, true
+			return runner.ExecResult{}, r.reach()
+		}
+		if r.installing {
+			return runner.ExecResult{Exit: 1, Stderr: "npm error code ENOTEMPTY"}, nil
+		}
+		if req.Command[0] != "timeout" {
+			return runner.ExecResult{Exit: 1, Stderr: "no time limit"}, nil
+		}
+	case len(req.Command) > 2 && req.Command[2] == setupRun:
+		r.setups++
+		if r.setups == 1 {
+			r.down = 2
+			return runner.ExecResult{}, r.reach()
+		}
+	}
+	return runner.ExecResult{}, nil
+}
+
+func TestBuildOverDroppedConnections(t *testing.T) {
+	defer func(d time.Duration) { runnerBackCheck = d }(runnerBackCheck)
+	runnerBackCheck = time.Millisecond
+	e := setup(t)
+	ctx := context.Background()
+	r := &flaky{Runner: e.fr}
+	e.svc.Pool = &pool.Pool{Local: r, Locate: e.svc.LocateRef}
+	e.svc.Runner = e.svc.Pool
+	script := "make"
+	if _, err := e.svc.CreateEnvironment(ctx, e.alice, CreateEnvironmentReq{Name: "myapp", EnvironmentReq: EnvironmentReq{SetupScript: &script}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.CreateSandbox(ctx, e.alice, CloneReq{Environment: "myapp", Name: "a", Agent: "codex"}); err != nil {
+		t.Fatal(err)
+	}
+	if r.setups != 2 || r.installs != 2 || r.gone != 1 {
+		t.Errorf("%d setups, %d installs, %d builds deleted", r.setups, r.installs, r.gone)
 	}
 }
