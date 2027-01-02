@@ -6,7 +6,7 @@ import { MemoryEditor, useMemory } from "../components/Memory";
 import { AgentFields, Overview, ProjectIcon, ProjectMark, projectOf } from "../components/Projects";
 import { RepoPicker } from "../components/RepoPicker";
 import { Thread } from "../components/Thread";
-import { barCls, Button, Card, ConfirmModal, cx, Empty, ErrorText, Field, IconButton, inputCls, LoadError, menuItemCls, Page, pillSelectCls, Popover, Spinner, switchCls, textareaCls, textLinkCls, upLinkCls, useToast, CloseIcon } from "../components/ui";
+import { barCls, Button, Card, ConfirmModal, cx, Empty, ErrorText, Field, IconButton, inputCls, LoadError, menuItemCls, NewLink, Page, pillSelectCls, Popover, Spinner, switchCls, textareaCls, textLinkCls, upLinkCls, useToast, CloseIcon } from "../components/ui";
 import { ApiError, del, get, isCloud, plainID, post, put, type AuthStatus, type Project, type Session } from "../lib/api";
 import { SideContext, useLocal, useShared } from "../lib/cloud";
 import { useMe } from "../lib/hooks";
@@ -14,8 +14,6 @@ import { tip, useCommands } from "../lib/keys";
 import { projectNote, useHasProjects, useProject, useProjectActions, useProjectForm, useProjects } from "../lib/projects";
 import { useSeen, useSessions } from "../lib/sessions";
 import { below } from "../phone/Bar";
-
-const newLinkCls = "inline-flex h-8 phone:h-11 items-center rounded-control bg-action px-3 text-label text-on-action transition-opacity duration-150 hover:opacity-90";
 
 // ---------------------------------------------------------------------------
 // In the sidebar
@@ -79,7 +77,7 @@ export function ProjectsPage() {
   };
   return (
     <Page title="Projects" subtitle="One conversation that plans the work and runs its threads."
-      actions={has && <Link to="/projects/new" {...below("/projects")} className={newLinkCls}>New project</Link>}>
+      actions={has && <NewLink to="/projects/new" {...below("/projects")} label="New project" />}>
       {q.isLoading && has && <Spinner />}
       <LoadError what="The projects" error={q.data ? undefined : q.error} retry={q.refetch} />
       {!has && <Empty title="No projects here.">Projects are on your Cot server. Connect it in the settings.</Empty>}
@@ -291,7 +289,7 @@ function NewProject() {
     onSuccess: (p) => {
       qc.invalidateQueries({ queryKey: ["projects"] });
       qc.invalidateQueries({ queryKey: ["sessions"] });
-      nav(`/projects/${p.id}`, { replace: true, state: { up: "/" } });
+      nav(`/projects/${p.id}`, { replace: true, ...below("/projects") });
     },
   });
   return (

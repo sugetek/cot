@@ -10,6 +10,7 @@ import { usePhone } from "./phone/layout";
 import { PhoneApp } from "./phone/App";
 import { Button, cx, errorMessage, floatCls, Panel, Spinner, StateDot, Tooltips } from "./components/ui";
 import { Keyboard } from "./components/Keyboard";
+import { ClockIcon, GearIcon } from "./components/rows";
 import { Lost } from "./components/Lost";
 import { NewSessionPage } from "./pages/NewSession";
 import { useProjects } from "./lib/projects";
@@ -17,15 +18,6 @@ import { useRunWaits, useSessions } from "./lib/sessions";
 import { SessionList, SessionPage } from "./pages/Session";
 import { SignInPage } from "./pages/SignIn";
 import { DevSwitcher, rememberPage, SettingsNav, SettingsPage, settingsLink } from "./pages/Settings";
-
-function GearIcon() {
-  return (
-    <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden>
-      <path d="M12.76 6.82 L14.23 7.06 L14.23 8.94 L12.76 9.18 L12.20 10.53 L13.07 11.74 L11.74 13.07 L10.53 12.20 L9.18 12.76 L8.94 14.23 L7.06 14.23 L6.82 12.76 L5.47 12.20 L4.26 13.07 L2.93 11.74 L3.80 10.53 L3.24 9.18 L1.77 8.94 L1.77 7.06 L3.24 6.82 L3.80 5.47 L2.93 4.26 L4.26 2.93 L5.47 3.80 L6.82 3.24 L7.06 1.77 L8.94 1.77 L9.18 3.24 L10.53 3.80 L11.74 2.93 L13.07 4.26 L12.20 5.47Z" strokeLinejoin="round" />
-      <circle cx="8" cy="8" r="2" />
-    </svg>
-  );
-}
 
 function SidebarIcon() {
   return (
@@ -41,15 +33,6 @@ function SearchIcon() {
     <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden>
       <circle cx="7" cy="7" r="4.5" />
       <path d="M10.5 10.5 14 14" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function ClockIcon() {
-  return (
-    <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden>
-      <circle cx="8" cy="8" r="5.5" />
-      <path d="M8 5v3l2 1.5" />
     </svg>
   );
 }

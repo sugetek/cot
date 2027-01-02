@@ -9,13 +9,13 @@ import type { Session } from "../lib/api";
 import { useLocal } from "../lib/cloud";
 import { runCommand } from "../lib/keys";
 import { useNewSession } from "../lib/newSession";
-import { failureOf, groups, inCloud, listed, repoNames, rowLabel, useRunWaits, useSessions } from "../lib/sessions";
+import { failureOf, groups, inCloud, listed, repoNames, rowLabel, useSessions } from "../lib/sessions";
 import { CloudNote } from "../pages/Session";
 import { ProjectIcon, ProjectMark } from "../components/Projects";
-import { projectNeeds, projectNote, useHasProjects, useProjects } from "../lib/projects";
-import { Bar, below, iconCls, MoreIcon, PlusIcon, SearchIcon } from "./Bar";
+import { projectNeeds, projectNote, useProjects } from "../lib/projects";
+import { Bar, below, iconCls, PlusIcon, SearchIcon } from "./Bar";
 import { NewSessionSheet } from "./NewSession";
-import { LinkRow, Sheet } from "./Sheet";
+import { Tabs } from "./Tabs";
 
 function SessionRow({ s, local }: { s: Session; local: boolean }) {
   const waiting = s.status === "waiting_permission";
@@ -70,13 +70,11 @@ export function Home() {
   const q = useSessions();
   const sessions = listed(q.data ?? []);
   const local = useLocal();
-  const runWaits = useRunWaits();
   const first = useFirstRun();
-  const hasProjects = useHasProjects();
   const n = useNewSession();
   const given = useLocation().state as { folder?: string; again?: unknown } | null;
   const opened = !!(given?.folder || given?.again);
-  const [sheet, setSheet] = useState<"new" | "more" | null>(opened ? "new" : null);
+  const [sheet, setSheet] = useState(opened);
   const list = useRef<HTMLDivElement>(null);
   const there = !!q.data;
   useLayoutEffect(() => { if (there) list.current!.scrollTop = scrolled; }, [there]);
@@ -85,9 +83,6 @@ export function Home() {
       <Bar className="pl-4">
         <h1 className="flex-1 text-heading">Sessions</h1>
         <button type="button" aria-label="Search" className={iconCls} onClick={() => runCommand("palette")}><SearchIcon /></button>
-        <button type="button" aria-label={runWaits ? "More: a run of an automation needs approval" : "More"} aria-haspopup="dialog" className={cx(iconCls, "relative")} onClick={() => setSheet("more")}>
-          <MoreIcon />{runWaits && <span className="absolute top-2 right-2 flex"><StateDot waiting /></span>}
-        </button>
       </Bar>
       <div ref={list} className="min-h-0 flex-1 overflow-y-auto pb-4" data-testid="session-list" onScroll={(e) => { scrolled = e.currentTarget.scrollTop; }}>
         {!q.data && q.error && <div className="p-3"><LoadError what="The sessions" error={q.error} /></div>}
@@ -106,21 +101,16 @@ export function Home() {
           );
         })}
       </div>
-      <div className="shrink-0 px-3 pt-1 pb-2.5">
-        <button type="button" aria-label="Start a new session" aria-haspopup="dialog" className="box flex w-full items-center p-1 text-left" onClick={() => setSheet("new")}>
-          <span className={iconCls}><PlusIcon /></span>
-          <span className={cx("min-w-0 flex-1 truncate px-1 text-prose", !n.prompt && "text-ink-soft")}>{n.prompt || "Start a new session"}</span>
-          <span aria-hidden className={cx(sendCls, !n.prompt && "bg-fill-hover! text-ink-soft!")}><SendIcon /></span>
-        </button>
-      </div>
-      {sheet === "new" && <NewSessionSheet n={n} onClose={() => setSheet(null)} />}
-      {sheet === "more" && (
-        <Sheet title="More" onClose={() => setSheet(null)}>
-          {hasProjects && <LinkRow to="/projects" up="/" label="Projects" />}
-          {!local && <LinkRow to="/automations" up="/" label="Automations" note={runWaits && <span className="flex items-center gap-2"><StateDot waiting />Needs approval</span>} />}
-          <LinkRow to="/settings" up="/" label="Settings" />
-        </Sheet>
-      )}
+      <Tabs>
+        <div className="px-3 pt-2.5">
+          <button type="button" aria-label="Start a new session" aria-haspopup="dialog" className="box flex w-full items-center p-1 text-left" onClick={() => setSheet(true)}>
+            <span className={iconCls}><PlusIcon /></span>
+            <span className={cx("min-w-0 flex-1 truncate px-1 text-prose", !n.prompt && "text-ink-soft")}>{n.prompt || "Start a new session"}</span>
+            <span aria-hidden className={cx(sendCls, !n.prompt && "bg-fill-hover! text-ink-soft!")}><SendIcon /></span>
+          </button>
+        </div>
+      </Tabs>
+      {sheet && <NewSessionSheet n={n} onClose={() => setSheet(false)} />}
     </>
   );
 }

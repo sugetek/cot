@@ -369,8 +369,9 @@ The first one keeps a second sentence because it is about cost.
 
 Phones have a layout of their own, in `apps/web/src/phone`. It shares colours, boxes, messages, approvals and dialogs with the desktop layout, but none of its arrangement. A window narrower than 768px gets it, and so does a phone held sideways; tablets get the desktop layout. The addresses are the same.
 
-- **One screen at a time**, under one 56px bar: back on the left, the title with a quiet line under it, one "⋯" on the right. The list of sessions is the first screen. Back goes one level up, and the phone's own Back does the same.
-- **The conversation gets at least 80% of a session's screen.** The line under the title says the status when there is one, else the repository. Everything else waits in a sheet.
+- **One screen at a time**, under one 56px bar: back on the left, the title with a quiet line under it, one "⋯" on the right. Back goes one level up, and the phone's own Back does the same.
+- **Tabs:** Sessions, Projects, Automations and Settings have a bar at the bottom instead of a way back, with a `line` above it. Icons only, 48px high; the open one is `ink` on a `selected` pill, and a dot marks another that needs approval. The message box of the sessions stands in the same bar. Deeper screens have no tabs. The phone's own Back leads from any tab to the sessions.
+- **The conversation gets at least 80% of a session's screen**, not counting the system bar. The line under the title says the status when there is one, else the repository. Everything else waits in a sheet.
 - **Sheet:** rises from the bottom over the `scrim`, with a handle. Rows are 48px, with the current value in `ink-soft` on the right. It closes on a tap beside it, a pull down, Escape and Android's Back. Pickers in it are the phone's own.
 - **Message box:** one line that grows with the text, between "+" and the send button. Files, agent, model and mode are behind "+". Enter is a new line; the button sends and puts the keyboard away. On the list the same box starts a session: it opens a sheet with the repositories, the agent and the text.
 - **Session row:** as in the sidebar, 64px high, and a session that waits says what for in a third line, in `warning-text`.
@@ -379,11 +380,12 @@ Phones have a layout of their own, in `apps/web/src/phone`. It shares colours, b
 - **Size:** controls are at least 44px in both directions, 36px for the small ones inside the conversation. Text in fields is 16px, or Safari zooms in. Nothing depends on hovering, and there are no tooltips.
 - **Type:** `title` and `prose` are 16px, `body` and `label` 15px, `caption` and `code-small` 13px; weights and the other sizes stay.
 - Toasts come from the top, as on the desktop.
+- **System bars:** every screen and sheet keeps its controls clear of the phone's own bar at the bottom (`--safe-bottom`) and of the notch. Their background runs under it.
 - **Changes:** long lines wrap, and one narrow column has the numbers: the new ones, and the old ones of removed lines. The file's name stays in view while its lines scroll by. A tap on a line comments on it in a sheet.
 - **Files:** the list, then the file over the whole screen, with Save in the bar. Lines wrap, and the keyboard waits for a tap.
 - **Terminal:** a row of the keys that a phone's keyboard lacks: Esc, Tab, Ctrl (for the next key), the arrows, | and ~. Tapping them keeps the keyboard.
 - **Preview:** the app gets the screen; the bar holds its address, and "⋯" the rest.
-- **Settings and Automations:** a list, then one screen each. The page's title and its button sit in the bar. Tables become rows with one thing under another, and the page about keyboard shortcuts is left out. A tap anywhere on a checkbox's line counts.
+- **Settings and Automations:** a list, then one screen each. The page's title and its button sit in the bar; on the tabs, the button for a new one is a plain plus. Tables become rows with one thing under another, and the page about keyboard shortcuts is left out. A tap anywhere on a checkbox's line counts.
 
 ## Elevation & Depth
 
