@@ -63,7 +63,7 @@ func (s *Service) runStartup(ctx context.Context, owner *store.User, x *store.Sa
 	sh := func(script string, args ...string) []string {
 		return append([]string{"sh", "-c", script, "sh"}, args...)
 	}
-	done, err := s.Runner.Exec(ctx, x.DriverRef, runner.ExecReq{Command: sh(startupDoneScript, startupDir), UID: 1000, Cwd: home})
+	done, err := s.execIn(ctx, x, runner.ExecReq{Command: sh(startupDoneScript, startupDir), UID: 1000, Cwd: home})
 	if err != nil {
 		return err
 	}
@@ -76,12 +76,12 @@ func (s *Service) runStartup(ctx context.Context, owner *store.User, x *store.Sa
 	if e.AgentRef == "" && e.ForkedFrom == "" { // a fork has what the first start made
 		env["COT_FIRST_START"] = "1"
 	}
-	stop := s.followLog(ctx, x.DriverRef, 1000, startupLog, func(m string) { s.publishSetupOutput(e.ID, m) }, func(m string) string { return s.redact(env, m) })
+	stop := s.followLog(ctx, func(ctx context.Context, req runner.ExecReq) (runner.ExecResult, error) { return s.execIn(ctx, x, req) }, 1000, startupLog, func(m string) { s.publishSetupOutput(e.ID, m) }, func(m string) string { return s.redact(env, m) })
 	defer stop()
 	// A little longer than the script's own limit, which ends it cleanly.
 	rctx, cancel := context.WithTimeout(ctx, time.Duration(t.StartupTimeout)*time.Second+time.Minute)
 	defer cancel()
-	res, err := s.Runner.Exec(rctx, x.DriverRef, runner.ExecReq{
+	res, err := s.execIn(rctx, x, runner.ExecReq{
 		Command: sh(startupScript, startupDir, strconv.Itoa(t.StartupTimeout), e.Cwd, startupLog), UID: 1000, Cwd: home, Env: env, Stdin: t.StartupScript + "\n"})
 	if ctx.Err() != nil {
 		return ctx.Err() // stopped by the user
