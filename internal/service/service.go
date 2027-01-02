@@ -998,7 +998,7 @@ func (s *Service) SandboxShell(ctx context.Context, actor *store.User, name stri
 	}
 	return func(ctx context.Context, stream io.ReadWriter) (int, error) {
 		defer s.trackAttach(x.ID)()
-		return s.Runner.Attach(ctx, x.DriverRef, ar, stream)
+		return s.attachIn(ctx, x, ar, stream)
 	}, nil
 }
 
@@ -1021,7 +1021,7 @@ func (s *Service) SandboxExec(ctx context.Context, actor *store.User, name strin
 	if x.Folder != "" {
 		ar.Cwd = x.Folder
 	}
-	return s.Runner.Exec(ctx, x.DriverRef, runner.ExecReq{Command: ar.Command, UID: ar.UID, Env: ar.Env, Cwd: ar.Cwd})
+	return s.execIn(ctx, x, runner.ExecReq{Command: ar.Command, UID: ar.UID, Env: ar.Env, Cwd: ar.Cwd})
 }
 
 // ---------------------------------------------------------------------------

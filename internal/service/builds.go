@@ -142,7 +142,9 @@ func (s *Service) build(ctx context.Context, t *store.Environment, runnerID, key
 		if f, ok := ctx.Value(liveKey{}).(func(string)); ok {
 			live = f
 		}
-		stop := s.followLog(ctx, b.DriverRef, 0, setupLog, live, func(m string) string { return m })
+		stop := s.followLog(ctx, func(ctx context.Context, req runner.ExecReq) (runner.ExecResult, error) {
+			return s.Runner.Exec(ctx, b.DriverRef, req)
+		}, 0, setupLog, live, func(m string) string { return m })
 		res, err := s.Runner.Exec(ctx, b.DriverRef, runner.ExecReq{
 			Command: []string{"sh", "-c", setupRun, "sh", strconv.Itoa(t.SetupTimeout), setupLog},
 			Env:     map[string]string{"DEBIAN_FRONTEND": "noninteractive"},

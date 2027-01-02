@@ -638,7 +638,8 @@ func (d *Driver) Delete(ctx context.Context, ref string) error {
 
 // agentUnit runs the agent and, below it, everything a session starts. When
 // one of those runs out of memory, only that process dies: systemd's default,
-// OOMPolicy=stop, would stop the agent and with it the whole session.
+// OOMPolicy=stop, would stop the agent and with it the whole session. File
+// watchers and dev servers need more open files than systemd's default of 1024.
 const agentUnit = `[Unit]
 Description=Cot in-sandbox agent
 After=local-fs.target
@@ -648,6 +649,7 @@ ExecStart=/usr/local/bin/cot-agent
 Restart=always
 RestartSec=1
 OOMPolicy=continue
+LimitNOFILE=65536:524288
 
 [Install]
 WantedBy=multi-user.target

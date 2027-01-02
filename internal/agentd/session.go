@@ -68,6 +68,10 @@ type Session struct {
 	images     bool                // the harness accepts images
 	usage      *proto.UsagePayload // latest, not yet stored durably
 	quota      string              // the last quota pools passed on
+	usageCmd   bool                // the agent answers /usage with its limits (usage.go)
+	usageRead  time.Time           // when it was last asked
+	reading    *usageReading       // the one it is answering
+	cancelled  bool                // the turn that waits for the reading was cancelled
 	stopped    bool                // Stop was called: the exit is no error
 
 	conn   *acp.Conn
@@ -472,7 +476,12 @@ func (s *Session) handshake(req proto.StartSessionReq) {
 		ProviderSessionID: sess.SessionID, AgentName: init.AgentInfo.Name, AgentVersion: init.AgentInfo.Version,
 		Modes: sess.Modes, DefaultModeID: before.Current, Config: sess.Config, Resumed: resumed,
 	}, true)
-	s.setState(StateIdle)
+	s.mu.Lock()
+	if s.state != StateEnded {
+		s.state = StateIdle
+	}
+	s.readUsageLocked(false)
+	s.mu.Unlock()
 	if q := init.AgentCapabilities.Quota; len(q) > 0 && string(q) != "null" {
 		go s.readQuota()
 	}
@@ -678,17 +687,31 @@ func (s *Session) Prompt(req proto.PromptReq) error {
 		return errors.New("session is still starting")
 	}
 	s.state = StateRunning
-	sid := s.providerID
+	s.cancelled = false
+	sid, reading := s.providerID, s.reading
 	s.mu.Unlock()
 	s.emit(proto.KindTurnStarted, nil, true)
 	go func() {
 		var res struct {
 			StopReason string `json:"stopReason"`
 		}
-		err := s.conn.Call(context.Background(), "session/prompt", map[string]any{
-			"sessionId": sid,
-			"prompt":    blocks,
-		}, &res)
+		cancelled := false
+		if reading != nil {
+			// A second prompt would join the first.
+			<-reading.done
+			s.mu.Lock()
+			cancelled = s.cancelled
+			s.mu.Unlock()
+		}
+		var err error
+		if cancelled {
+			res.StopReason = "cancelled"
+		} else {
+			err = s.conn.Call(context.Background(), "session/prompt", map[string]any{
+				"sessionId": sid,
+				"prompt":    blocks,
+			}, &res)
+		}
 		s.flush()
 		s.storeUsage()
 		// Both at once: cotd may send the next prompt as soon as it knows.
@@ -710,6 +733,7 @@ func (s *Session) Prompt(req proto.PromptReq) error {
 		} else {
 			s.emitLocked(proto.KindTurnCompleted, proto.TurnPayload{StopReason: res.StopReason}, true)
 		}
+		s.readUsageLocked(err != nil) // a failure may be a limit that ran out
 	}()
 	return nil
 }
@@ -718,6 +742,7 @@ func (s *Session) Prompt(req proto.PromptReq) error {
 func (s *Session) Cancel() error {
 	s.mu.Lock()
 	sid := s.providerID
+	s.cancelled = true
 	for id := range s.perms {
 		s.settleLocked(proto.PermissionReq{RequestID: id})
 	}
@@ -897,6 +922,11 @@ func (s *Session) onUpdate(raw json.RawMessage) {
 			return
 		}
 		s.mu.Lock()
+		if s.reading != nil {
+			s.reading.text.WriteString(b.Text)
+			s.mu.Unlock()
+			return
+		}
 		if u.SessionUpdate == "agent_message_chunk" {
 			if s.thoughtBuf.Len() > 0 {
 				t := s.thoughtBuf.String()
@@ -936,6 +966,7 @@ func (s *Session) onUpdate(raw json.RawMessage) {
 		}
 	case "available_commands_update":
 		s.emit(proto.KindCommandsUpdated, map[string]json.RawMessage{"commands": u.Commands}, true)
+		s.offerUsage(u.Commands)
 	}
 }
 
