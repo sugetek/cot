@@ -46,8 +46,9 @@ var mcpTools = []map[string]any{
 
 // ServeMCP serves cot's MCP server on r and w (`cot-agent mcp`). It asks the
 // agent at addr, as the session that token belongs to. memory adds the tools
-// for the user's memory, and project those of its role in a project.
-func ServeMCP(r io.Reader, w io.Writer, addr, token, version string, memory bool, project string) error {
+// for the user's memory, project those of its role in a project, and follow the
+// one for pull requests.
+func ServeMCP(r io.Reader, w io.Writer, addr, token, version string, memory bool, project string, follow bool) error {
 	instructions, tools := mcpInstructions, mcpTools
 	if memory {
 		instructions += " " + memoryInstructions
@@ -56,6 +57,10 @@ func ServeMCP(r io.Reader, w io.Writer, addr, token, version string, memory bool
 	if project != "" {
 		instructions += " " + projectInstructions
 		tools = append(tools[:len(tools):len(tools)], projectTools(project)...)
+	}
+	if follow {
+		instructions += " " + followInstructions
+		tools = append(tools[:len(tools):len(tools)], followTools...)
 	}
 	t := &toolClient{base: "http://" + addr, token: token}
 	conn := acp.NewConn(r, w, func(ctx context.Context, method string, params json.RawMessage) (any, error) {
@@ -145,6 +150,17 @@ func (t *toolClient) call(ctx context.Context, name string, args json.RawMessage
 			Message string `json:"message"`
 		}
 		err := t.do(ctx, "POST", "memory", req, &res)
+		return res.Message, err
+	}
+	if name == followPullRequest {
+		req, err := followCall(args)
+		if err != nil {
+			return "", err
+		}
+		var res struct {
+			Message string `json:"message"`
+		}
+		err = t.do(ctx, "POST", "follow", req, &res)
 		return res.Message, err
 	}
 	if isProjectTool(name) {

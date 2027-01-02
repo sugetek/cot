@@ -183,7 +183,7 @@ func TestProjectThreadsReportBack(t *testing.T) {
 		!strings.Contains(got, "From the project's coordinator:") {
 		t.Fatalf("the thread got: %q and %s", task.Text, got)
 	}
-	waitStatus(t, e.env, e.p.SessionID, store.SessionIdle)
+	e.rest(e.p.SessionID, 1) // it still shows as idle when the report is stored
 	if c := e.said(e.p.SessionID); !strings.Contains(c, "You are its coordinator") || !strings.Contains(c, "Ship billing") {
 		t.Fatalf("the coordinator got: %s", c)
 	}
