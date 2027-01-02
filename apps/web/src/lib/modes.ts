@@ -22,7 +22,8 @@ export function useModes(agent?: string, offered?: Mode[], side?: Side): Mode[] 
   const auto = !by || by.available || !!by.agents?.includes(agent ?? "");
   // Say who reads the messages and commands: only admins see the setting.
   const judge = by?.available && !by.agents?.includes(agent ?? "") ? by.providers.find((p) => p.id === by.provider)?.name : undefined;
-  const computer = useLocal() && !useShared(side).cloud;
+  const local = useLocal(), there = useShared(side).cloud; // two hooks: && would skip one
+  const computer = local && !there;
   return [
     { id: "ask", name: names.ask, description: "Asks before edits and commands." },
     { id: "auto", name: auto ? names.auto : "Auto (off)", description: auto ? (judge ? `${judge} allows safe steps and asks about the rest.` : "Allows safe steps and asks about the rest.") : by?.editable === false ? "Needs a decision model from an admin." : `Needs a decision model: Settings → ${computer ? "General" : "Server"}.`, off: !auto },

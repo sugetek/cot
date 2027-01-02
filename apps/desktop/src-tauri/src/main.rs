@@ -1,10 +1,12 @@
-//! The Cot desktop app: a window on the web UI of a Cot server, or of the Cot
-//! that it runs on this Mac (see `local`).
+//! The Cot desktop app: a window on the web UI of the Cot that it runs on this
+//! Mac (see `local`). That page shows the sessions of the user's server too, and
+//! starts new ones on either side.
 //!
-//! A server's UI comes from the server, so the app treats it like a web site. It
-//! can show notifications and move the window, nothing else, and other sites open
-//! in the browser. Only the UI of this Mac can also ask for a folder and go on to
-//! a server.
+//! A build without its own `cotd`, or one whose `cotd` does not start, can show
+//! the UI of a server instead. That UI comes from the server, so the app treats
+//! it like a web site: it can show notifications and move the window, nothing
+//! else, and other sites open in the browser. Only the UI of this Mac can also
+//! ask for a folder.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod address;
@@ -28,9 +30,10 @@ use ureq::ResponseExt;
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Servers {
     servers: Vec<String>,
-    /// The app showed this Mac last, not a server.
+    /// The Cot of this Mac was told about them, which happens once: after that,
+    /// the user connects and disconnects its server in its settings.
     #[serde(default)]
-    local: bool,
+    handed_over: bool,
 }
 
 /// What the window shows: a server, or this Mac.
@@ -128,30 +131,14 @@ fn check(server: &Url) -> Result<Url, String> {
 
 #[tauri::command(async)]
 fn connect(app: AppHandle, window: WebviewWindow, server: String) -> Result<(), String> {
-    show_server(&app, &window, &server, "/")
-}
-
-/// The UI of this Mac goes on to one of the user's sessions on a server.
-#[tauri::command(async)]
-fn open_server(app: AppHandle, window: WebviewWindow, url: String) -> Result<(), String> {
-    show_server(&app, &window, &url, &session_path(&url))
-}
-
-fn session_path(url: &str) -> String {
-    Url::parse(url).ok().map(|u| u.path().to_string()).filter(|p| p.starts_with("/sessions/")).unwrap_or_else(|| "/".into())
-}
-
-fn show_server(app: &AppHandle, window: &WebviewWindow, server: &str, path: &str) -> Result<(), String> {
-    let url = check(&address::parse(server)?)?;
-    let mut s = load(app);
+    let url = check(&address::parse(&server)?)?;
+    let mut s = load(&app);
     s.servers.retain(|x| x != url.as_str());
     s.servers.insert(0, url.to_string());
-    s.local = false;
-    save(app, &s)?;
-    allow(app, "server", &url, &["allow-notify"])?;
-    let to = url.join(path).map_err(|e| e.to_string())?;
-    app.state::<Current>().set(Some(Place { url, local: false }));
-    window.navigate(to).map_err(|e| e.to_string())
+    save(&app, &s)?;
+    allow(&app, "server", &url, &["allow-notify"])?;
+    app.state::<Current>().set(Some(Place { url: url.clone(), local: false }));
+    window.navigate(url).map_err(|e| e.to_string())
 }
 
 /// Lets the pages of one origin call these commands and move the window.
@@ -173,11 +160,12 @@ fn show_local(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
     let program = local::program().ok_or("This build of the app cannot work on this Mac; build it with make desktop.")?;
     let mut s = load(app);
     let log = app.path().app_log_dir().map_err(|e| e.to_string())?.join("cotd.log");
-    let sign_in = app.state::<local::Local>().open(&program, &s.servers, &log)?;
-    s.local = true;
+    let link = s.servers.first().filter(|_| !s.handed_over);
+    let sign_in = app.state::<local::Local>().open(&program, &s.servers, link, &log)?;
+    s.handed_over = true;
     save(app, &s)?;
     let url = sign_in.join("/").map_err(|e| e.to_string())?;
-    allow(app, "local", &url, &["allow-notify", "allow-pick-folder", "allow-open-server"])?;
+    allow(app, "local", &url, &["allow-notify", "allow-pick-folder"])?;
     let current = app.state::<Current>();
     *current.local.lock().unwrap() = Some(url.clone());
     current.set(Some(Place { url, local: true }));
@@ -307,18 +295,19 @@ fn show(app: &AppHandle) {
 
 fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
-    menu.insert(
-        &Submenu::with_items(app, "Server", true, &[
-            &MenuItem::with_id(app, "new", "New Session", true, Some("CmdOrCtrl+N"))?,
-            &MenuItem::with_id(app, "palette", "Command Palette…", true, Some("CmdOrCtrl+K"))?,
-            &MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?,
-            &MenuItem::with_id(app, "reload", "Reload", true, Some("CmdOrCtrl+R"))?,
-            &MenuItem::with_id(app, "folder", "Open Folder…", local::program().is_some(), Some("CmdOrCtrl+O"))?,
-            &MenuItem::with_id(app, "switch", "Switch Between This Mac and Server", local::program().is_some(), Some("CmdOrCtrl+Shift+L"))?,
-            &MenuItem::with_id(app, "choose", "Change Server…", true, Some("CmdOrCtrl+Shift+O"))?,
-        ])?,
-        1,
-    )?;
+    let session = Submenu::with_items(app, "Session", true, &[
+        &MenuItem::with_id(app, "new", "New Session", true, Some("CmdOrCtrl+N"))?,
+        &MenuItem::with_id(app, "palette", "Command Palette…", true, Some("CmdOrCtrl+K"))?,
+        &MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?,
+        &MenuItem::with_id(app, "reload", "Reload", true, Some("CmdOrCtrl+R"))?,
+    ])?;
+    // The server of this Mac's Cot is in its settings, under Cloud.
+    session.append(&if local::program().is_some() {
+        MenuItem::with_id(app, "folder", "Open Folder…", true, Some("CmdOrCtrl+O"))?
+    } else {
+        MenuItem::with_id(app, "choose", "Change Server…", true, Some("CmdOrCtrl+Shift+O"))?
+    })?;
+    menu.insert(&session, 1)?;
     Ok(menu)
 }
 
@@ -332,12 +321,7 @@ fn on_menu(app: &AppHandle, id: &str) {
         ("palette" | "settings", Some(_)) => w.eval(format!("window.dispatchEvent(new CustomEvent('cot:command', {{ detail: '{id}' }}))")),
         ("reload", _) => w.reload(),
         ("folder", Some(p)) if p.local => w.eval("window.dispatchEvent(new CustomEvent('cot:command', { detail: 'folder' }))"),
-        ("folder", _) => go(app, w, None),
-        ("switch", Some(p)) if p.local => match load(app).servers.into_iter().next() {
-            Some(s) => go(app, w, Some(s)),
-            None => choose(app, &w, "#choose"),
-        },
-        ("switch", _) => go(app, w, None),
+        ("folder", _) => go_local(app, w),
         ("choose", _) => choose(app, &w, "#choose"),
         _ => return,
     };
@@ -349,16 +333,12 @@ fn choose(app: &AppHandle, w: &WebviewWindow, hash: &str) -> tauri::Result<()> {
     w.navigate(own_page(hash))
 }
 
-/// Shows a server, or this Mac, from the menu. That can take a while, so not on
-/// the main thread. If it fails, the app's own page says why.
-fn go(app: &AppHandle, w: WebviewWindow, server: Option<String>) -> tauri::Result<()> {
+/// Shows this Mac from the menu. That can take a while, so not on the main
+/// thread. If it fails, the app's own page says why.
+fn go_local(app: &AppHandle, w: WebviewWindow) -> tauri::Result<()> {
     let app = app.clone();
     std::thread::spawn(move || {
-        let done = match server {
-            Some(s) => show_server(&app, &w, &s, "/"),
-            None => show_local(&app, &w),
-        };
-        if let Err(e) = done {
+        if let Err(e) = show_local(&app, &w) {
             let e: String = url::form_urlencoded::byte_serialize(e.as_bytes()).collect();
             let _ = choose(&app, &w, &format!("#error={e}"));
         }
@@ -377,7 +357,7 @@ fn main() {
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .manage(Current::default())
         .manage(local::Local::default())
-        .invoke_handler(tauri::generate_handler![servers, connect, connect_local, forget, notify, open_server, pick_folder])
+        .invoke_handler(tauri::generate_handler![servers, connect, connect_local, forget, notify, pick_folder])
         .menu(menu)
         .on_menu_event(|app, e| on_menu(app, e.id().as_ref()))
         .on_window_event(|window, event| {
@@ -421,15 +401,8 @@ mod tests {
     }
 
     #[test]
-    fn only_sessions_open_directly() {
-        for (url, want) in [("https://cot.example.com/sessions/s1?x#y", "/sessions/s1"), ("https://cot.example.com/settings/users", "/"), ("nonsense", "/")] {
-            assert_eq!(session_path(url), want);
-        }
-    }
-
-    #[test]
     fn reads_servers_of_older_versions() {
-        let s: Servers = serde_json::from_str(r#"{"servers":["http://localhost:7780/"]}"#).unwrap();
-        assert!(!s.local && s.servers.len() == 1);
+        let s: Servers = serde_json::from_str(r#"{"servers":["http://localhost:7780/"],"local":true}"#).unwrap();
+        assert!(!s.handed_over && s.servers.len() == 1);
     }
 }

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "connect",
-  "description": "The app's own page, which chooses this Mac or a server. What their pages may do is in main.rs.",
+  "description": "The app's own page, which opens this Mac or a server. What their pages may do is in main.rs.",
   "windows": ["main"],
   "permissions": ["allow-servers", "allow-connect", "allow-connect-local", "allow-forget", "core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]
 }

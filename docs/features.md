@@ -17,7 +17,7 @@ Users work with **sessions**, not containers. Cot manages the sandbox behind eac
 
 ## Local Folders
 
-Cot also works in folders of your own computer, as you, without sandboxes. In the Mac app, choose **This Mac**: the app starts Cot and stops it when you quit. **Open Folder…** (`⌘O`) picks a folder, and `⌘⇧L` switches between This Mac and your server. Without the app, run `cotd --local` in a terminal and open the address it prints, which works once.
+Cot also works in folders of your own computer, as you, without sandboxes. The Mac app starts Cot by itself and stops it when you quit. Pick **This Mac** and a folder on the New session page, or use **Open Folder…** (`⌘O`). Without the app, run `cotd --local` in a terminal and open the address it prints, which works once.
 
 - **Your folder as it is:** the agent works on the branch that is checked out. Cot switches no branches, except when you [move a cloud session here](#move-a-cloud-session-to-your-computer), and never deletes the folder; deleting a session removes only its conversation.
 - **Or a separate copy:** a new session can work in a Git worktree of its own, on a new branch from the last commit, in `~/.cot/worktrees`. Deleting the session leaves it there, for `git worktree remove`.
@@ -27,10 +27,10 @@ Cot also works in folders of your own computer, as you, without sandboxes. In th
 
 ### Local and cloud sessions in one window
 
-Connect your Cot server once in **Settings → Cloud**. Its sessions then show in the same list as those of your computer, the latest first: a laptop marks a session on this computer, a cloud one on the server. You read, message, stop and delete both kinds the same way, with changes, files and a terminal, and get notifications for both.
+Connect your Cot server once in **Settings → Cloud**. The Mac app does that by itself for the server it showed in an earlier version. Its sessions then show in the same list as those of your computer, the latest first: a laptop marks a session on this computer, a cloud one on the server. You read, message, stop and delete both kinds the same way, with changes, files and a terminal, and get notifications for both.
 
 - **New session:** pick **This Mac** and a folder, or **Cloud** with an environment and repositories.
-- **On the server's own pages:** previews, environments and credentials of cloud sessions open in your browser.
+- **On the server's own pages:** previews, environments, credentials and automations of the server open in your browser.
 - **When the server cannot be reached,** the sidebar says so, and your local sessions work as before.
 
 ### Continue in the cloud
@@ -175,7 +175,7 @@ Run unattended coding tasks as regular sessions owned by you:
 ## Clients, Deployment & Multi-Machine Runners
 
 - **Web UI & PWA:** Separate layouts for computers and phones, light/dark themes, keyboard shortcuts (`?` for help), and a command palette (`⌘K` / `Ctrl+K`) that also finds sessions by repository. Over HTTPS (such as Tailscale), installs to your phone's home screen as a PWA.
-- **macOS Desktop App:** Lightweight Tauri v2 wrapper with native notifications, Dock unread count, overlay title bar, keyboard menu integration, a multi-server switcher, and sessions in [local folders](#local-folders).
+- **macOS Desktop App:** Lightweight Tauri v2 wrapper with native notifications, Dock unread count, overlay title bar, keyboard menu integration, and sessions in [local folders](#local-folders) and on your server in one window.
 - **CLI (`cot`):** Scriptable admin and user commands over `cotd`'s Unix socket (`cot environment`, `cot sandbox`, `cot auth`, `cot runner`, `cot user`, `cot audit`, with `--json` output).
 - **Flexible deployment:**
   - **Single Linux box:** Access locally on loopback, via `ssh -L`, or privately across devices with embedded Tailscale (`tsnet`).

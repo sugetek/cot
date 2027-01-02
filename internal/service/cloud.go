@@ -212,6 +212,20 @@ func (s *Service) ConnectCloud(ctx context.Context, actor *store.User, address s
 	return st, nil
 }
 
+// AdoptServer connects the server that the desktop app showed before it had a
+// page for both sides, unless there is one. It does not ask the server, which
+// may be out of reach: the page says what is wrong, such as a missing sign-in.
+func (s *Service) AdoptServer(ctx context.Context, user, address string) error {
+	if _, err := s.Store.GetCloudLink(ctx); !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	at, err := cloud.ParseAddress(address)
+	if err != nil {
+		return err
+	}
+	return s.linkCloud(ctx, &store.User{ID: user}, at, "")
+}
+
 func (s *Service) linkCloud(ctx context.Context, actor *store.User, at, cookie string) error {
 	l := store.CloudLink{URL: at}
 	if cookie != "" {
