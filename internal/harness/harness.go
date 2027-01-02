@@ -218,7 +218,9 @@ var builtin = []Harness{
 		Egress:       []string{"openai.com", "*.openai.com", "chatgpt.com", "*.chatgpt.com"},
 	},
 	{
-		ID: "cursor", DisplayName: "Cursor", Strategy: EnvToken,
+		// Cursor's makers renamed it Grok Build. The id stays, because sessions,
+		// automations and saved keys hold it, and so do its program and its key.
+		ID: "cursor", DisplayName: "Grok Build", Strategy: EnvToken,
 		TokenEnv:   "CURSOR_API_KEY",
 		LoginHint:  "Create a user API key at cursor.com/dashboard and add it here.",
 		StatusCmd:  []string{"cursor-agent", "status"},
