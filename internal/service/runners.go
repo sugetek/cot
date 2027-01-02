@@ -301,11 +301,13 @@ type runnerConns struct {
 	cancel map[string]context.CancelFunc
 	// tunnels of the runners that connect out, by ID
 	tunnels map[string]*yamux.Session
+	// updates of the runners that can update themselves, by ID
+	updates map[string]*runnerUpdate
 }
 
 func (s *Service) conns() *runnerConns {
 	s.runnersOnce.Do(func() {
-		s.runners = &runnerConns{cancel: map[string]context.CancelFunc{}, tunnels: map[string]*yamux.Session{}}
+		s.runners = &runnerConns{cancel: map[string]context.CancelFunc{}, tunnels: map[string]*yamux.Session{}, updates: map[string]*runnerUpdate{}}
 	})
 	return s.runners
 }
@@ -451,6 +453,59 @@ func (s *Service) disconnectRunner(id string) {
 		stop()
 		delete(cs.cancel, id)
 	}
+	delete(cs.updates, id)
+}
+
+// markOutdated says which release each runner has, and which are behind
+// cotd's. A runner pushes its own cot-agent into sandboxes, so an old one
+// lacks what cotd expects of the agent.
+func (s *Service) markOutdated(r *store.Runner) {
+	if r.Mode != store.RunnerRemote {
+		r.Version = s.Version
+		return
+	}
+	if !ReleaseVersion.MatchString(s.Version) {
+		return // a build of one's own
+	}
+	// Runners before they told their release are behind too.
+	silent := r.Version == "" && r.Status == store.RunnerOnline
+	if silent || ReleaseVersion.MatchString(r.Version) && newer(s.Version, r.Version) {
+		r.Outdated = true
+		if r.Update = s.updateState(r.ID); r.Update == "" || r.Update == updateFailed {
+			r.UpdateCommand = UpdateCommand(s.Version)
+		}
+	}
+}
+
+// projectAgent is the first release whose cot-agent has the project tools.
+const projectAgent = "v0.8.0"
+
+// checkProjectAgent refuses a project session whose sandbox has an agent
+// without the project tools, which it would otherwise silently lack.
+func (s *Service) checkProjectAgent(ctx context.Context, x *store.Sandbox) error {
+	var h struct {
+		Version string `json:"version"`
+	}
+	if err := s.agentDo(ctx, x, "GET", "/healthz", nil, &h); err != nil {
+		return err
+	}
+	if !ReleaseVersion.MatchString(h.Version) || !newer(projectAgent, h.Version) {
+		return nil
+	}
+	// A sandbox gets the runner's agent when it starts: stop this one, so
+	// that the next try after the update has the new agent.
+	if x.Managed && !s.sharedSandbox(ctx, x) {
+		if err := s.Runner.StopSandbox(ctx, x.DriverRef, x.OwnerUserID, s.dirHarnesses()); err != nil {
+			s.Log.Warn("stop sandbox with an old agent", "sandbox", x.ID, "err", err)
+		} else if err := s.Store.SetSandboxStatus(ctx, x.ID, store.SandboxStopped, ""); err != nil {
+			return err
+		}
+	}
+	where := "the machine that runs this session"
+	if r, err := s.Store.GetRunner(ctx, x.RunnerID); err == nil && r.Mode == store.RunnerRemote {
+		where = "runner " + r.Name
+	}
+	return invalid("Cot on %s is too old for projects (%s). Ask an admin to update it, then try again.", where, h.Version)
 }
 
 // CheckRunners asks every remote runner how it is and records the answer.
@@ -480,6 +535,8 @@ func (s *Service) CheckRunners(ctx context.Context) {
 				labels, _ := json.Marshal(info.Labels)
 				capacity, _ := json.Marshal(map[string]any{"pool_used": info.PoolUsed, "pool_total": info.PoolTotal, "preflight": info.Preflight})
 				r.Status, r.Driver, r.OS, r.Arch, r.LabelsJSON, r.Capacity = store.RunnerOnline, info.Driver, info.OS, info.Arch, string(labels), string(capacity)
+				r.Version = info.Version
+				s.updateRunner(ctx, r, c, info.CanUpdate)
 			}
 		}
 		if err := s.Store.SetRunnerHealth(ctx, r); err != nil {

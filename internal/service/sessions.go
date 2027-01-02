@@ -713,6 +713,11 @@ func (s *Service) harnessReq(ctx context.Context, owner *store.User, x *store.Sa
 const claudeMemoryOff = "CLAUDE_CODE_DISABLE_AUTO_MEMORY"
 
 func (s *Service) startAgentSession(ctx context.Context, owner *store.User, x *store.Sandbox, e *store.Session, dirs []string) error {
+	if e.ProjectRole != "" {
+		if err := s.checkProjectAgent(ctx, x); err != nil {
+			return err
+		}
+	}
 	req, err := s.harnessReq(ctx, owner, x, e.HarnessID)
 	if err != nil {
 		return err

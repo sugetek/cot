@@ -29,6 +29,10 @@ export type Runner = {
   addr?: string;
   users: string[] | null;
   error?: string;
+  version?: string;
+  outdated?: boolean; // behind Cot's release
+  update?: "waiting" | "updating" | "failed"; // of a runner that updates itself
+  update_command?: string; // set when you have to update it
 };
 
 // An invitation no machine has used yet.

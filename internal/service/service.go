@@ -176,6 +176,9 @@ func (s *Service) ListRunners(ctx context.Context, actor *store.User) ([]*store.
 		// Left from when this machine ran sandboxes.
 		rs = slices.DeleteFunc(rs, func(r *store.Runner) bool { return r.Mode != store.RunnerRemote })
 	}
+	for _, r := range rs {
+		s.markOutdated(r)
+	}
 	if err != nil || actor.Role == store.RoleAdmin {
 		return rs, err
 	}
