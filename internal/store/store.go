@@ -1191,16 +1191,24 @@ func (s *Store) SetFallback(ctx context.Context, userID string, f Fallback) erro
 	return err
 }
 
-// AutoProvider returns who judges requests in a user's Auto mode, or "".
-func (s *Store) AutoProvider(ctx context.Context, userID string) (string, error) {
-	var id string
-	err := s.db.QueryRowContext(ctx, `SELECT auto_provider FROM users WHERE id=?`, userID).Scan(&id)
-	return id, mapErr(err)
+// DecisionModel returns who judges requests in everyone's Auto mode, and the
+// admin who chose it; both are "" if nobody does.
+func (s *Store) DecisionModel(ctx context.Context) (provider, setBy string, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT provider, set_by FROM decision_model WHERE id=1`).Scan(&provider, &setBy)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return provider, setBy, err
 }
 
-// SetAutoProvider replaces it.
-func (s *Store) SetAutoProvider(ctx context.Context, userID, id string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE users SET auto_provider=? WHERE id=?`, id, userID)
+// SetDecisionModel replaces it; provider "" is nobody.
+func (s *Store) SetDecisionModel(ctx context.Context, provider, setBy string) error {
+	if provider == "" {
+		_, err := s.db.ExecContext(ctx, `DELETE FROM decision_model`)
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO decision_model (id, provider, set_by) VALUES (1,?,?)
+		ON CONFLICT (id) DO UPDATE SET provider=excluded.provider, set_by=excluded.set_by`, provider, setBy)
 	return err
 }
 

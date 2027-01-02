@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sugetek/cot/internal/authz"
 	"github.com/sugetek/cot/internal/harness"
 	"github.com/sugetek/cot/internal/judge"
 	"github.com/sugetek/cot/internal/proto"
@@ -66,10 +67,10 @@ func autoEnv(t *testing.T) (*env, *fakeJudge) {
 
 func (e *env) autoOn(t *testing.T) {
 	t.Helper()
-	if _, err := e.svc.SetToken(context.Background(), e.alice, "gemini", "gemini-key-1234", ""); err != nil {
+	if _, err := e.svc.SetToken(context.Background(), e.admin, "gemini", "gemini-key-1234", ""); err != nil {
 		t.Fatal(err)
 	}
-	if m, err := e.svc.SetAutoMode(context.Background(), e.alice, "fake"); err != nil || !m.Available || m.Provider != "fake" {
+	if m, err := e.svc.SetAutoMode(context.Background(), e.admin, "fake"); err != nil || !m.Available || m.Provider != "fake" {
 		t.Fatalf("auto mode: %+v %v", m, err)
 	}
 }
@@ -97,15 +98,19 @@ func TestAutoMode(t *testing.T) {
 	if err := e.svc.SetMode(ctx, e.alice, s.ID, "auto"); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("auto without a provider: %v", err)
 	}
-	if _, err := e.svc.SetAutoMode(ctx, e.alice, "fake"); !errors.Is(err, ErrInvalid) {
+	if _, err := e.svc.SetAutoMode(ctx, e.admin, "fake"); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("a provider without its key: %v", err)
 	}
-	if _, err := e.svc.SetAutoMode(ctx, e.alice, "nobody"); !errors.Is(err, ErrInvalid) {
+	if _, err := e.svc.SetAutoMode(ctx, e.admin, "nobody"); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("an unknown provider: %v", err)
 	}
 	e.autoOn(t)
-	if m, _ := e.svc.GetAutoMode(ctx, e.bob); m.Available {
-		t.Fatal("bob got alice's provider")
+	// The admin's choice is everyone's, but not to change, nor to see whose key it is.
+	if m, err := e.svc.GetAutoMode(ctx, e.bob); err != nil || !m.Available || m.Provider != "fake" || m.Editable || m.SetBy != "" || m.Providers[0].Connected {
+		t.Fatalf("for bob: %+v %v", m, err)
+	}
+	if _, err := e.svc.SetAutoMode(ctx, e.bob, ""); !errors.Is(err, authz.ErrDenied) {
+		t.Fatalf("bob changed it: %v", err)
 	}
 	if err := e.svc.SetMode(ctx, e.alice, s.ID, "auto"); err != nil {
 		t.Fatal(err)
@@ -156,7 +161,7 @@ func TestAutoMode(t *testing.T) {
 	}
 
 	// Turned off in the middle of a session: it asks.
-	if _, err := e.svc.SetAutoMode(ctx, e.alice, ""); err != nil {
+	if _, err := e.svc.SetAutoMode(ctx, e.admin, ""); err != nil {
 		t.Fatal(err)
 	}
 	j.set(0, nil, nil)
@@ -285,7 +290,7 @@ func TestAllowOnce(t *testing.T) {
 func TestReviewer(t *testing.T) {
 	e, _ := autoEnv(t)
 	for id, want := range map[string]string{"claude": "auto", "codex": "auto", "cursor": "ask", "antigravity": "ask", "opencode": "ask"} {
-		if got := e.svc.usableMode(context.Background(), "alice", e.svc.Harnesses[id], "auto"); got != want {
+		if got := e.svc.usableMode(context.Background(), e.svc.Harnesses[id], "auto"); got != want {
 			t.Errorf("%s without a provider: %s", id, got)
 		}
 	}
@@ -313,5 +318,33 @@ func TestReviewer(t *testing.T) {
 		if got := e.svc.reviewer(context.Background(), s, p); got != c.want {
 			t.Errorf("%+v: %q", c, got)
 		}
+	}
+}
+
+// The choice ends with the admin whose key it uses.
+func TestDecisionModelAdmin(t *testing.T) {
+	e, _ := autoEnv(t)
+	ctx := context.Background()
+	if _, err := e.svc.SetRole(ctx, e.admin, "alice", store.RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
+	alice, err := e.svc.Store.GetUser(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.SetToken(ctx, alice, "gemini", "gemini-key-1234", ""); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := e.svc.SetAutoMode(ctx, alice, "fake"); err != nil || !m.Available || m.SetBy != "" {
+		t.Fatalf("for alice: %+v %v", m, err)
+	}
+	if m, err := e.svc.GetAutoMode(ctx, e.admin); err != nil || !m.Available || m.SetBy == "" || m.Providers[0].Connected {
+		t.Fatalf("for another admin: %+v %v", m, err)
+	}
+	if _, err := e.svc.SetRole(ctx, e.admin, "alice", store.RoleMember); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := e.svc.GetAutoMode(ctx, e.admin); err != nil || m.Available || m.Provider != "fake" {
+		t.Fatalf("once alice is no admin: %+v %v", m, err)
 	}
 }

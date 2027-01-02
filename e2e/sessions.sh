@@ -353,10 +353,14 @@ check "deleting the session removed its sandbox" bash -c "! incus info $REF"
 
 # After the other sessions: a changed key restarts the user's idle agents.
 section "Auto mode, with a fake Gemini"
-check "alice connects a Gemini key" bash -c "echo $GMKEY | runuser -u alice -- cot auth set-token gemini"
+cot user set-role alice admin >/dev/null
+check "alice, now an admin, connects a Gemini key" bash -c "echo $GMKEY | runuser -u alice -- cot auth set-token gemini"
 if browse auto; then ok "Auto mode allows what is safe and asks about the rest"; else bad "Auto mode allows what is safe and asks about the rest"; fi
+if browse_as bob automember; then ok "alice's choice gives bob Auto mode, without a key of his own"; else bad "alice's choice gives bob Auto mode, without a key of his own"; fi
+http_is "bob cannot change who judges" 403 bob -X PUT -H 'X-Cot-Request: 1' "http://$WEB/api/v1/auto-mode" -d '{"provider":""}'
 runuser -u alice -- cot auth rm gemini >/dev/null
 check "without the key, nobody judges" bash -c "runuser -u alice -- curl -s http://$WEB/api/v1/auto-mode | grep -q '\"available\": *false'"
+cot user set-role alice member >/dev/null
 
 section "secrets and the startup script"
 write() { local u=$1 m=$2 p=$3; shift 3; runuser -u "$u" -- curl -s -o /dev/null -w '%{http_code}' -X "$m" -H 'X-Cot-Request: 1' "http://$WEB/api/v1/$p" "$@"; }

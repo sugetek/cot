@@ -29,13 +29,17 @@ import (
 //
 // Plans, and changes that outlive the session, always go to the user.
 
-// AutoMode is a user's choice of who judges the requests of agents without an
-// auto mode of their own.
+// AutoMode is who judges the requests of agents without an auto mode of their
+// own. It is one choice for everyone, which admins make.
 type AutoMode struct {
 	Provider string `json:"provider"` // "" for nobody
 	// Available says whether the provider can judge now: one is chosen, and its
 	// key is there.
 	Available bool `json:"available"`
+	// Editable says whether the actor may change it. SetBy is the admin whose
+	// key it uses, if that is another one.
+	Editable bool   `json:"editable"`
+	SetBy    string `json:"set_by,omitempty"`
 	// Agents have their own auto mode, and need no provider.
 	Agents    []string       `json:"agents"`
 	Providers []AutoProvider `json:"providers"`
@@ -45,8 +49,8 @@ type AutoMode struct {
 type AutoProvider struct {
 	judge.Provider
 	CredentialName string `json:"credential_name"`
-	KeyName        string `json:"key_name"` // the secret that can hold its key instead
-	Connected      bool   `json:"connected"`
+	KeyName        string `json:"key_name"`  // the secret that can hold its key instead
+	Connected      bool   `json:"connected"` // the actor has its key
 }
 
 func (s *Service) judges() []judge.Provider {
@@ -68,31 +72,38 @@ func (s *Service) judgeKey(ctx context.Context, userID string, p judge.Provider)
 	return strings.TrimSpace(env[s.Harnesses[p.Credential].TokenEnv])
 }
 
-// autoJudge returns who judges the user's requests, and the key for it.
-func (s *Service) autoJudge(ctx context.Context, userID string) (judge.Provider, string, bool) {
-	id, err := s.Store.AutoProvider(ctx, userID)
+// autoJudge returns who judges requests, and the key for it: that of the admin
+// who chose it, for everyone.
+func (s *Service) autoJudge(ctx context.Context) (judge.Provider, string, bool) {
+	id, by, err := s.Store.DecisionModel(ctx)
 	if err != nil || id == "" {
 		return judge.Provider{}, "", false
 	}
+	u, err := s.Store.GetUser(ctx, by)
+	if err != nil || authz.Can(u, authz.DecisionModel, authz.Resource{}) != nil {
+		return judge.Provider{}, "", false // no longer an admin
+	}
 	for _, p := range s.judges() {
 		if p.ID == id {
-			key := s.judgeKey(ctx, userID, p)
+			key := s.judgeKey(ctx, by, p)
 			return p, key, key != ""
 		}
 	}
 	return judge.Provider{}, "", false
 }
 
-// GetAutoMode returns the actor's choice, and what there is to choose from.
+// GetAutoMode returns who judges requests, and for admins what there is to
+// choose from.
 func (s *Service) GetAutoMode(ctx context.Context, actor *store.User) (*AutoMode, error) {
-	if err := authz.Can(actor, authz.CredentialsManage, authz.Resource{Owner: ownerOf(actor)}); err != nil {
+	if err := authz.Can(actor, authz.ReadShared, authz.Resource{}); err != nil {
 		return nil, err
 	}
-	id, err := s.Store.AutoProvider(ctx, actor.ID)
+	id, by, err := s.Store.DecisionModel(ctx)
 	if err != nil {
 		return nil, err
 	}
-	m := &AutoMode{Agents: []string{}, Providers: []AutoProvider{}}
+	_, _, ok := s.autoJudge(ctx)
+	m := &AutoMode{Provider: id, Available: ok, Agents: []string{}, Providers: []AutoProvider{}, Editable: authz.Can(actor, authz.DecisionModel, authz.Resource{}) == nil}
 	for _, h := range s.Harnesses.List() {
 		if h.HasAuto() {
 			m.Agents = append(m.Agents, h.ID)
@@ -100,18 +111,27 @@ func (s *Service) GetAutoMode(ctx context.Context, actor *store.User) (*AutoMode
 	}
 	for _, p := range s.judges() {
 		h := s.Harnesses[p.Credential]
-		a := AutoProvider{Provider: p, CredentialName: h.DisplayName, KeyName: h.TokenEnv, Connected: s.judgeKey(ctx, actor.ID, p) != ""}
+		a := AutoProvider{Provider: p, CredentialName: h.DisplayName, KeyName: h.TokenEnv}
+		if m.Editable {
+			a.Connected = s.judgeKey(ctx, actor.ID, p) != ""
+		}
 		m.Providers = append(m.Providers, a)
-		if p.ID == id {
-			m.Provider, m.Available = id, a.Connected
+	}
+	if m.Editable && by != "" && by != actor.ID {
+		m.SetBy = by
+		if u, err := s.Store.GetUser(ctx, by); err == nil && u.DisplayName != "" {
+			m.SetBy = u.DisplayName
 		}
 	}
 	return m, nil
 }
 
-// SetAutoMode chooses the actor's provider; "" is nobody. Sessions that need
-// one in Auto mode ask from then on.
+// SetAutoMode chooses who judges requests for everyone, with the actor's key;
+// "" is nobody. Sessions that need one in Auto mode ask from then on.
 func (s *Service) SetAutoMode(ctx context.Context, actor *store.User, provider string) (*AutoMode, error) {
+	if err := authz.Can(actor, authz.DecisionModel, authz.Resource{}); err != nil {
+		return nil, err
+	}
 	m, err := s.GetAutoMode(ctx, actor)
 	if err != nil {
 		return nil, err
@@ -127,26 +147,29 @@ func (s *Service) SetAutoMode(ctx context.Context, actor *store.User, provider s
 	if !known {
 		return nil, invalid("there is no provider %q", provider)
 	}
-	if err := s.Store.SetAutoProvider(ctx, actor.ID, provider); err != nil {
+	if err := s.Store.SetDecisionModel(ctx, provider, actor.ID); err != nil {
 		return nil, err
 	}
-	s.Audit.Record(ctx, actor.ID, "auto_mode.set", "user", actor.ID, map[string]any{"provider": provider})
+	s.Audit.Record(ctx, actor.ID, "decision_model.set", "decision_model", provider, map[string]any{"provider": provider})
 	return s.GetAutoMode(ctx, actor)
 }
 
-func autoOff(h harness.Harness) string {
-	return h.DisplayName + " needs a decision model for Auto mode. Choose one under Settings → General"
+func (s *Service) autoOff(h harness.Harness) string {
+	if s.Folders != nil { // the user's own computer
+		return h.DisplayName + " needs a decision model for Auto mode. Choose one under Settings → General"
+	}
+	return h.DisplayName + " needs a decision model for Auto mode. An admin can choose one under Settings → Server"
 }
 
-// usableMode is the mode a session of owner with agent h runs in when it
+// usableMode is the mode a session with agent h runs in when it
 // should be in mode: ask takes the place of one that is not available.
-func (s *Service) usableMode(ctx context.Context, owner string, h harness.Harness, mode string) string {
+func (s *Service) usableMode(ctx context.Context, h harness.Harness, mode string) string {
 	mode = harness.Mode(mode)
 	if mode == harness.ModePlan && len(h.Modes[mode]) == 0 {
 		return harness.ModeAsk
 	}
 	if mode == harness.ModeAuto && !h.HasAuto() {
-		if _, _, ok := s.autoJudge(ctx, owner); !ok {
+		if _, _, ok := s.autoJudge(ctx); !ok {
 			return harness.ModeAsk
 		}
 	}
@@ -156,10 +179,10 @@ func (s *Service) usableMode(ctx context.Context, owner string, h harness.Harnes
 // startMode settles the mode of a session whose agent is about to start and
 // returns the agent's modes for it.
 func (s *Service) startMode(ctx context.Context, e *store.Session, h harness.Harness) []string {
-	mode := s.usableMode(ctx, e.OwnerUserID, h, e.ModeID)
+	mode := s.usableMode(ctx, h, e.ModeID)
 	if mode != e.ModeID {
 		if harness.Mode(e.ModeID) == harness.ModeAuto {
-			s.record(ctx, e.ID, proto.KindSystemNotice, proto.TextPayload{Text: autoOff(h) + ". This session asks you instead.", Level: "warn"})
+			s.record(ctx, e.ID, proto.KindSystemNotice, proto.TextPayload{Text: s.autoOff(h) + ". This session asks you instead.", Level: "warn"})
 		}
 		_ = s.Store.UpdateSession(ctx, e.ID, store.SessionUpdate{ModeID: &mode})
 		e.ModeID = mode
@@ -181,9 +204,9 @@ func (s *Service) SetMode(ctx context.Context, actor *store.User, id, mode strin
 	if harness.Mode(mode) != mode {
 		return invalid("there is no mode %q", mode)
 	}
-	if s.usableMode(ctx, e.OwnerUserID, h, mode) != mode {
+	if s.usableMode(ctx, h, mode) != mode {
 		if mode == harness.ModeAuto {
-			return invalid("%s", autoOff(h))
+			return invalid("%s", s.autoOff(h))
 		}
 		return invalid("%s has no such mode", h.DisplayName)
 	}
@@ -222,12 +245,12 @@ func (s *Service) agentMode(ctx context.Context, sessionID string, p proto.ModeP
 	if mode == e.ModeID {
 		return
 	}
-	usable := s.usableMode(ctx, e.OwnerUserID, h, mode)
+	usable := s.usableMode(ctx, h, mode)
 	_ = s.Store.UpdateSession(ctx, sessionID, store.SessionUpdate{ModeID: &usable})
 	if usable == mode {
 		return
 	}
-	s.record(ctx, sessionID, proto.KindSystemNotice, proto.TextPayload{Text: autoOff(h) + ". This session asks you instead.", Level: "warn"})
+	s.record(ctx, sessionID, proto.KindSystemNotice, proto.TextPayload{Text: s.autoOff(h) + ". This session asks you instead.", Level: "warn"})
 	if x, err := s.Store.GetSandboxByID(ctx, e.SandboxID); err == nil {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
@@ -279,7 +302,7 @@ func (s *Service) reviewer(ctx context.Context, e *store.Session, p *proto.Permi
 		if s.Harnesses[e.HarnessID].OwnAuto(m.Current) {
 			return "" // it has checked, and wants a person
 		}
-		if _, _, ok := s.autoJudge(ctx, e.OwnerUserID); !ok {
+		if _, _, ok := s.autoJudge(ctx); !ok {
 			return ""
 		}
 	}
@@ -432,7 +455,7 @@ func (s *Service) judge(ctx context.Context, sessionID string, p *proto.Permissi
 	if err != nil {
 		return judge.Verdict{Why: noAnswer}
 	}
-	by, key, ok := s.autoJudge(ctx, e.OwnerUserID)
+	by, key, ok := s.autoJudge(ctx)
 	if !ok {
 		return judge.Verdict{}
 	}

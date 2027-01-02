@@ -52,7 +52,8 @@ func (g Gemini) Answer(ctx context.Context, key, state string, qs []Question) (m
 	req.Header.Set("x-goog-api-key", key) // not in the URL, which ends up in logs
 	hc := g.HTTP
 	if hc == nil {
-		hc = http.DefaultClient
+		// Go would pass the key on to where a redirect leads.
+		hc = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
 	res, err := hc.Do(req)
 	if err != nil {

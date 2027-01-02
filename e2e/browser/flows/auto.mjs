@@ -12,7 +12,10 @@ export default async function ({ page, url, shot, step }) {
   await auto.and(page.locator(":enabled")).waitFor({ state: "attached" });
   if ((await mode.inputValue()) !== "ask") throw new Error("a new session does not start in Ask");
   await openSettings(page);
+  if (await page.getByLabel("Decision model").count()) throw new Error("a setting for the team is in General");
+  await page.getByRole("link", { name: "Server", exact: true }).click();
   const provider = page.getByLabel("Decision model");
+  await provider.waitFor();
   if ((await provider.inputValue()) !== "") throw new Error("a provider was chosen for the user");
   await provider.selectOption({ label: "Gemini Decision 2" });
   await page.getByText("Decision model is on").waitFor();

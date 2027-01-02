@@ -263,6 +263,7 @@ export type Mode = { id: string; name: string; description?: string; off?: boole
 // Who checks requests in Auto mode; "" turns it off.
 export type AutoMode = {
   provider: string; available: boolean; agents?: string[]; // those with their own auto mode
+  editable?: boolean; set_by?: string; // the admin whose key it uses, if another
   providers: { id: string; name: string; credential: string; credential_name: string; key_name: string; connected: boolean }[];
 };
 

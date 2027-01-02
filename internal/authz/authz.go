@@ -51,6 +51,8 @@ const (
 	SkillsShared  Action = "skills.shared"  // set and delete skills that everyone gets
 	MCPShared     Action = "mcp.shared"     // set and delete MCP servers that everyone gets
 
+	DecisionModel Action = "decision_model.manage" // who judges requests in everyone's Auto mode
+
 	UserManage   Action = "user.manage"
 	RunnerManage Action = "runner.manage" // invite, remove and open remote runners
 	AuditRead    Action = "audit.read"
@@ -104,7 +106,7 @@ func Can(u *store.User, a Action, r Resource) error {
 			return nil
 		}
 		return deny("only the project's owner and members may do this")
-	case SecretsShared, SkillsShared, MCPShared, UserManage, RunnerManage, AuditRead, SystemUpdate:
+	case SecretsShared, SkillsShared, MCPShared, DecisionModel, UserManage, RunnerManage, AuditRead, SystemUpdate:
 		if admin {
 			return nil
 		}
