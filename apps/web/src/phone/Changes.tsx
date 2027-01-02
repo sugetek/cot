@@ -87,7 +87,7 @@ function FileDiff({ f, repo, session, review, folded }: Parameters<FileView>[0])
           <Totals machine c={{ additions: f.adds, deletions: f.dels }} />
         </button>
         {f.status !== "deleted" && !f.binary && (
-          <Link to={`/sessions/${session}/files?file=${encodeURIComponent(`${repo}/${f.path}`)}`} {...below(`/sessions/${session}/changes`)} aria-label={`Edit ${f.path}`}
+          <Link to={`/sessions/${session}/files?file=${encodeURIComponent(`${repo}/${f.path}`)}&edit=1`} {...below(`/sessions/${session}/changes`)} aria-label={`Edit ${f.path}`}
             className="grid h-12 w-14 shrink-0 place-items-center text-caption text-machine-ink-soft active:bg-machine-raised">Edit</Link>
         )}
       </div>

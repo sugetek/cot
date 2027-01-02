@@ -60,6 +60,7 @@ export const lineEnd = (text: string) => (text.includes("\n") && !/(^|[^\r])\n/.
 
 // phone: long lines wrap, the text is large enough that Safari does not zoom in,
 // and the keyboard waits for a tap.
+// goto: the line to show, each time it is another object.
 // onPick gets what is selected, if anything: whole lines, or part of one.
 export type Picked = { text: string; from: number; to: number; at?: PickEnd };
 
@@ -82,7 +83,7 @@ function picked(state: EditorState): Picked | null {
   return text.trim() ? { text, from: first.number, to: last.number } : null;
 }
 
-export default function CodeEditor({ path, text, phone, readOnly, onChange, onSave, onPick }: { path: string; text: string; phone?: boolean; readOnly?: boolean; onChange: (text: string) => void; onSave: () => void; onPick?: (p: Picked | null) => void }) {
+export default function CodeEditor({ path, text, phone, readOnly, goto, onChange, onSave, onPick }: { path: string; text: string; goto?: { line: number } | null; phone?: boolean; readOnly?: boolean; onChange: (text: string) => void; onSave: () => void; onPick?: (p: Picked | null) => void }) {
   const el = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   const on = useRef({ onChange, onSave, onPick });
@@ -126,6 +127,13 @@ export default function CodeEditor({ path, text, phone, readOnly, onChange, onSa
     );
     return () => { gone = true; v.destroy(); view.current = null; };
   }, [path, end, phone, readOnly]);
+
+  useEffect(() => {
+    const v = view.current;
+    if (!v || !goto) return;
+    const { from } = v.state.doc.line(Math.min(Math.max(1, goto.line), v.state.doc.lines));
+    v.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: "center" }) });
+  }, [goto]);
 
   // The file changed elsewhere, or the edits were discarded.
   useEffect(() => {

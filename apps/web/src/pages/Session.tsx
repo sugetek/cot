@@ -345,7 +345,7 @@ function SessionView({ id }: { id: string }) {
         <SidePanel width={side.width} change={side.change} full={full} className={cx("row-span-2 row-start-1", full ? "col-start-1" : "col-start-2")}>
           {/* With the chat as a line, its notice is not on the screen. */}
           {full && s.workspace_status === "error" && <BrokenNotice s={s} className="p-3 pt-13" />}
-          {filesFreed(s) && !planOpen ? <FreedPanel title={changes ? "Changes" : files ? "Files" : preview ? "Preview" : "Terminal"} /> : changes ? <ChangesPanel key={id} s={s} /> : files ? <FilesPanel key={id} s={s} /> : preview ? <PreviewPanel key={id} s={s} /> : planOpen ? <PlanPanel plan={plan} /> : <SessionTerminal key={id} id={id} />}
+          {filesFreed(s) && !planOpen ? <FreedPanel title={changes ? "Changes" : files ? "Files" : preview ? "Preview" : "Terminal"} /> : changes ? <ChangesPanel key={id} s={s} /> : files ? <FilesPanel key={id} s={s} /> : preview ? <PreviewPanel key={id} s={s} /> : planOpen ? <PlanPanel session={id} plan={plan} /> : <SessionTerminal key={id} id={id} />}
         </SidePanel>
         </PanelView.Provider>
       )}

@@ -5,6 +5,7 @@ import { FileList, NewFileModal, OpenFile } from "../components/Files";
 import { PanelBar } from "../components/SidePanel";
 import { Button } from "../components/ui";
 import type { Session } from "../lib/api";
+import { resolvePath } from "../lib/fileLinks";
 import { baseName } from "../lib/sessions";
 import { Panel } from "./Bar";
 
@@ -13,7 +14,8 @@ export function FilesScreen({ s }: { s: Session }) {
   const qc = useQueryClient();
   const nav = useNavigate();
   const loc = useLocation();
-  const file = useSearchParams()[0].get("file") ?? "";
+  const asked = useSearchParams()[0].get("file");
+  const file = asked ? resolvePath(s.cwd, asked) : "";
   const home = `/sessions/${s.id}`, list = `${home}/files`;
   // From Changes, Back returns there.
   const from = (loc.state as { up?: string } | null)?.up ?? list;
