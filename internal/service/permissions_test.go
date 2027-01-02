@@ -348,3 +348,34 @@ func TestDecisionModelAdmin(t *testing.T) {
 		t.Fatalf("once alice is no admin: %+v %v", m, err)
 	}
 }
+
+// A cot-agent from before v0.8.0 reads only mode_id. It stays in a sandbox
+// until that is paused, and passed an empty mode on to the agent.
+func TestModeReqForOldAgents(t *testing.T) {
+	e := setup(t)
+	for _, c := range []struct{ harness, mode, offers, want string }{
+		{"cursor", "auto", `"agent","plan","ask"`, "agent"},
+		{"cursor", "plan", `"agent","plan","ask"`, "plan"},
+		{"antigravity", "yolo", `"default","plan"`, "default"},
+		{"claude", "auto", `"default","plan"`, "default"}, // not the best one, which is missing
+		{"claude", "auto", ``, "auto"},                    // it has not said yet
+	} {
+		var modes []string
+		for _, id := range strings.Split(c.offers, ",") {
+			if id != "" {
+				modes = append(modes, `{"id":`+id+`}`)
+			}
+		}
+		s := &store.Session{Modes: json.RawMessage(`{"availableModes":[` + strings.Join(modes, ",") + `]}`)}
+		b, err := json.Marshal(modeReq(s, e.svc.Harnesses[c.harness].NativeModes(c.mode)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var old struct {
+			ModeID string `json:"mode_id"`
+		}
+		if err := json.Unmarshal(b, &old); err != nil || old.ModeID != c.want {
+			t.Errorf("%s %s: %s %v", c.harness, c.mode, b, err)
+		}
+	}
+}
