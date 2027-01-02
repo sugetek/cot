@@ -28,10 +28,109 @@ func TestMain(m *testing.M) {
 	if os.Getenv("COT_TEST_KEY_AGENT") == "1" {
 		keyAgent()
 	}
+	if os.Getenv("COT_TEST_PARAM_AGENT") == "1" {
+		paramAgent()
+	}
 	if os.Getenv("COT_TEST_USAGE_AGENT") == "1" {
 		usageAgent()
 	}
 	os.Exit(m.Run())
+}
+
+// paramAgent mimics cursor-agent: it only exposes separate model parameters
+// when initialize advertises clientCapabilities._meta.parameterizedModelPicker,
+// and only offers effort on models that support it.
+func paramAgent() {
+	parameterized := false
+	model := "auto"
+	effort := "medium"
+	options := func() []map[string]any {
+		if !parameterized {
+			return []map[string]any{
+				{"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": "auto", "options": []map[string]string{{"value": "auto", "name": "Auto"}}},
+			}
+		}
+		opts := []map[string]any{
+			{"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": model, "options": []map[string]string{
+				{"value": "auto", "name": "Auto"},
+				{"value": "pro", "name": "Pro"},
+			}},
+		}
+		if model == "pro" {
+			opts = append(opts, map[string]any{
+				"id": "effort", "name": "Effort", "category": "thought_level", "type": "select", "currentValue": effort,
+				"options": []map[string]string{{"value": "low", "name": "Low"}, {"value": "medium", "name": "Medium"}, {"value": "high", "name": "High"}},
+			})
+		}
+		return opts
+	}
+	conn := acp.NewConn(os.Stdin, os.Stdout, func(_ context.Context, method string, params json.RawMessage) (any, error) {
+		switch method {
+		case "initialize":
+			var req struct {
+				ClientCapabilities struct {
+					Meta struct {
+						ParameterizedModelPicker bool `json:"parameterizedModelPicker"`
+					} `json:"_meta"`
+				} `json:"clientCapabilities"`
+			}
+			_ = json.Unmarshal(params, &req)
+			parameterized = req.ClientCapabilities.Meta.ParameterizedModelPicker
+			return map[string]any{"protocolVersion": acp.ProtocolVersion}, nil
+		case "session/new":
+			return map[string]any{"sessionId": "s-param", "configOptions": options()}, nil
+		case "session/set_config_option":
+			var req struct {
+				ConfigID string `json:"configId"`
+				Value    string `json:"value"`
+			}
+			_ = json.Unmarshal(params, &req)
+			switch req.ConfigID {
+			case "model":
+				model = req.Value
+			case "effort":
+				effort = req.Value
+			}
+			return map[string]any{"configOptions": options()}, nil
+		}
+		return nil, &acp.Error{Code: acp.CodeMethodNotFound, Message: method}
+	})
+	<-conn.Done()
+	os.Exit(0)
+}
+
+func TestParameterizedModelPickerAndDependentOptions(t *testing.T) {
+	mgr, err := NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mgr.StopAll()
+	ts := httptest.NewServer((&Server{Manager: mgr, Token: token}).Handler())
+	defer ts.Close()
+	c := client{t, ts.URL}
+	exe, _ := os.Executable()
+	c.do("POST", "/v1/sessions", proto.StartSessionReq{
+		ID: "s1", Harness: "cursor", Command: []string{exe}, Cwd: t.TempDir(), UID: uint32(os.Getuid()),
+		Env:    map[string]string{"COT_TEST_PARAM_AGENT": "1"},
+		Config: map[string]string{"model": "pro", "effort": "high"},
+	}, 201)
+	evs := stream(t, ts.URL, "s1", 0, func(e proto.Event) bool { return e.Kind == proto.KindSessionStarted })
+	var started proto.SessionStartedPayload
+	_ = json.Unmarshal(evs[len(evs)-1].Payload, &started)
+	var opts []struct {
+		ID      string `json:"id"`
+		Current string `json:"currentValue"`
+	}
+	if err := json.Unmarshal(started.Config, &opts); err != nil {
+		t.Fatalf("config: %v (%s)", err, started.Config)
+	}
+	got := map[string]string{}
+	for _, o := range opts {
+		got[o.ID] = o.Current
+	}
+	if got["model"] != "pro" || got["effort"] != "high" {
+		t.Fatalf("want model=pro effort=high, got %v (%s)", got, started.Config)
+	}
 }
 
 // keyAgent is an agent that opens sessions only after it was told to use its key.
