@@ -317,6 +317,14 @@ func TestProjectPause(t *testing.T) {
 	id := e.start("One", "work")
 	e.until("a report", func() bool { _, n := e.sent(e.p.SessionID, FromCot); return n == 1 })
 	waitStatus(t, e.env, e.p.SessionID, store.SessionIdle)
+	// It is paused in the middle of a turn, which waits for an answer.
+	if err := e.svc.SetMode(ctx, e.alice, e.p.SessionID, "ask"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.SendMessage(ctx, e.alice, e.p.SessionID, Message{Text: "plan"}); err != nil {
+		t.Fatal(err)
+	}
+	waitStatus(t, e.env, e.p.SessionID, store.SessionWaiting)
 	if err := e.svc.SetProjectState(ctx, e.alice, e.p.ID, store.ProjectPaused); err != nil {
 		t.Fatal(err)
 	}
@@ -335,6 +343,7 @@ func TestProjectPause(t *testing.T) {
 	if _, n := e.sent(e.p.SessionID, FromCot); n != 1 {
 		t.Fatal("a paused project was told")
 	}
+	waitStatus(t, e.env, e.p.SessionID, store.SessionIdle)
 	if err := e.svc.SetProjectState(ctx, e.alice, e.p.ID, store.ProjectActive); err != nil {
 		t.Fatal(err)
 	}
