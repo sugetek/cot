@@ -177,6 +177,28 @@ func TestFollowsAndSlackThreads(t *testing.T) {
 	}
 }
 
+func TestListSessionsOfRepo(t *testing.T) {
+	s := open(t)
+	seedSession(t, s)
+	ctx := context.Background()
+	has := func(repo string, want int) {
+		t.Helper()
+		if es, err := s.ListSessionsOfRepo(ctx, repo); err != nil || len(es) != want {
+			t.Fatalf("%s: %d sessions, %v", repo, len(es), err)
+		}
+	}
+	has("acme/app", 0)
+	if err := s.SetSessionChanges(ctx, "s", []byte(`{"git":[{"github":"Acme/App"}]}`)); err != nil {
+		t.Fatal(err)
+	}
+	has("acme/APP", 1)
+	has("acme/ap", 0)
+	if err := s.AddFollow(ctx, Follow{SessionID: "s", Repo: "Acme/Lib", Number: 1}); err != nil {
+		t.Fatal(err)
+	}
+	has("acme/lib", 1)
+}
+
 // Text that Postgres refuses is stored without what it refuses.
 func TestOddText(t *testing.T) {
 	s := open(t)

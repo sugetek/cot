@@ -79,7 +79,7 @@ export function Composer({ id, status, running, steering, commands, queue, onSto
   useCommands(mini ? [] : [{ id: "compose", label: "Write a message", group: "Message", keys: "compose", run: write }]);
 
   return (
-    <div className={cx("@container/composer mx-auto w-full max-w-3xl", line ? "pt-2 pb-2.5" : float || mini ? "px-3 pt-2 pb-3" : "px-5 pt-2 pb-2")}>
+    <div className={cx("@container/composer mx-auto w-full max-w-3xl", line ? "pt-2 pb-2.5" : float ? "px-3 pt-2 pb-3" : mini ? "px-3 pt-2 pb-2" : "px-5 pt-2 pb-2")}>
       <div className="relative">
         {(send.error || att.error) && <div className="mb-2"><ErrorText error={send.error ?? att.error} /></div>}
         {queue.length > 0 && !starting && !line && <Queue id={id} queue={queue} running={running} steering={steering} onEdit={edit} />}
@@ -103,10 +103,10 @@ export function Composer({ id, status, running, steering, commands, queue, onSto
             ref={box}
             aria-label="Message"
             aria-keyshortcuts={ariaKeys("compose")}
-            className={cx("resize-none px-2 py-1 text-prose outline-none", tall ? "mb-1 w-full" : "min-w-0 flex-1")}
+            className={cx("resize-none px-2 py-1 text-prose outline-none placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap", tall ? "mb-1 w-full" : "min-w-0 flex-1")}
             rows={1}
             disabled={broken}
-            placeholder={broken ? "This session cannot run any more" : starting ? "Setting up…" : status === "ended" ? "Send a message to continue…" : running ? (steering ? "Add a message for the agent" : "Add a message for when the agent is done") : placeholder}
+            placeholder={broken ? "This session cannot run any more" : starting ? "Setting up…" : status === "ended" ? "Send a message to continue…" : running ? (steering ? (mini ? "Add a message" : "Add a message for the agent") : mini ? "Add a message for later" : "Add a message for when the agent is done") : placeholder}
             value={text}
             onChange={(e) => change(e.target.value, e.target.selectionStart)}
             onSelect={(e) => setAt(e.currentTarget.selectionStart)}
@@ -138,7 +138,7 @@ export function Composer({ id, status, running, steering, commands, queue, onSto
           </div>
         </div>
       </div>
-      {!line && !mini && <div className="mt-1 flex items-center gap-x-1 px-0.5">{left}<span className="ml-auto" />{children}</div>}
+      {!line && <div className="mt-1 flex items-center gap-x-1 px-0.5">{left}<span className="ml-auto" />{children}</div>}
     </div>
   );
 }

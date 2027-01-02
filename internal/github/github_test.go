@@ -14,6 +14,7 @@ func TestPRChecks(t *testing.T) {
 		return map[string]string{"name": name, "status": status, "conclusion": conclusion, "html_url": "https://github.com/a/b/" + name}
 	}
 	var runs, workflows []map[string]string // nil: no permission
+	suites := ""
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		page := func(key string, all []map[string]string) {
 			if all == nil {
@@ -30,6 +31,12 @@ func TestPRChecks(t *testing.T) {
 			fmt.Fprint(w, `{"number":3,"state":"open","head":{"sha":"abc"}}`)
 		case "/repos/a/b/commits/abc/check-runs":
 			page("check_runs", runs)
+		case "/repos/a/b/commits/abc/check-suites":
+			if suites == "" {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			fmt.Fprintf(w, `{"check_suites":[%s]}`, suites)
 		case "/repos/a/b/actions/runs":
 			if r.URL.Query().Get("head_sha") != "abc" {
 				t.Errorf("runs of %s", r.URL)
@@ -58,5 +65,21 @@ func TestPRChecks(t *testing.T) {
 	pr, failed, err = c.PR(ctx, "", "a/b", 3)
 	if err != nil || pr.Checks != (Checks{Passed: 100, Failed: 2, Pending: 1}) || len(failed) != 1 || failed[0] != (Check{Name: "late", URL: "https://github.com/a/b/late"}) {
 		t.Fatalf("second page: %+v %v %v", pr, failed, err)
+	}
+
+	// Between two jobs of a workflow no check is pending, but more will come.
+	runs = []map[string]string{check("lint", "completed", "failure")}
+	for _, x := range []struct {
+		suites  string
+		pending int
+	}{
+		{"", 0},
+		{`{"status":"in_progress","app":{"slug":"github-actions"}}`, 1},
+		{`{"status":"completed","app":{"slug":"github-actions"}},{"status":"queued","app":{"slug":"silent"}}`, 0},
+	} {
+		suites = x.suites
+		if pr, failed, err = c.PR(ctx, "", "a/b", 3); err != nil || pr.Checks != (Checks{Failed: 1, Pending: x.pending}) || len(failed) != 1 {
+			t.Fatalf("suites %s: %+v %v %v", x.suites, pr, failed, err)
+		}
 	}
 }

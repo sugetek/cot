@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRef, type ReactNode } from "react";
+import { useRef, type ReactNode, type Ref } from "react";
 import { Link } from "react-router";
 import { plainID, sameSide, type Harness, type HarnessOptions, type Project, type ProjectFile, type ProjectStart, type ProjectThread, type ProjectUpdate, type AgentPick } from "../lib/api";
 import { sizeText } from "../lib/attachments";
@@ -107,8 +107,9 @@ function FileRow({ p, f }: { p: Project; f: ProjectFile }) {
 
 const headCls = "flex min-h-7 items-center justify-between px-2 text-caption font-medium text-ink-soft phone:min-h-11 phone:px-4";
 
-// How every thread stands, by what it needs, and the files they share.
-export function Overview({ p, open }: { p: Project; open?: string }) {
+// How every thread stands, by what it needs, and the files they share. Beside
+// the chat, its thread fills usageRef with what the conversation used.
+export function Overview({ p, open, usageRef }: { p: Project; open?: string; usageRef?: Ref<HTMLDivElement> }) {
   const act = useProjectActions(p.id);
   const input = useRef<HTMLInputElement>(null);
   const threads = p.threads ?? [], starts = p.starts ?? [], files = p.files ?? [];
@@ -121,6 +122,7 @@ export function Overview({ p, open }: { p: Project; open?: string }) {
   );
   return (
     <div data-testid="overview">
+      {usageRef && <div ref={usageRef} className="border-b border-line p-1.5 empty:hidden" />}
       {!threads.length && !starts.length && <p className="border-b border-line px-3.5 py-3 text-ink-soft phone:px-4">Threads show here once the project starts them.</p>}
       {group("Suggested", suggested.length, suggested.map((s) => <StartRow key={s.id} p={p} s={s} />))}
       {threadGroups.map((g) => {

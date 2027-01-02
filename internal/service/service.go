@@ -107,7 +107,8 @@ type Service struct {
 	pushKeyMu  sync.Mutex
 	prChecks   prChecks
 	reviewing  sync.Map // permission requests that Cot is answering
-	following  sync.Map // store.Follow keys that are being checked
+	following  sync.Map // store.Follow keys that are being checked; true: check again after
+	pullEvents pullEvents
 	// For tests: replace roomWait and unusedFor.
 	RoomWait  time.Duration
 	UnusedFor time.Duration

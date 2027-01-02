@@ -182,6 +182,8 @@ An admin can connect one GitHub App for the whole organization so every Cot user
 
 Cot keeps the App's private key and webhook secret encrypted with `/etc/cot/secrets.key`, mints short-lived installation tokens automatically, and refreshes them in running sandboxes' egress proxies without restarting sessions. Every active Cot user shares the repository permissions granted to the installation, so pick **Only select repositories** on GitHub if you want to limit which repositories Cot can reach. Commits use the App's bot identity unless a user sets their own Git identity or adds an optional personal token in **Settings → Credentials** (which overrides the organization App for that user). GitHub automations receive organization events automatically through `/hooks/github-app`.
 
+The same events keep pull requests up to date: when one is opened, updated, merged or closed, or its checks finish, Cot updates the sessions that have it within seconds, and tells those that follow it about failed checks. This needs the App's events **Pull request**, **Workflow run** and **Check run**. Apps that an older Cot created lack **Check run**, which covers checks other than GitHub Actions: turn it on in the App's settings on GitHub, under **Permissions & events**. Without the webhook, Cot still asks GitHub every 1 to 2 minutes.
+
 ### Keep the state in Postgres
 
 Cot keeps its state in SQLite unless you give it a Postgres database (tested with version 17). It starts empty there: nothing is copied from SQLite.

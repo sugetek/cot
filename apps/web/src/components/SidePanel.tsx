@@ -9,52 +9,67 @@ import { cx, IconButton } from "./ui";
 // room for both, it takes the space of the header and
 // the chat too, and the chat floats over it.
 
-const KEY = "cot.side-panel";
-const HALF = 50;
-const limit = (pct: number) => Math.min(75, Math.max(25, pct));
+// A panel's width as a share of the space, remembered under key.
+function useShare(key: string, initial: number, min: number, max: number) {
+  const limit = (pct: number) => Math.min(max, Math.max(min, pct));
+  const [width, setWidth] = useState(() => limit(Number(localStorage.getItem(key)) || initial));
+  useEffect(() => localStorage.setItem(key, width.toFixed(1)), [key, width]);
+  return { width, initial, min, max, change: (to: (pct: number) => number) => setWidth((w) => limit(to(w))) };
+}
 
 // The page lays the panel out, so the width lives there.
 export function useSidePanelWidth() {
-  const [width, setWidth] = useState(() => limit(Number(localStorage.getItem(KEY)) || HALF));
-  useEffect(() => localStorage.setItem(KEY, width.toFixed(1)), [width]);
+  const share = useShare("cot.side-panel", 50, 25, 75);
   return {
-    width,
-    change: (to: (pct: number) => number) => setWidth((w) => limit(to(w))),
+    ...share,
     // A grid column: the share, wide enough for a panel's top row beside the
     // page's panel buttons over it, and leaving 22rem to the chat.
-    column: `min(max(calc(var(--panel-buttons, 7rem) + 19rem), ${width.toFixed(1)}%), calc(100% - 22rem))`,
+    column: `min(max(calc(var(--panel-buttons, 7rem) + 19rem), ${share.width.toFixed(1)}%), calc(100% - 22rem))`,
   };
+}
+
+// The same for a project's thread, beside the project's chat.
+export function useThreadWidth() {
+  const share = useShare("cot.thread-panel", 35, 20, 70);
+  return { ...share, column: `min(max(20rem, ${share.width.toFixed(1)}%), calc(100% - 22rem))` };
+}
+
+// The line left of a panel, as its handle. The panel must be a positioned
+// child of the grid that it shares.
+export function ResizeHandle({ label, width, initial, min, max, change }: { label: string } & ReturnType<typeof useShare>) {
+  return (
+    <div role="separator" aria-orientation="vertical" aria-label={label} tabIndex={0}
+      aria-valuenow={Math.round(width)} aria-valuemin={min} aria-valuemax={max} title="Drag to resize, double-click to reset"
+      // Wider than the line, to be easy to grab.
+      className="group absolute inset-y-0 -left-1.5 z-10 w-3 cursor-col-resize touch-none"
+      onPointerDown={(e) => { if (e.button === 0) { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); } }}
+      onPointerMove={(e) => {
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+        const box = e.currentTarget.parentElement!.parentElement!.getBoundingClientRect();
+        change(() => ((box.right - e.clientX) / box.width) * 100);
+      }}
+      onDoubleClick={() => change(() => initial)}
+      onKeyDown={(e) => {
+        const step = e.key === "ArrowLeft" ? 2 : e.key === "ArrowRight" ? -2 : 0;
+        if (step) { e.preventDefault(); change((w) => w + step); }
+      }}>
+      <span className="absolute top-1/2 left-1/2 h-8 w-0.75 -translate-1/2 rounded-pill bg-ink-soft opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 group-active:opacity-100" />
+    </div>
+  );
 }
 
 // How the page shows its panel. toggle: none where the window leaves no choice.
 export const PanelView = createContext<{ full: boolean; toggle?: () => void }>({ full: false });
 
-export function SidePanel({ width, change, full, className, children }: {
-  width: number;
-  change: (to: (pct: number) => number) => void;
+export function SidePanel({ share, full, className, children }: {
+  share: ReturnType<typeof useShare>;
   full: boolean;
   className?: string;
   children: ReactNode;
 }) {
   return (
     <section data-side-panel className={cx("relative min-h-0 min-w-0 border-line bg-canvas", full ? "isolate pb-(--chat-space,4rem)" : "border-l", className)}>
-      {!full && <div role="separator" aria-orientation="vertical" aria-label="Resize side panel" tabIndex={0}
-        aria-valuenow={Math.round(width)} aria-valuemin={25} aria-valuemax={75} title="Drag to resize, double-click to reset"
-        // Wider than the line, to be easy to grab.
-        className="group absolute inset-y-0 -left-1.5 z-10 w-3 cursor-col-resize touch-none"
-        onPointerDown={(e) => { if (e.button === 0) { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); } }}
-        onPointerMove={(e) => {
-          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-          const box = e.currentTarget.parentElement!.parentElement!.getBoundingClientRect();
-          change(() => ((box.right - e.clientX) / box.width) * 100);
-        }}
-        onDoubleClick={() => change(() => HALF)}
-        onKeyDown={(e) => {
-          const step = e.key === "ArrowLeft" ? 2 : e.key === "ArrowRight" ? -2 : 0;
-          if (step) { e.preventDefault(); change((w) => w + step); }
-        }}>
-        <span className="absolute top-1/2 left-1/2 h-8 w-0.75 -translate-1/2 rounded-pill bg-ink-soft opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 group-active:opacity-100" />
-      </div>}
+      {!full && <ResizeHandle label="Resize side panel" {...share} />}
       {/* Lines its top row up with the header beside it. */}
       <div className="flex h-full flex-col pt-1 *:last:min-h-0 *:last:flex-1">{children}</div>
     </section>
