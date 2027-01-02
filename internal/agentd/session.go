@@ -406,7 +406,7 @@ func (s *Session) handshake(req proto.StartSessionReq) {
 			"fs":       map[string]bool{"readTextFile": false, "writeTextFile": false},
 			"terminal": false,
 			// Ask harnesses that gate model parameters behind this ACP _meta
-			// flag (such as Cursor) for separate model and effort/config options.
+			// flag (such as cursor-agent) for separate model and effort/config options.
 			"_meta": map[string]any{"parameterizedModelPicker": true},
 		},
 		"clientInfo": map[string]string{"name": "cot", "version": "1"},

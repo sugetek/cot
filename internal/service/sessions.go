@@ -716,7 +716,9 @@ func (s *Service) startAgentSession(ctx context.Context, owner *store.User, x *s
 		return err
 	}
 	req.ID, req.Cwd, req.ProviderSessionID = e.AgentRef, e.Cwd, e.ProviderSessionID
-	req.AdditionalDirs, req.ModeIDs, req.Config, req.MCPServers = dirs, s.startMode(ctx, e, s.Harnesses[e.HarnessID]), e.Picks, s.sessionMCP(ctx, owner.ID)
+	mode := modeReq(e, s.startMode(ctx, e, s.Harnesses[e.HarnessID]))
+	req.ModeIDs, req.ModeID = mode.ModeIDs, mode.ModeID
+	req.AdditionalDirs, req.Config, req.MCPServers = dirs, e.Picks, s.sessionMCP(ctx, owner.ID)
 	req.Environment, req.Project = s.environmentInfo(ctx, owner, x), e.ProjectRole
 	if err := s.agentDo(ctx, x, "POST", "/v1/sessions", req, nil); err != nil {
 		return err

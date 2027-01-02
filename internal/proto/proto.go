@@ -74,6 +74,7 @@ type StartSessionReq struct {
 	// first; the first that it offers applies. Config (ACP config option id ->
 	// value) are the user's choices. Both apply before the first prompt.
 	ModeIDs []string          `json:"mode_ids,omitempty"`
+	ModeID  string            `json:"mode_id,omitempty"` // as in ModeReq
 	Config  map[string]string `json:"config,omitempty"`
 	// AuthMethod is the ACP method to authenticate with if the harness asks for
 	// it; "" reports that credentials are missing.
@@ -277,6 +278,9 @@ type PermissionReq struct {
 // ModeReq switches the harness to the first of ModeIDs that it offers.
 type ModeReq struct {
 	ModeIDs []string `json:"mode_ids"`
+	// ModeID is the one that cotd expects it to be. A cot-agent from before
+	// v0.8.0 reads only this; it stays in a sandbox until that is paused.
+	ModeID string `json:"mode_id,omitempty"`
 }
 
 // ModePayload says which mode the harness is in now. Asked: cotd switched it,

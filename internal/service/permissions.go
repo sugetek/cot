@@ -190,6 +190,29 @@ func (s *Service) startMode(ctx context.Context, e *store.Session, h harness.Har
 	return h.NativeModes(mode)
 }
 
+// modeReq asks for the first of ids that the agent of session e offers.
+func modeReq(e *store.Session, ids []string) proto.ModeReq {
+	var m struct {
+		Available []struct {
+			ID string `json:"id"`
+		} `json:"availableModes"`
+	}
+	_ = json.Unmarshal(e.Modes, &m)
+	req := proto.ModeReq{ModeIDs: ids}
+	for _, id := range ids {
+		for _, a := range m.Available {
+			if a.ID == id {
+				req.ModeID = id
+				return req
+			}
+		}
+	}
+	if len(ids) > 0 {
+		req.ModeID = ids[0]
+	}
+	return req
+}
+
 // SetMode switches the session's permission mode. For a paused session it
 // applies when the agent restarts.
 func (s *Service) SetMode(ctx context.Context, actor *store.User, id, mode string) error {
@@ -216,7 +239,7 @@ func (s *Service) SetMode(ctx context.Context, actor *store.User, id, mode strin
 	if e.Status == store.SessionEnded {
 		return nil
 	}
-	if err := s.agentDo(ctx, x, "POST", "/v1/sessions/"+e.AgentRef+"/mode", proto.ModeReq{ModeIDs: h.NativeModes(mode)}, nil); err != nil {
+	if err := s.agentDo(ctx, x, "POST", "/v1/sessions/"+e.AgentRef+"/mode", modeReq(e, h.NativeModes(mode)), nil); err != nil {
 		_ = s.Store.UpdateSession(context.WithoutCancel(ctx), id, store.SessionUpdate{ModeID: &e.ModeID})
 		return choiceErr(err)
 	}
@@ -255,7 +278,7 @@ func (s *Service) agentMode(ctx context.Context, sessionID string, p proto.ModeP
 		go func() {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 			defer cancel()
-			if err := s.agentDo(ctx, x, "POST", "/v1/sessions/"+e.AgentRef+"/mode", proto.ModeReq{ModeIDs: h.NativeModes(usable)}, nil); err != nil {
+			if err := s.agentDo(ctx, x, "POST", "/v1/sessions/"+e.AgentRef+"/mode", modeReq(e, h.NativeModes(usable)), nil); err != nil {
 				s.Log.Warn("switch the agent's mode", "session", sessionID, "err", err)
 			}
 		}()
