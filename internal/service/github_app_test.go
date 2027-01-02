@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/sugetek/cot/internal/authz"
+	"github.com/sugetek/cot/internal/egress"
 	"github.com/sugetek/cot/internal/store"
 )
 
@@ -245,6 +246,59 @@ func TestGitHubAppManifestAndTokenFlow(t *testing.T) {
 	proxySecs3 := e.fr.Instances[x.DriverRef].Secrets
 	if len(proxySecs3) != 1 || proxySecs3[0].Placeholder != ph1 || proxySecs3[0].Value != "ghs_inst_3" {
 		t.Fatalf("proxy secrets after on-demand refresh: %+v (want placeholder %q, value ghs_inst_3)", proxySecs3, ph1)
+	}
+
+	// If SetSecrets fails for a sandbox during refresh, pushedToken must not be
+	// recorded so the next tick retries pushing the same minted token (ghs_inst_4).
+	e.svc.ghApp.tokenMu.Lock()
+	e.svc.ghApp.tokenExp = time.Now().Add(5 * time.Minute)
+	e.svc.ghApp.tokenMu.Unlock()
+	tokExp = time.Now().UTC().Add(time.Hour)
+	e.fr.SetSecretsHook = func(string, []egress.Secret) error { return errors.New("proxy offline") }
+	e.svc.RefreshGitHubAppTokens(ctx)
+	if got := e.fr.Instances[x.DriverRef].Secrets; len(got) != 1 || got[0].Value != "ghs_inst_3" {
+		t.Fatalf("expected old secret after failed push, got %+v", got)
+	}
+	mintsBeforeRetry := tokSeq.Load()
+	e.fr.SetSecretsHook = nil
+	e.svc.RefreshGitHubAppTokens(ctx)
+	if tokSeq.Load() != mintsBeforeRetry {
+		t.Fatalf("retry should push cached token without re-minting: got %d mints, want %d", tokSeq.Load(), mintsBeforeRetry)
+	}
+	if got := e.fr.Instances[x.DriverRef].Secrets; len(got) != 1 || got[0].Placeholder != ph1 || got[0].Value != "ghs_inst_4" {
+		t.Fatalf("proxy secrets after retry: %+v (want placeholder %q, value ghs_inst_4)", got, ph1)
+	}
+
+	// Replacing the App via the manifest flow clears the previous App's token
+	// from running sandboxes immediately (InstallationID becomes 0).
+	start2, err := e.svc.StartGitHubAppManifest(ctx, e.admin, "acme", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	su2, err := url.Parse(start2.StartURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	action2, _, err := e.svc.ConsumeGitHubAppLaunch(e.admin, su2.Query().Get("token"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	au2, err := url.Parse(action2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.CompleteGitHubAppManifest(ctx, e.admin, "mcode", au2.Query().Get("state")); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.fr.Instances[x.DriverRef].Secrets) != 0 {
+		t.Fatalf("old app token remained after manifest replacement: %+v", e.fr.Instances[x.DriverRef].Secrets)
+	}
+	// Re-bind installation so the rest of the test runs against an installed App.
+	if _, err := e.svc.CompleteGitHubAppInstall(ctx, e.admin, 555); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.fr.Instances[x.DriverRef].Secrets; len(got) != 1 || got[0].Placeholder != ph1 {
+		t.Fatalf("proxy secrets after re-install: %+v", got)
 	}
 
 	// Alice connects a personal PAT: her calls use her personal token, while bob keeps using the org App.

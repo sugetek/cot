@@ -903,8 +903,14 @@ func attachReq(req ShellReq, env map[string]string) runner.AttachReq {
 // sandboxEnv builds the owner's in-memory environment for a sandbox: secrets,
 // then (they win) env_token credentials, config-dir pointers and Git identity.
 func (s *Service) sandboxEnv(ctx context.Context, owner *store.User, x *store.Sandbox) map[string]string {
+	env, _ := s.sandboxEnvWithErr(ctx, owner, x)
+	return env
+}
+
+// sandboxEnvWithErr is sandboxEnv, also returning any egress-proxy SetSecrets error.
+func (s *Service) sandboxEnvWithErr(ctx context.Context, owner *store.User, x *store.Sandbox) (map[string]string, error) {
 	if x.Folder != "" {
-		return s.localEnv(ctx, owner)
+		return s.localEnv(ctx, owner), nil
 	}
 	env, netHosts, _ := s.secretVars(ctx, owner.ID, x.EnvironmentID)
 	var secrets []egress.Secret
@@ -981,10 +987,11 @@ func (s *Service) sandboxEnv(ctx context.Context, owner *store.User, x *store.Sa
 	}
 	// Without its secrets the proxy sends placeholders on: requests fail,
 	// and no token leaks.
-	if err := s.Runner.SetSecrets(ctx, x.DriverRef, secrets); err != nil {
+	err := s.Runner.SetSecrets(ctx, x.DriverRef, secrets)
+	if err != nil {
 		s.Log.Warn("give the egress proxy its secrets", "sandbox", x.ID, "err", err)
 	}
-	return env
+	return env, err
 }
 
 // RestoreSecrets gives the egress proxies of running sandboxes their secrets

@@ -365,6 +365,7 @@ func (s *Service) CompleteGitHubAppManifest(ctx context.Context, actor *store.Us
 		return "", err
 	}
 	s.ghApp.clearToken()
+	s.refreshGitHubAppSandboxes(ctx)
 	s.Audit.Record(ctx, actor.ID, "github_app.create", "github_app", fmt.Sprint(app.AppID), map[string]any{
 		"slug": app.AppSlug, "owner": app.AccountLogin,
 	})
@@ -694,22 +695,30 @@ func (s *Service) RefreshGitHubAppTokens(ctx context.Context) {
 }
 
 // refreshGitHubAppSandboxes updates the egress proxy secrets of all running
-// sandboxes whose owners do not have a personal GitHub token.
+// sandboxes whose owners do not have a personal GitHub token. It returns true
+// only when every eligible running sandbox was updated.
 func (s *Service) refreshGitHubAppSandboxes(ctx context.Context) bool {
 	sbxs, err := s.Store.ListSandboxes(ctx, "")
 	if err != nil {
 		s.Log.Warn("refresh GitHub App sandboxes", "err", err)
 		return false
 	}
+	ok := true
 	for _, x := range sbxs {
 		if x.Status != store.SandboxRunning || x.Folder != "" {
 			continue
 		}
 		owner, err := s.Store.GetUser(ctx, x.OwnerUserID)
-		if err != nil || s.personalGitHubToken(ctx, owner) != "" {
+		if err != nil {
+			ok = false
 			continue
 		}
-		s.sandboxEnv(ctx, owner, x)
+		if s.personalGitHubToken(ctx, owner) != "" {
+			continue
+		}
+		if _, err := s.sandboxEnvWithErr(ctx, owner, x); err != nil {
+			ok = false
+		}
 	}
-	return true
+	return ok
 }

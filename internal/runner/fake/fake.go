@@ -61,6 +61,8 @@ type Runner struct {
 	AttachHook func(ctx context.Context, req runner.AttachReq, stream io.ReadWriter) (int, error)
 	// ForkHook, if set, copies the files of one sandbox to another.
 	ForkHook func(from, to string) error
+	// SetSecretsHook, if set, intercepts SetSecrets before updating the instance.
+	SetSecretsHook func(ref string, secrets []egress.Secret) error
 	// Created lists the environments made, in order.
 	Created []string
 	// EnvironmentFiles are planted in each new environment, for the
@@ -353,6 +355,11 @@ func (r *Runner) SetEgress(_ context.Context, ref string, p egress.Policy) error
 func (r *Runner) SetSecrets(_ context.Context, ref string, secrets []egress.Secret) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.SetSecretsHook != nil {
+		if err := r.SetSecretsHook(ref, secrets); err != nil {
+			return err
+		}
+	}
 	i, err := r.get(ref)
 	if err != nil {
 		return err

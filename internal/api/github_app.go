@@ -174,6 +174,9 @@ func (s *Server) GitHubAppHandler() http.Handler {
 		http.Redirect(w, r, installURL, http.StatusFound)
 	})
 
+	// GitHub redirects the admin's browser to setup_url via GET without a CSRF
+	// state parameter. This only binds an installation belonging to the
+	// configured App (verified against GitHub) and requires an admin session.
 	m.HandleFunc("GET /github-app/installed", func(w http.ResponseWriter, r *http.Request) {
 		u, ok := resolveAdmin(w, r)
 		if !ok {
