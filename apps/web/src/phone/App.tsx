@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router";
 import { PageSlots } from "../components/ui";
 import { useLocal } from "../lib/cloud";
@@ -95,7 +95,12 @@ function SettingsHome() {
         <h1 className="text-title">Settings</h1>
       </Bar>
       <nav aria-label="Settings sections" className="min-h-0 flex-1 overflow-y-auto px-1 py-2">
-        {sections.map((s) => <LinkRow key={s.id} to={settingsLink(s.id)} up="/settings" label={s.label} />)}
+        {sections.map((s, i) => (
+          <Fragment key={s.id}>
+            {s.group && s.group !== sections[i - 1]?.group && <h2 className="px-3 pt-4 pb-1 text-caption font-medium text-ink-soft">{s.group}</h2>}
+            <LinkRow to={settingsLink(s.id)} up="/settings" label={s.label} />
+          </Fragment>
+        ))}
       </nav>
     </>
   );

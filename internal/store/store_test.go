@@ -414,3 +414,31 @@ func TestMigrateModes(t *testing.T) {
 		}
 	}
 }
+
+// Who judges requests is one choice: that of the only user stays.
+func TestMigrateDecisionModel(t *testing.T) {
+	body, _ := migrations.ReadFile("migrations/0041_decision_model.sql")
+	for _, c := range []struct{ users, want string }{
+		{`('ann', 'admin', 'active', 'g')`, "ann"},
+		{`('root', 'admin', 'active', ''), ('ann', 'admin', 'active', 'g'), ('old', 'member', 'removed', 'g')`, "ann"},
+		{`('ann', 'admin', 'active', 'g'), ('bob', 'member', 'active', '')`, ""},
+		{`('root', 'admin', 'active', ''), ('ann', 'member', 'active', 'g')`, ""},
+		{`('ann', 'admin', 'active', '')`, ""},
+	} {
+		db, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "t.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, q := range []string{`CREATE TABLE users (id TEXT PRIMARY KEY, role TEXT, status TEXT, auto_provider TEXT)`, `INSERT INTO users VALUES ` + c.users, string(body)} {
+			if _, err := db.Exec(q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var got string
+		_ = db.QueryRow(`SELECT set_by FROM decision_model`).Scan(&got)
+		if got != c.want {
+			t.Errorf("%s: %q, want %q", c.users, got, c.want)
+		}
+		db.Close()
+	}
+}

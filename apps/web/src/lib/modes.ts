@@ -20,10 +20,12 @@ export function useAutoMode(side?: Side) {
 export function useModes(agent?: string, offered?: Mode[], side?: Side): Mode[] {
   const by = useAutoMode(side);
   const auto = !by || by.available || !!by.agents?.includes(agent ?? "");
+  // Say who reads the messages and commands: only admins see the setting.
+  const judge = by?.available && !by.agents?.includes(agent ?? "") ? by.providers.find((p) => p.id === by.provider)?.name : undefined;
   const computer = useLocal() && !useShared(side).cloud;
   return [
     { id: "ask", name: names.ask, description: "Asks before edits and commands." },
-    { id: "auto", name: auto ? names.auto : "Auto (off)", description: auto ? "Allows safe steps and asks about the rest." : "Needs a decision model: Settings → General.", off: !auto },
+    { id: "auto", name: auto ? names.auto : "Auto (off)", description: auto ? (judge ? `${judge} allows safe steps and asks about the rest.` : "Allows safe steps and asks about the rest.") : by?.editable === false ? "Needs a decision model from an admin." : `Needs a decision model: Settings → ${computer ? "General" : "Server"}.`, off: !auto },
     { id: "yolo", name: names.yolo, description: computer ? "Allows everything, without a sandbox." : "Allows everything." },
     ...(offered?.some((m) => m.id === "plan") ? [{ id: "plan", name: names.plan, description: "Plans before it changes anything." }] : []),
   ];
