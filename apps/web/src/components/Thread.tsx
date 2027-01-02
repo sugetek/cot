@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { inOtherChat, useConversation, type PlanDoc } from "../lib/conversation";
 import { useFollow } from "../lib/follow";
 import { tip, useCommands, useShortcut } from "../lib/keys";
@@ -9,7 +7,7 @@ import { Approval } from "./Approval";
 import { Composer } from "./Composer";
 import { GitActions } from "./GitActions";
 import { MovedBar } from "./Handoff";
-import { Announcer, BrokenNotice, markdownParts, Messages } from "./Messages";
+import { AgentMarkdown, Announcer, BrokenNotice, Messages } from "./Messages";
 import { AgentPicker, ContextMeter, OptionSelects } from "./Options";
 import { PlanMeter } from "./PlanLimits";
 import { Selectable } from "./Reply";
@@ -17,7 +15,7 @@ import { PanelBar } from "./SidePanel";
 import { Badge, Chevron, CopyButton, cx, Empty, floatCls, IconButton, Spinner } from "./ui";
 
 // The newest plan, in full and with room to read it.
-export function PlanPanel({ plan }: { plan?: PlanDoc }) {
+export function PlanPanel({ session, plan }: { session: string; plan?: PlanDoc }) {
   return (
     <div className="flex h-full flex-col" data-testid="plan-panel">
       <PanelBar title="Plan">
@@ -26,7 +24,7 @@ export function PlanPanel({ plan }: { plan?: PlanDoc }) {
       </PanelBar>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-8">
         {plan ? (
-          <div className="markdown text-prose"><Markdown remarkPlugins={[remarkGfm]} components={markdownParts}>{plan.text}</Markdown></div>
+          <div className="markdown text-prose"><AgentMarkdown session={session} text={plan.text} /></div>
         ) : (
           <Empty title="No plan yet.">When the agent proposes a plan, it shows here.</Empty>
         )}

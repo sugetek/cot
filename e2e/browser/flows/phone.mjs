@@ -94,11 +94,21 @@ export default async function ({ page, url, shot, step }) {
   await roomy("files and options");
   await closeSheet();
   const box = page.getByLabel("Message", { exact: true });
-  await box.fill("Second turn in autonomous mode");
+  await box.fill("Second turn in autonomous mode, see [the readme](README.md:1)");
   await page.getByRole("button", { name: "Send", exact: true }).tap();
   await page.waitForFunction(() => document.querySelectorAll("[data-testid=agent-message]").length >= 2, null, { timeout: 30000 });
   if (await box.evaluate((e) => e === document.activeElement)) throw new Error("the keyboard stays over the answer");
   step("the conversation has most of the screen; a mode picked behind + applied");
+
+  // A link of the agent to a file opens it, and Back returns to the session.
+  await page.getByTestId("agent-message").getByRole("link", { name: "the readme" }).tap();
+  await page.getByTestId("markdown-file").getByText("three").waitFor({ timeout: 30000 });
+  await roomyBar("a Markdown file");
+  await shot("54-phone-markdown");
+  await page.getByRole("link", { name: "Back" }).last().tap();
+  await page.getByTestId("markdown-file").waitFor({ state: "detached" });
+  await box.waitFor();
+  step("a file linked by the agent opened as a preview");
 
   // Text selected with a finger: the handles send no pointer events.
   await page.getByTestId("agent-message").first().locator("p").first().evaluate((e) => getSelection().selectAllChildren(e));

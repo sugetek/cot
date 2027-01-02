@@ -123,6 +123,17 @@ export default async function ({ page, url, shot, step }) {
   await page.getByRole("link", { name: /^Changes/ }).click();
   await app.getByTestId("file-diff").filter({ hasText: "mine" }).filter({ hasText: "edited by hand" }).waitFor({ timeout: 30000 });
   step("edited a file; a change underneath was noticed");
+  await page.getByRole("link", { name: "Files" }).click();
+  await page.getByLabel("Find a file").fill("app/readme");
+  await page.getByTestId("file-list").getByRole("button", { name: /app\/README\.md/ }).click({ timeout: 20000 });
+  await page.getByTestId("markdown-file").getByText("three").waitFor({ timeout: 20000 });
+  await shot("12-markdown");
+  await page.getByTestId("files").getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("textbox", { name: "Contents of /home/dev/app/README.md" }).waitFor({ timeout: 20000 });
+  await page.getByTestId("files").getByRole("button", { name: "Preview", exact: true }).click();
+  await page.getByTestId("markdown-file").waitFor();
+  await page.getByRole("link", { name: /^Changes/ }).click();
+  step("a Markdown file opened as a preview");
   if (await app.getByRole("button", { name: /commit|pull request/i }).count()) throw new Error("the diff still offers to commit");
   const git = page.getByTestId("git-actions");
   await git.getByRole("button", { name: "More Git actions" }).click();
