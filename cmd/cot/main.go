@@ -495,13 +495,18 @@ func (a *cli) runner(sub string, args []string) error {
 					who = "everyone"
 				}
 				version := cmp.Or(r.Version, "?")
-				if r.Outdated {
+				switch {
+				case r.Update == "updating":
+					version += " (updating)"
+				case r.Update == "waiting":
+					version += " (updates when idle)"
+				case r.Outdated:
 					version += " (outdated)"
 				}
 				fmt.Fprintf(w, "%s\t%s\t%s/%s\t%s\t%s\t%s\t%s\n", r.Name, r.Mode, r.OS, r.Arch, version, r.Status, r.Addr, who)
 			}
 			for _, r := range rs {
-				if r.Outdated {
+				if r.UpdateCommand != "" {
 					// Without tabs, so that it does not widen the columns.
 					fmt.Fprintf(w, "\nUpdate %s. Run this on it:\n  %s\n", r.Name, r.UpdateCommand)
 				}

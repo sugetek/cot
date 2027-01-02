@@ -119,7 +119,9 @@ type Info struct {
 	Arch   string   `json:"arch"`
 	Labels []string `json:"labels"`
 	// Version is the release of a remote runner, which adds it itself.
-	Version   string `json:"version,omitempty"`
+	Version string `json:"version,omitempty"`
+	// CanUpdate: a remote runner installs a newer release when asked.
+	CanUpdate bool   `json:"can_update,omitempty"`
 	PoolUsed  uint64 `json:"pool_used"`
 	PoolTotal uint64 `json:"pool_total"`
 	// MinFree is the free fraction below which the runner makes no instances.

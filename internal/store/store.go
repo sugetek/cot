@@ -370,7 +370,10 @@ type Runner struct {
 	// Version is the release of cot-runner there; empty from one too old to say.
 	Version string `json:"version,omitempty"`
 	// Outdated and UpdateCommand are worked out when runners are listed.
-	Outdated      bool   `json:"outdated,omitempty"`
+	Outdated bool `json:"outdated,omitempty"`
+	// Update is how far a runner that updates itself is: waiting, updating
+	// or failed. Empty: it cannot.
+	Update        string `json:"update,omitempty"`
 	UpdateCommand string `json:"update_command,omitempty"`
 }
 

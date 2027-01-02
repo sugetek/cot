@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
+	"os"
+	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -168,4 +171,54 @@ func newer(a, b string) bool {
 		}
 	}
 	return false
+}
+
+// updateScript fetches a release's installer, checks it against the
+// release's checksums and runs it, which keeps every setting and restarts
+// cotd. $1 is the version, the rest further options of install.sh.
+const updateScript = `set -euo pipefail
+d=$(mktemp -d /var/tmp/cot-update.XXXXXX)
+trap 'rm -rf "$d"' EXIT
+cd "$d"
+url=https://github.com/` + ReleaseRepo + `/releases/download/$1
+curl -fsSL --retry 3 -o install.sh "$url/install.sh"
+curl -fsSL --retry 3 -o SHA256SUMS "$url/SHA256SUMS"
+grep ' install.sh$' SHA256SUMS | sha256sum -c --quiet -
+bash install.sh --yes --version "$@"`
+
+// checkUpgrade allows only a later release: never back, as a runner takes the
+// version from cotd over the network.
+func checkUpgrade(from, to string) error {
+	if !ReleaseVersion.MatchString(to) || !newer(to, from) {
+		return fmt.Errorf("%q is not a release newer than %s", to, from)
+	}
+	return nil
+}
+
+// SelfUpdater returns how cotd or cot-runner, of release version, installs a
+// newer one, or nil if it cannot. Only a released one that runs as root under
+// systemd can: the installer runs in a unit of its own, so that it outlives
+// the program, which it restarts.
+// installArgs are further options of install.sh.
+func SelfUpdater(version string, log *slog.Logger, installArgs ...string) func(context.Context, string) error {
+	if !ReleaseVersion.MatchString(version) || os.Geteuid() != 0 || os.Getenv("INVOCATION_ID") == "" {
+		return nil
+	}
+	if _, err := exec.LookPath("systemd-run"); err != nil {
+		return nil
+	}
+	return func(ctx context.Context, to string) error {
+		if err := checkUpgrade(version, to); err != nil {
+			return err
+		}
+		unit := "cot-update-" + strings.TrimPrefix(to, "v")
+		args := []string{"--unit", unit, "--collect", "--quiet",
+			"--description", "Update Cot to " + to, "/bin/bash", "-c", updateScript, "bash", to}
+		out, err := exec.CommandContext(ctx, "systemd-run", append(args, installArgs...)...).CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
+		}
+		log.Info("updating Cot", "to", to, "unit", unit, "logs", "journalctl -u "+unit)
+		return nil
+	}
 }

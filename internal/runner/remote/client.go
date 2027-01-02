@@ -145,6 +145,27 @@ func (c *Client) decode(resp *http.Response, outs []any) error {
 	return nil
 }
 
+// Update asks the runner to install a release, which restarts it. It is no
+// part of runner.Runner: the machine that runs cotd updates with cotd.
+func (c *Client) Update(ctx context.Context, version string) error {
+	body, err := json.Marshal(updateReq{Version: version})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url("/v1/update"), bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Secret)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return c.unreachable(err)
+	}
+	defer resp.Body.Close()
+	return c.decode(resp, nil)
+}
+
 func (c *Client) Preflight(ctx context.Context) (runner.PreflightReport, error) {
 	var r runner.PreflightReport
 	return r, c.call(ctx, "Preflight", []any{&r})

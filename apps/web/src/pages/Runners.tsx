@@ -132,16 +132,17 @@ export function RunnersPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-label">{r.mode === "embedded" ? (shared.cloud ? "The server" : "This machine") : r.name}</span>
                   <Badge status={r.status} tone={r.status === "online" ? "success" : "danger"} />
-                  {r.outdated && <Badge status="outdated" tone="warning" />}
+                  {r.update === "updating" ? <Badge status="updating" tone="busy" /> : r.outdated && <Badge status="outdated" tone="warning" />}
                 </div>
                 <p className="mt-0.5 text-caption text-ink-soft">
                   {[r.os && `${r.os}/${r.arch}`, r.version, r.addr, r.mode === "remote" && (r.users?.length ? `for ${r.users.join(", ")}` : "for everyone"),
                     r.status !== "online" && r.last_seen_at && `last seen ${timeAgo(r.last_seen_at)}`].filter(Boolean).join(" · ")}
                 </p>
                 {r.status !== "online" && r.error && <p className="mt-1 text-caption text-danger-text">{r.error}</p>}
+                {r.update === "waiting" && <p className="mt-1 text-caption text-ink-soft">Updates on its own once idle.</p>}
                 {r.update_command && (
                   <div className="mt-2 space-y-1.5">
-                    <p className="text-caption text-warning-text">Older than Cot. Run this on the runner:</p>
+                    <p className="text-caption text-warning-text">{r.update === "failed" ? "Update failed" : "Older than Cot"}. Run this on the runner:</p>
                     <Command text={r.update_command} />
                   </div>
                 )}

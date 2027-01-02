@@ -31,7 +31,8 @@ export type Runner = {
   error?: string;
   version?: string;
   outdated?: boolean; // behind Cot's release
-  update_command?: string; // set when outdated
+  update?: "waiting" | "updating" | "failed"; // of a runner that updates itself
+  update_command?: string; // set when you have to update it
 };
 
 // An invitation no machine has used yet.

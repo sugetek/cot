@@ -250,7 +250,7 @@ func serve(log *slog.Logger, args []string) error {
 	if err := drv.EnsureNetworkPolicy(ctx); err != nil {
 		return fmt.Errorf("network policy: %w", err)
 	}
-	srv := &remote.Server{R: drv, Secret: cfg.Secret, Log: log, Harnesses: harness.Builtin(), Version: version}
+	srv := &remote.Server{R: drv, Secret: cfg.Secret, Log: log, Harnesses: harness.Builtin(), Version: version, Update: service.SelfUpdater(version, log, "--runner")}
 	drv.OnEgressDenied = func(ref, host string) { srv.Publish(remote.Event{Type: "egress_denied", Ref: ref, Host: host}) }
 	go func() {
 		t := time.NewTicker(5 * time.Minute)

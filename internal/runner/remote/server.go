@@ -61,6 +61,9 @@ type Server struct {
 	Harnesses harness.Registry
 	// Version is the runner's release.
 	Version string
+	// Update installs a newer release, which restarts the runner. Nil if
+	// this one cannot.
+	Update func(ctx context.Context, version string) error
 
 	mu   sync.Mutex
 	subs map[chan Event]struct{}
@@ -82,6 +85,7 @@ func (s *Server) Publish(ev Event) {
 func (s *Server) Handler() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("POST /v1/call/{method}", s.call)
+	m.HandleFunc("POST /v1/update", s.update)
 	m.HandleFunc("POST /v1/attach", s.attach)
 	m.HandleFunc("POST /v1/agent", s.agent)
 	m.HandleFunc("GET /v1/events", s.events)
@@ -93,6 +97,29 @@ func (s *Server) Handler() http.Handler {
 		}
 		m.ServeHTTP(w, r)
 	})
+}
+
+// updateReq asks for a release to be installed.
+type updateReq struct {
+	Version string `json:"version"`
+}
+
+func (s *Server) update(w http.ResponseWriter, r *http.Request) {
+	var req updateReq
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&req); err != nil {
+		http.Error(w, "bad arguments: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	if s.Update == nil {
+		writeError(w, errors.New("this runner cannot update itself"))
+		return
+	}
+	if err := s.Update(context.WithoutCancel(r.Context()), req.Version); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = io.WriteString(w, "[]")
 }
 
 // streamed methods have their own routes; the rest are plain calls.
@@ -143,7 +170,7 @@ func (s *Server) call(w http.ResponseWriter, r *http.Request) {
 	for _, v := range out {
 		x := v.Interface()
 		if info, ok := x.(runner.Info); ok {
-			info.Version = s.Version
+			info.Version, info.CanUpdate = s.Version, s.Update != nil
 			x = info
 		}
 		res = append(res, x)

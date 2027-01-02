@@ -301,11 +301,13 @@ type runnerConns struct {
 	cancel map[string]context.CancelFunc
 	// tunnels of the runners that connect out, by ID
 	tunnels map[string]*yamux.Session
+	// updates of the runners that can update themselves, by ID
+	updates map[string]*runnerUpdate
 }
 
 func (s *Service) conns() *runnerConns {
 	s.runnersOnce.Do(func() {
-		s.runners = &runnerConns{cancel: map[string]context.CancelFunc{}, tunnels: map[string]*yamux.Session{}}
+		s.runners = &runnerConns{cancel: map[string]context.CancelFunc{}, tunnels: map[string]*yamux.Session{}, updates: map[string]*runnerUpdate{}}
 	})
 	return s.runners
 }
@@ -451,6 +453,7 @@ func (s *Service) disconnectRunner(id string) {
 		stop()
 		delete(cs.cancel, id)
 	}
+	delete(cs.updates, id)
 }
 
 // markOutdated says which release each runner has, and which are behind
@@ -467,7 +470,10 @@ func (s *Service) markOutdated(r *store.Runner) {
 	// Runners before they told their release are behind too.
 	silent := r.Version == "" && r.Status == store.RunnerOnline
 	if silent || ReleaseVersion.MatchString(r.Version) && newer(s.Version, r.Version) {
-		r.Outdated, r.UpdateCommand = true, UpdateCommand(s.Version)
+		r.Outdated = true
+		if r.Update = s.updateState(r.ID); r.Update == "" || r.Update == updateFailed {
+			r.UpdateCommand = UpdateCommand(s.Version)
+		}
 	}
 }
 
@@ -530,6 +536,7 @@ func (s *Service) CheckRunners(ctx context.Context) {
 				capacity, _ := json.Marshal(map[string]any{"pool_used": info.PoolUsed, "pool_total": info.PoolTotal, "preflight": info.Preflight})
 				r.Status, r.Driver, r.OS, r.Arch, r.LabelsJSON, r.Capacity = store.RunnerOnline, info.Driver, info.OS, info.Arch, string(labels), string(capacity)
 				r.Version = info.Version
+				s.updateRunner(ctx, r, c, info.CanUpdate)
 			}
 		}
 		if err := s.Store.SetRunnerHealth(ctx, r); err != nil {
