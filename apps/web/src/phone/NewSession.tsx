@@ -6,7 +6,6 @@ import { FolderList, PlaceList, placeLabel, WorktreeSwitch } from "../components
 import { RepoList } from "../components/RepoPicker";
 import { FirstRun, useFirstRun } from "../components/FirstRun";
 import { StorageFull } from "../components/Storage";
-import { SharedLink } from "../components/SharedLink";
 import { cx, ErrorText, Inline, sendCls, SendIcon, Spinner, textLinkCls } from "../components/ui";
 import type { Harness } from "../lib/api";
 import { SideContext } from "../lib/cloud";
@@ -61,7 +60,7 @@ export function NewSessionSheet({ n, onClose }: { n: NewSession; onClose: () => 
           </div>
           <FileInput input={files} onFiles={att.add} />
           {first ? <FirstRun className="px-3 pt-3" /> : agent && n.signedIn && !connected(agent) && (
-            <p className="px-3 pt-2 text-warning-text">{agent.display_name} is not connected. <SharedLink className={textLinkCls} to={settingsLink("credentials")}>Connect it</SharedLink> first.</p>
+            <p className="px-3 pt-2 text-warning-text">{agent.display_name} is not connected. <Link className={textLinkCls} to={settingsLink("credentials")}>Connect it</Link> first.</p>
           )}
           {!first && !local && agent?.strategy === "dir_mount_rw" && !n.hasLogin(agent.id) && <p className="px-3 pt-2 text-ink-soft">First time with {agent.display_name}? <Inline text={agent.login_hint ?? ""} /></p>}
           {!both && <StorageFull className="px-3 pt-2" />}

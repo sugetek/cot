@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
-import { del, get, put, type MCPServer, type NameValue } from "../lib/api";
-import { useMe } from "../lib/hooks";
+import { useState, type FormEvent, type ReactNode } from "react";
+import type { MCPServer, NameValue } from "../lib/api";
+import { useShared, useUser } from "../lib/cloud";
 import { Button, Card, ConfirmModal, cx, ErrorText, Field, inputCls, textareaCls, Modal, Page, Spinner, timeAgo, useToast, LoadError, RowMenu, SectionTitle } from "../components/ui";
 
 type Scope = MCPServer["scope"];
@@ -60,6 +60,7 @@ export function fromJSON(text: string): Draft {
 }
 
 function ServerModal({ scope, server, onClose }: { scope: Scope; server?: MCPServer; onClose: () => void }) {
+  const shared = useShared();
   const qc = useQueryClient();
   const toast = useToast();
   const [name, setName] = useState(server?.name ?? "");
@@ -82,10 +83,10 @@ function ServerModal({ scope, server, onClose }: { scope: Scope; server?: MCPSer
   };
   const words = splitWords(cmd);
   const save = useMutation({
-    mutationFn: () => put("/mcp-servers", type === "stdio"
+    mutationFn: () => shared.put("/mcp-servers", type === "stdio"
       ? { scope, name: name.trim(), type, command: words[0] ?? "", args: words.slice(1), env: parsePairs(env, "=") }
       : { scope, name: name.trim(), type, url: url.trim(), headers: parsePairs(headers, ":") }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["mcp-servers"] }); toast(`${name.trim()} saved`); onClose(); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: shared.key("mcp-servers") }); toast(`${name.trim()} saved`); onClose(); },
   });
   const badName = name.trim() !== "" && !validName(name.trim());
   const ready = validName(name.trim()) && (type === "stdio" ? words.length > 0 : url.trim() !== "");
@@ -94,7 +95,7 @@ function ServerModal({ scope, server, onClose }: { scope: Scope; server?: MCPSer
     <Modal title={server ? `Edit ${server.name}` : scope === "global" ? "Add server for everyone" : "Add server"} onClose={onClose}>
       {json !== null ? (
         <div className="space-y-4">
-          <Field label="JSON from the server's README" hint="Save tokens in Settings → Secrets, and write ${NAME} in their place.">
+          <Field label="JSON from the server's README" hint="Save tokens as secrets, and write ${NAME} in their place.">
             <textarea data-autofocus placeholder={'{"mcpServers": {"linear": {"url": "https://mcp.linear.app/mcp"}}}'} className={cx(textareaCls, "min-h-48 font-mono text-code")} spellCheck={false} value={json} onChange={(e) => setJson(e.target.value)} />
           </Field>
           <ErrorText error={jsonError} />
@@ -157,6 +158,7 @@ function ServerModal({ scope, server, onClose }: { scope: Scope; server?: MCPSer
 function Group({ title, hint, scope, servers, editable, replaced, empty }: {
   title: string; hint: string; scope: Scope; servers: MCPServer[]; editable: boolean; replaced?: Set<string>; empty?: string;
 }) {
+  const shared = useShared();
   const qc = useQueryClient();
   const [editing, setEditing] = useState<{ server?: MCPServer } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -192,7 +194,7 @@ function Group({ title, hint, scope, servers, editable, replaced, empty }: {
       {editing && <ServerModal scope={scope} server={editing.server} onClose={() => setEditing(null)} />}
       {removing && (
         <ConfirmModal title={`Delete ${removing}?`} action="Delete" onClose={() => setRemoving(null)}
-          run={() => del(`/mcp-servers?${query(scope, removing)}`).then(() => qc.invalidateQueries({ queryKey: ["mcp-servers"] }))}>
+          run={() => shared.del(`/mcp-servers?${query(scope, removing)}`).then(() => qc.invalidateQueries({ queryKey: shared.key("mcp-servers") }))}>
           {scope === "global" ? "Nobody's sessions get it when they next start." : "Your sessions no longer get it when they next start."}
         </ConfirmModal>
       )}
@@ -200,13 +202,14 @@ function Group({ title, hint, scope, servers, editable, replaced, empty }: {
   );
 }
 
-export function McpServersPage() {
-  const me = useMe();
-  const q = useQuery({ queryKey: ["mcp-servers"], queryFn: () => get<MCPServer[]>("/mcp-servers") });
+export function McpServersPage({ up }: { up?: ReactNode }) {
+  const shared = useShared();
+  const me = useUser();
+  const q = useQuery({ queryKey: shared.key("mcp-servers"), queryFn: () => shared.get<MCPServer[]>("/mcp-servers") });
   const admin = me.data?.role === "admin";
   const of = (scope: Scope) => q.data!.filter((s) => s.scope === scope);
   return (
-    <Page title="MCP servers" subtitle={<>
+    <Page title="MCP servers" up={up} subtitle={<>
       Tools for the agent from other services, such as your issue tracker.
     </>}>
       <div className="space-y-6">

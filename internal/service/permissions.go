@@ -160,7 +160,7 @@ func (s *Service) SetAutoMode(ctx context.Context, actor *store.User, provider s
 
 func (s *Service) autoOff(h harness.Harness) string {
 	if s.Folders != nil { // the user's own computer
-		return h.DisplayName + " needs a decision model for Auto mode. Choose one under Settings → General"
+		return h.DisplayName + " needs a decision model for Auto mode. Choose one under Settings → Local sessions"
 	}
 	return h.DisplayName + " needs a decision model for Auto mode. An admin can choose one under Settings → Server"
 }

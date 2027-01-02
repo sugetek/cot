@@ -9,7 +9,6 @@ import { FolderPicker, PlacePicker, WorktreeSwitch } from "../components/Places"
 import { RepoPicker } from "../components/RepoPicker";
 import { FirstRun, useFirstRun } from "../components/FirstRun";
 import { StorageFull } from "../components/Storage";
-import { SharedLink } from "../components/SharedLink";
 import { cx, ErrorText, Inline, quietPillCls, quietSelectCls, sendCls, SendIcon, Spinner, textLinkCls } from "../components/ui";
 import { tip } from "../lib/keys";
 import { NewEnvironmentModal } from "./Environments";
@@ -102,7 +101,7 @@ export function NewSessionPage() {
               </div>
               {first ? <FirstRun className="px-1 pt-2" /> : agent && n.signedIn && !connected(agent) && (
                 <p className="px-1 text-warning-text">
-                  {agent.display_name} is not connected. <SharedLink className={textLinkCls} to={settingsLink("credentials")}>Connect it</SharedLink> first.
+                  {agent.display_name} is not connected. <Link className={textLinkCls} to={settingsLink("credentials")}>Connect it</Link> first.
                 </p>
               )}
               {!first && !local && agent?.strategy === "dir_mount_rw" && !n.hasLogin(agent.id) && <p className="px-1 text-ink-soft">First time with {agent.display_name}? <Inline text={agent.login_hint ?? ""} /></p>}

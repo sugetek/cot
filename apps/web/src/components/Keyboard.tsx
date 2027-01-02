@@ -4,11 +4,10 @@ import { useQuery } from "@tanstack/react-query";
 import { get, post, type Automation, type AutomationRun } from "../lib/api";
 import { shortcuts, useCommands, useDesktopCommand, usePaletteCommands, useShortcut, type PaletteCommand, type Shortcut } from "../lib/keys";
 import { canPickFolder, pickFolder, useLocal, useShared } from "../lib/cloud";
-import { useMe } from "../lib/hooks";
 import { setThemeChoice } from "../lib/theme";
 import { projectNote, useHasProjects, useProjects } from "../lib/projects";
 import { listed, ordered, repoNames, useSessions } from "../lib/sessions";
-import { settingsLink, settingsSections } from "../pages/Settings";
+import { settingsLink, useAllSettings } from "../pages/Settings";
 import { cx, floatCls, Kbd, Modal, timeAgo, useToast } from "./ui";
 
 // The command palette, the list of shortcuts, and the shortcuts that work on
@@ -117,7 +116,7 @@ const order = ["Session", "Message", "Git", "Options", "Go to", "Projects", "Ses
 // Signed in: the shortcuts and commands of every page.
 export function Keyboard() {
   const nav = useNavigate();
-  const admin = useMe().data?.role === "admin";
+  const sections = useAllSettings();
   const local = useLocal();
   const serverAutomations = useShared("cloud").page("/automations");
   const all = ordered(useSessions().data ?? []);
@@ -172,7 +171,7 @@ export function Keyboard() {
     ...(hasProjects ? [{ id: "projects", label: "Projects", group: "Go to", run: () => nav("/projects") }, { id: "new-project", label: "New project", group: "Go to", run: () => nav("/projects/new") }] : []),
     ...(all.some((s) => s.status === "waiting_permission") ? [{ id: "waiting", label: "Next session that needs approval", group: "Go to", keys: "waiting" as const, run: waiting }] : []),
     ...(local && canPickFolder() ? [{ id: "folder", label: "Open folder…", group: "Go to", run: openFolder }] : []),
-    ...settingsSections(admin, local).map((s) => ({ id: `settings-${s.id}`, label: `Settings: ${s.label}`, group: "Go to", run: () => nav(settingsLink(s.id)) })),
+    ...sections.map((s) => ({ id: `settings-${s.id}`, label: `Settings: ${s.label}`, group: "Go to", run: () => nav(settingsLink(s.id)) })),
     { id: "help", label: "Keyboard shortcuts", group: "Help", keys: "help", run: () => setShown("help") },
     ...(["system", "light", "dark"] as const).map((t) => ({ id: `theme-${t}`, label: `Theme: ${t[0].toUpperCase()}${t.slice(1)}`, group: "Appearance", run: () => setThemeChoice(t) })),
     ...(automations.data ?? []).flatMap((a) => [

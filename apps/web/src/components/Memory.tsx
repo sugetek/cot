@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { post, put, type MemoryState, type Session } from "../lib/api";
+import { post, type MemoryState, type Session } from "../lib/api";
 import { useShared } from "../lib/cloud";
 import type { Item } from "../lib/conversation";
 import { Button, cx, ErrorText, switchCls, textareaCls, timeAgo, useToast } from "./ui";
@@ -55,7 +55,7 @@ export function MemoryEditor({ memory, of = {} }: { memory: MemoryState; of?: Me
   const reload = () => qc.invalidateQueries({ queryKey: shared.key("memory") });
   const save = useMutation({
     mutationFn: async (d: { text: string; basedOn: string }) => {
-      await put(`${shared.cloud ? "/cloud" : ""}${memoryPath(of)}/text`, { text: d.text, based_on: d.basedOn });
+      await shared.put(`${memoryPath(of)}/text`, { text: d.text, based_on: d.basedOn });
       await reload();
     },
     onSuccess: () => { setDraft(undefined); toast("Memory saved"); },

@@ -1,11 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, del, post } from "../lib/api";
 import { hostOf, useCloud, type CloudStatus } from "../lib/cloud";
 import { Button, Card, cx, ErrorText, Field, inputCls, Page, Spinner, textLinkCls } from "../components/ui";
 
 // Settings of a local Cot: the server that its sessions can continue on.
-export function CloudPage() {
+export function CloudPage({ up }: { up?: ReactNode }) {
   const qc = useQueryClient();
   const q = useCloud();
   const [url, setURL] = useState("");
@@ -26,7 +26,7 @@ export function CloudPage() {
       window.open(st.sign_in_url, "_blank", "noopener"); // the app opens it in the browser
     },
   });
-  const disconnect = useMutation({ mutationFn: () => del("/local/cloud"), onSuccess: () => { setURL(""); qc.removeQueries({ queryKey: ["sessions", "cloud"] }); qc.invalidateQueries({ queryKey: ["cloud"] }); } });
+  const disconnect = useMutation({ mutationFn: () => del("/local/cloud"), onSuccess: () => { setURL(""); qc.removeQueries({ queryKey: ["sessions", "cloud"] }); qc.removeQueries({ queryKey: ["cloud"], predicate: (q) => q.queryKey.length > 1 }); qc.invalidateQueries({ queryKey: ["cloud"] }); } });
 
   useEffect(() => {
     if (!waiting) return;
@@ -51,7 +51,7 @@ export function CloudPage() {
   const linked = !!st?.url && !waiting;
   const submit = (e: FormEvent) => { e.preventDefault(); connect.mutate(url || st?.known[0] || ""); };
   return (
-    <Page title="Cloud" subtitle="Use your Cot server's sessions here, and move sessions between the two.">
+    <Page title="Cloud" up={up} subtitle="Use your Cot server's sessions here, and move sessions between the two.">
       <div className="space-y-4">
         <ErrorText error={q.error ?? failed ?? connect.error ?? disconnect.error} />
         {q.isLoading ? <Spinner /> : waiting ? (

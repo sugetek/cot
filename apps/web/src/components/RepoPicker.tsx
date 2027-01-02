@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { RepoPick } from "../lib/api";
+import { Link } from "react-router";
 import { useShared } from "../lib/cloud";
 import { fullName, onGitHub, pickKey, recentRepos, repoSummary, shortName, useGitHubRepos } from "../lib/repos";
 import { BranchButton, BranchList, WithBranches } from "./BranchList";
-import { SharedLink } from "./SharedLink";
 import { Chevron, cx, inputCls, placeCls, Popover, Spinner } from "./ui";
 import { RepoIcon } from "./rows";
 import { settingsLink } from "../pages/Settings";
@@ -92,7 +92,7 @@ export function RepoList({ value, onChange, github, listClass }: { value: RepoPi
           </>
         ) : (
           <p className="px-2.5 py-2 text-ink-soft">
-            <SharedLink className="link" to={settingsLink("credentials")}>Connect GitHub</SharedLink> to pick from your repositories.
+            <Link className="link" to={settingsLink("credentials")}>Connect GitHub</Link> to pick from your repositories.
           </p>
         )}
       </div>

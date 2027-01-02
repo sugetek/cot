@@ -1,17 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { del, get, post, put, type User } from "../lib/api";
-import { useMe } from "../lib/hooks";
+import type { User } from "../lib/api";
+import { useShared, useUser } from "../lib/cloud";
 import { Badge, Button, Card, ConfirmModal, cx, ErrorText, Field, inputCls, LoadError, Modal, Page, RowMenu, Spinner, useToast } from "../components/ui";
 
 function AddUserModal({ onClose }: { onClose: () => void }) {
+  const shared = useShared();
   const qc = useQueryClient();
   const [f, setF] = useState({ id: "", unix_uid: "", tailscale_login: "", signin_email: "", display_name: "", git_name: "", git_email: "", role: "member" });
   const [missing, setMissing] = useState(false);
   const signsIn = !!(f.unix_uid || f.tailscale_login || f.signin_email);
   const add = useMutation({
-    mutationFn: () => post("/users", { ...f, unix_uid: f.unix_uid ? Number(f.unix_uid) : undefined }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["users"] }); onClose(); },
+    mutationFn: () => shared.post("/users", { ...f, unix_uid: f.unix_uid ? Number(f.unix_uid) : undefined }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: shared.key("users") }); onClose(); },
   });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   return (
@@ -24,7 +25,7 @@ function AddUserModal({ onClose }: { onClose: () => void }) {
           <p className={cx("text-caption", missing && !signsIn ? "text-danger-text" : "text-ink-soft")} role={missing && !signsIn ? "alert" : undefined}>Fill in at least one.</p>
           <Field label="Tailscale login" hint="For access from their own devices."><input className={inputCls} value={f.tailscale_login} onChange={set("tailscale_login")} placeholder="alice@example.com" autoCapitalize="off" spellCheck={false} /></Field>
           <Field label="Google account" hint="Where Cot is open outside the tailnet."><input className={inputCls} type="email" value={f.signin_email} onChange={set("signin_email")} placeholder="alice@example.com" autoCapitalize="off" spellCheck={false} /></Field>
-          <Field label="Unix uid" hint="Their account on this machine, as id -u prints it."><input className={inputCls} value={f.unix_uid} onChange={set("unix_uid")} placeholder="1001" inputMode="numeric" /></Field>
+          <Field label="Unix uid" hint="Their account on the server, as id -u prints it."><input className={inputCls} value={f.unix_uid} onChange={set("unix_uid")} placeholder="1001" inputMode="numeric" /></Field>
         </fieldset>
         <Field label="Role">
           <select className={inputCls} value={f.role} onChange={set("role")}><option value="member">Member</option><option value="admin">Admin: manages users and runners</option></select>
@@ -57,13 +58,14 @@ const identities = {
 } as const;
 
 function IdentityModal({ user, kind, onClose }: { user: User; kind: keyof typeof identities; onClose: () => void }) {
+  const shared = useShared();
   const qc = useQueryClient();
   const toast = useToast();
   const k = identities[kind];
   const [value, setValue] = useState(user[k.field] ?? "");
   const save = useMutation({
-    mutationFn: () => put(`/users/${user.id}/${k.path}`, { [k.key]: value }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["users"] }); toast(k.saved); onClose(); },
+    mutationFn: () => shared.put(`/users/${user.id}/${k.path}`, { [k.key]: value }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: shared.key("users") }); toast(k.saved); onClose(); },
   });
   return (
     <Modal title={`${k.title} of ${user.id}`} onClose={onClose}>
@@ -82,12 +84,13 @@ function IdentityModal({ user, kind, onClose }: { user: User; kind: keyof typeof
 }
 
 function CapModal({ user, onClose }: { user: User; onClose: () => void }) {
+  const shared = useShared();
   const qc = useQueryClient();
   const toast = useToast();
   const [n, setN] = useState(String(user.max_running_sandboxes || ""));
   const save = useMutation({
-    mutationFn: () => put(`/users/${user.id}/max-running`, { max_running_sandboxes: Number(n) }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["users"] }); qc.invalidateQueries({ queryKey: ["quota"] }); toast("Limit saved"); onClose(); },
+    mutationFn: () => shared.put(`/users/${user.id}/max-running`, { max_running_sandboxes: Number(n) }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: shared.key("users") }); qc.invalidateQueries({ queryKey: shared.key("quota") }); toast("Limit saved"); onClose(); },
   });
   return (
     <Modal title={`Running sessions of ${user.id}`} onClose={onClose}>
@@ -106,21 +109,22 @@ function CapModal({ user, onClose }: { user: User; onClose: () => void }) {
 }
 
 export function UsersPage() {
+  const shared = useShared();
   const qc = useQueryClient();
   const toast = useToast();
-  const me = useMe();
-  const q = useQuery({ queryKey: ["users"], queryFn: () => get<User[]>("/users") });
+  const me = useUser();
+  const q = useQuery({ queryKey: shared.key("users"), queryFn: () => shared.get<User[]>("/users") });
   const [open, setOpen] = useState(false);
   const role = useMutation({
-    mutationFn: (v: { id: string; role: string }) => put(`/users/${v.id}/role`, { role: v.role }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
+    mutationFn: (v: { id: string; role: string }) => shared.put(`/users/${v.id}/role`, { role: v.role }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: shared.key("users") }),
     onError: (e) => toast((e as Error).message, "error"),
   });
   const [identity, setIdentity] = useState<{ user: User; kind: keyof typeof identities } | null>(null);
   const [cap, setCap] = useState<User | null>(null);
   const [leaving, setLeaving] = useState<string | null>(null);
-  const offboard = (id: string) => del<{ sandboxes_destroyed: string[]; errors?: string[] }>(`/users/${id}`)
-    .then((r) => { qc.invalidateQueries({ queryKey: ["users"] }); toast(`Offboarded. Sessions destroyed: ${r.sandboxes_destroyed.length}`); });
+  const offboard = (id: string) => shared.del<{ sandboxes_destroyed: string[]; errors?: string[] }>(`/users/${id}`)
+    .then((r) => { qc.invalidateQueries({ queryKey: shared.key("users") }); toast(`Offboarded. Sessions destroyed: ${r.sandboxes_destroyed.length}`); });
   return (
     <Page title="Users" subtitle="People who can use this Cot." actions={<Button variant="primary" onClick={() => setOpen(true)}>Add user</Button>}>
         {q.isLoading && <Spinner />}
@@ -145,7 +149,7 @@ export function UsersPage() {
                     {u.tailscale_login || u.signin_email ? <>
                       {u.tailscale_login && <div>{u.tailscale_login} <span className="text-caption text-ink-soft">Tailscale</span></div>}
                       {u.signin_email && <div>{u.signin_email} <span className="text-caption text-ink-soft">Google</span></div>}
-                    </> : <span className="text-ink-soft">{u.unix_uid != null ? "This machine only" : "Nothing"}</span>}
+                    </> : <span className="text-ink-soft">{u.unix_uid != null ? (shared.cloud ? "The server only" : "This machine only") : "Nothing"}</span>}
                   </td>
                   <td className="px-4 py-2 tabular-nums @max-3xl:block @max-3xl:py-1"><span className="hidden text-ink-soft @max-3xl:inline">Sessions at once: </span>{u.max_running_sandboxes || <span className="text-ink-soft">No limit</span>}</td>
                   <td className="px-2 py-2 text-right @max-3xl:absolute @max-3xl:top-1 @max-3xl:right-0 @max-3xl:p-1">

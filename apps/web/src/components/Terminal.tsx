@@ -3,6 +3,7 @@ import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { terminalURL, type TerminalKind } from "../lib/api";
+import { useShared } from "../lib/cloud";
 import { onThemeChange, terminalTheme } from "../lib/theme";
 import { Button, cx } from "./ui";
 import { AddToMessage, type PickEnd } from "./Quotes";
@@ -33,6 +34,7 @@ const withCtrl = (d: string) => (/^[a-z@[\\\]^_]$/i.test(d) ? String.fromCharCod
 // keys: shows the keys that a phone's keyboard lacks.
 export function Terminal({ kind, name, root, title, keys, onExit }: { kind: TerminalKind; name: string; root?: boolean; title?: string; keys?: boolean; onExit?: (code: number) => void }) {
   const el = useRef<HTMLDivElement>(null);
+  const { cloud } = useShared();
   const [state, setState] = useState<"connecting" | "open" | "closed">("connecting");
   const [reason, setReason] = useState("");
   const [gen, setGen] = useState(0);
@@ -73,7 +75,7 @@ export function Terminal({ kind, name, root, title, keys, onExit }: { kind: Term
     });
     const stopTheme = onThemeChange(() => { term.options.theme = terminalTheme(); });
     setState("connecting");
-    const ws = new WebSocket(terminalURL(kind, name, term.cols, term.rows, root));
+    const ws = new WebSocket(terminalURL(kind, name, term.cols, term.rows, root, cloud));
     ws.binaryType = "arraybuffer";
     const enc = new TextEncoder();
     ws.onopen = () => {

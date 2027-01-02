@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { del, get, post, put, type AuthStatus, type HarnessOptions } from "../lib/api";
+import type { AuthStatus, HarnessOptions } from "../lib/api";
+import { useShared } from "../lib/cloud";
 import { BrandIcon } from "../components/BrandIcon";
 import { PlanMeters, useResets } from "../components/PlanLimits";
 import { Terminal } from "../components/Terminal";
@@ -34,12 +35,13 @@ function meta(h: AuthStatus, c: Conn) {
 
 // How to connect: the provider's own instructions, its sign-in, and a token field.
 export function ConnectModal({ h, replace, signIn, onClose }: { h: AuthStatus; replace?: boolean; signIn: () => void; onClose: () => void }) {
+  const shared = useShared();
   const qc = useQueryClient();
   const toast = useToast();
   const [token, setToken] = useState("");
   const save = useMutation({
-    mutationFn: () => put(`/auth/${h.id}/token`, { token }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["auth"] }); toast(`${h.display_name} connected`); onClose(); },
+    mutationFn: () => shared.put(`/auth/${h.id}/token`, { token }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: shared.key("auth") }); toast(`${h.display_name} connected`); onClose(); },
   });
   const tokenBased = h.strategy === "env_token";
   return (
@@ -68,13 +70,14 @@ export function ConnectModal({ h, replace, signIn, onClose }: { h: AuthStatus; r
 }
 
 function Row({ h, c, signIn, replace }: { h: AuthStatus; c: Conn; signIn: () => void; replace: () => void }) {
+  const shared = useShared();
   const qc = useQueryClient();
   const toast = useToast();
   const [removing, setRemoving] = useState(false);
   const tokenBased = h.strategy === "env_token";
   const check = useMutation({
-    mutationFn: () => post<{ status: string }>(`/auth/${h.id}/check`, {}),
-    onSuccess: (c) => { qc.invalidateQueries({ queryKey: ["auth"] }); toast(c.status === "ok" ? `${h.display_name} works` : `${h.display_name} was rejected`, c.status === "ok" ? "info" : "error"); },
+    mutationFn: () => shared.post<{ status: string }>(`/auth/${h.id}/check`, {}),
+    onSuccess: (c) => { qc.invalidateQueries({ queryKey: shared.key("auth") }); toast(c.status === "ok" ? `${h.display_name} works` : `${h.display_name} was rejected`, c.status === "ok" ? "info" : "error"); },
     onError: (e) => toast(e instanceof Error ? e.message : String(e), "error"),
   });
   return (
@@ -100,7 +103,7 @@ function Row({ h, c, signIn, replace }: { h: AuthStatus; c: Conn; signIn: () => 
       ]} />
       {removing && (
         <ConfirmModal title={`Disconnect ${h.display_name}?`} action="Disconnect" onClose={() => setRemoving(false)}
-          run={() => del(`/auth/${h.id}`).then(() => qc.invalidateQueries({ queryKey: ["auth"] }))}>
+          run={() => shared.del(`/auth/${h.id}`).then(() => qc.invalidateQueries({ queryKey: shared.key("auth") }))}>
           This deletes the credential from your vault. Sessions can no longer use it.
         </ConfirmModal>
       )}
@@ -110,6 +113,7 @@ function Row({ h, c, signIn, replace }: { h: AuthStatus; c: Conn; signIn: () => 
 
 // The agent's own sign-in, on a temporary machine that Cot deletes after it.
 function SignIn({ h, onClose }: { h: AuthStatus; onClose: () => void }) {
+  const shared = useShared();
   const qc = useQueryClient();
   const toast = useToast();
   return (
@@ -121,7 +125,7 @@ function SignIn({ h, onClose }: { h: AuthStatus; onClose: () => void }) {
       </div>
       <div className="min-h-0 flex-1">
         <Terminal kind="login" name={h.id} onExit={(code) => {
-          qc.invalidateQueries({ queryKey: ["auth"] });
+          qc.invalidateQueries({ queryKey: shared.key("auth") });
           if (code === 0) { toast(`Signed in to ${h.display_name}`); onClose(); }
         }} />
       </div>
@@ -130,7 +134,8 @@ function SignIn({ h, onClose }: { h: AuthStatus; onClose: () => void }) {
 }
 
 export function CredentialsPage() {
-  const q = useQuery({ queryKey: ["auth"], queryFn: () => get<AuthStatus[]>("/auth") });
+  const shared = useShared();
+  const q = useQuery({ queryKey: shared.key("auth"), queryFn: () => shared.get<AuthStatus[]>("/auth") });
   useResets(q.data);
   const [signingIn, setSigningIn] = useState<AuthStatus | null>(null);
   const [connecting, setConnecting] = useState<{ h: AuthStatus; replace?: boolean } | null>(null);
@@ -190,15 +195,16 @@ type FallbackSetting = { on: boolean; agents: FallbackAgent[] };
 // Which agents continue a session when its agent's plan limit runs out, and
 // on which model.
 function Fallback() {
+  const shared = useShared();
   const qc = useQueryClient();
   const toast = useToast();
   const { all, ready, limit, loading } = useAgents();
-  const q = useQuery({ queryKey: ["fallback"], queryFn: () => get<FallbackSetting>("/fallback") });
+  const q = useQuery({ queryKey: shared.key("fallback"), queryFn: () => shared.get<FallbackSetting>("/fallback") });
   // The models of agents the user has run; others start on their own default.
-  const known = useQuery({ queryKey: ["harness-options"], queryFn: () => get<HarnessOptions>("/harness-options") });
+  const known = useQuery({ queryKey: shared.key("harness-options"), queryFn: () => shared.get<HarnessOptions>("/harness-options") });
   const save = useMutation({
-    mutationFn: (f: FallbackSetting) => put<FallbackSetting>("/fallback", f),
-    onSuccess: (f) => qc.setQueryData(["fallback"], f),
+    mutationFn: (f: FallbackSetting) => shared.put<FallbackSetting>("/fallback", f),
+    onSuccess: (f) => qc.setQueryData(shared.key("fallback"), f),
     onError: (e) => toast((e as Error).message, "error"),
   });
   if (q.isLoading || loading) return null;

@@ -17,7 +17,7 @@ import { useAgentName } from "./Options";
 import { againOf } from "../lib/newSession";
 import { quoteParts } from "../lib/quotes";
 import { failureOf, plainSetup } from "../lib/sessions";
-import { settingsLink } from "../pages/Settings";
+import { useSettingsTo } from "../pages/Settings";
 import { Badge, Button, Caution, Chevron, CopyButton, cx, ErrorText, Spinner, textLinkCls } from "./ui";
 
 // How the conversation looks: messages, the agent's steps and notices. Both
@@ -473,7 +473,8 @@ export function BrokenNotice({ s, className }: { s: Session; className?: string 
 
 // Names a page of the settings as a link.
 function WithLinks({ text }: { text: string }) {
-  return <>{text.split(/(Settings → [A-Z][a-z]+)/).map((t, i) => (i % 2 ? <Link key={i} className={textLinkCls} to={settingsLink(t.slice("Settings → ".length).toLowerCase())}>{t}</Link> : t))}</>;
+  const to = useSettingsTo();
+  return <>{text.split(/(Settings → (?:Local sessions|[A-Z][a-z]+))/).map((t, i) => (i % 2 ? <Link key={i} className={textLinkCls} to={to(t.slice("Settings → ".length))}>{t}</Link> : t))}</>;
 }
 
 // A warning is read once. Later it is a line that opens.

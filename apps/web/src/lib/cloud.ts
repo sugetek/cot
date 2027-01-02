@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
-import { get, type ApiError, type Session } from "./api";
-import { useUIConfig } from "./hooks";
+import { del, get, post, put, type ApiError, type Session, type User } from "./api";
+import { useMe, useUIConfig } from "./hooks";
 
 // The server that sessions on this computer can continue on (cotd --local).
 
@@ -71,13 +71,32 @@ export function useShared(of?: Side) {
   const context = useContext(SideContext);
   const cloud = (of ?? context) === "cloud";
   const url = useCloud().data?.url;
+  const on = (path: string) => (cloud ? `/cloud${path}` : path);
   return {
     cloud,
-    get: <T,>(path: string) => get<T>(cloud ? `/cloud${path}` : path),
+    get: <T,>(path: string) => get<T>(on(path)),
+    post: <T,>(path: string, body?: unknown) => post<T>(on(path), body),
+    put: <T,>(path: string, body?: unknown) => put<T>(on(path), body),
+    del: <T,>(path: string) => del<T>(on(path)),
     key: (...k: unknown[]) => (cloud ? ["cloud", ...k] : k),
     // The address of a page that only the server has; undefined for one of this Cot.
     page: (path: string) => (cloud && url ? url + path : undefined),
   };
+}
+
+// Whether a server is connected, also while it does not answer.
+export function useLinked() {
+  const cloud = useCloud().data;
+  return !!cloud?.url && cloud.state !== "none";
+}
+
+// Who the user is where this part of the page works.
+export function useUser(of?: Side) {
+  const at = useShared(of);
+  const linked = useLinked();
+  const here = useMe();
+  const there = useQuery<User, ApiError>({ queryKey: ["cloud", "whoami"], queryFn: () => get<User>("/cloud/whoami"), enabled: at.cloud && linked, staleTime: 30000 });
+  return at.cloud ? there : here;
 }
 
 export const thisComputer = /^Mac/.test(navigator.platform) ? "This Mac" : "This computer";

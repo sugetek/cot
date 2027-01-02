@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { del, get, post, put, type PendingRunner, type Runner, type RunnerInvite, type User } from "../lib/api";
+import type { PendingRunner, Runner, RunnerInvite, User } from "../lib/api";
+import { useShared } from "../lib/cloud";
 import { clock } from "../lib/schedule";
 import { Badge, Button, Card, ConfirmModal, CopyButton, Empty, ErrorText, Field, inputCls, Modal, Page, Spinner, timeAgo, useToast, LoadError, RowMenu, SectionTitle } from "../components/ui";
 
 // Who may use a runner: everyone, or the users ticked.
 function UsersChoice({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
-  const users = useQuery({ queryKey: ["users"], queryFn: () => get<User[]>("/users") });
+  const shared = useShared();
+  const users = useQuery({ queryKey: shared.key("users"), queryFn: () => shared.get<User[]>("/users") });
   const everyone = value.length === 0;
   return (
     <fieldset className="space-y-2">
@@ -31,17 +33,18 @@ function UsersChoice({ value, onChange }: { value: string[]; onChange: (v: strin
 }
 
 function AddRunnerModal({ onClose }: { onClose: () => void }) {
+  const shared = useShared();
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const [users, setUsers] = useState<string[]>([]);
   const add = useMutation({
-    mutationFn: () => post<RunnerInvite>("/runners", { name, users }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["runners"] }); qc.invalidateQueries({ queryKey: ["runner-invites"] }); },
+    mutationFn: () => shared.post<RunnerInvite>("/runners", { name, users }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: shared.key("runners") }); qc.invalidateQueries({ queryKey: shared.key("runner-invites") }); },
   });
   const inv = add.data;
   if (inv) {
     // The runner reaches cotd through the tailnet, not at this page's address.
-    const server = inv.server || location.origin;
+    const server = inv.server || (shared.page("") ?? location.origin);
     // A release of cotd installs the same release on the runner.
     const release = inv.version && /^v\d+\.\d+\.\d+$/.test(inv.version) ? ` --version ${inv.version}` : "";
     const join = `curl -fsSL https://github.com/sugetek/cot/releases/latest/download/install.sh | sudo bash -s -- --runner --server ${server} --token ${inv.token}${release}`;
@@ -77,12 +80,13 @@ function AddRunnerModal({ onClose }: { onClose: () => void }) {
 }
 
 function UsersModal({ r, onClose }: { r: Runner; onClose: () => void }) {
+  const shared = useShared();
   const qc = useQueryClient();
   const toast = useToast();
   const [users, setUsers] = useState<string[]>(r.users ?? []);
   const save = useMutation({
-    mutationFn: () => put(`/runners/${r.name}/users`, { users }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["runners"] }); toast("Access saved"); onClose(); },
+    mutationFn: () => shared.put(`/runners/${r.name}/users`, { users }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: shared.key("runners") }); toast("Access saved"); onClose(); },
   });
   return (
     <Modal title={`Access to ${r.name}`} onClose={onClose}>
@@ -100,14 +104,15 @@ function UsersModal({ r, onClose }: { r: Runner; onClose: () => void }) {
 }
 
 export function RunnersPage() {
+  const shared = useShared();
   const qc = useQueryClient();
   const toast = useToast();
-  const q = useQuery({ queryKey: ["runners"], queryFn: () => get<Runner[]>("/runners"), refetchInterval: 10_000 });
+  const q = useQuery({ queryKey: shared.key("runners"), queryFn: () => shared.get<Runner[]>("/runners"), refetchInterval: 10_000 });
   const [adding, setAdding] = useState(false);
   const [access, setAccess] = useState<Runner | null>(null);
   const [removing, setRemoving] = useState<Runner | null>(null);
   const remote = q.data?.filter((r) => r.mode === "remote") ?? [];
-  const pending = useQuery({ queryKey: ["runner-invites"], queryFn: () => get<PendingRunner[]>("/runner-invites"), refetchInterval: 10_000 });
+  const pending = useQuery({ queryKey: shared.key("runner-invites"), queryFn: () => shared.get<PendingRunner[]>("/runner-invites"), refetchInterval: 10_000 });
   const [cancelling, setCancelling] = useState<string | null>(null);
   return (
     <Page title="Runners" subtitle="The machines that run sessions." actions={<Button variant="primary" onClick={() => setAdding(true)}>Add runner</Button>}>
@@ -119,7 +124,7 @@ export function RunnersPage() {
             <div key={r.id} className="flex items-center gap-3 py-3 pr-2 pl-4">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-label">{r.mode === "embedded" ? "This machine" : r.name}</span>
+                  <span className="text-label">{r.mode === "embedded" ? (shared.cloud ? "The server" : "This machine") : r.name}</span>
                   <Badge status={r.status} tone={r.status === "online" ? "success" : "danger"} />
                 </div>
                 <p className="mt-0.5 text-caption text-ink-soft">
@@ -155,7 +160,7 @@ export function RunnersPage() {
       )}
       {cancelling && (
         <ConfirmModal title={`Cancel the invitation for ${cancelling}?`} action="Cancel invitation" onClose={() => setCancelling(null)}
-          run={() => del(`/runner-invites/${cancelling}`).then(() => qc.invalidateQueries({ queryKey: ["runner-invites"] }))}>
+          run={() => shared.del(`/runner-invites/${cancelling}`).then(() => qc.invalidateQueries({ queryKey: shared.key("runner-invites") }))}>
           Its join command stops working. You can invite the machine again.
         </ConfirmModal>
       )}
@@ -170,7 +175,7 @@ export function RunnersPage() {
       {access && <UsersModal r={access} onClose={() => setAccess(null)} />}
       {removing && (
         <ConfirmModal title={`Remove ${removing.name}?`} action="Remove" onClose={() => setRemoving(null)}
-          run={() => del(`/runners/${removing.name}`).then(() => { qc.invalidateQueries({ queryKey: ["runners"] }); toast(`${removing.name} removed`); })}>
+          run={() => shared.del(`/runners/${removing.name}`).then(() => { qc.invalidateQueries({ queryKey: shared.key("runners") }); toast(`${removing.name} removed`); })}>
           {removing.status === "online"
             ? "Cot stops using it. Delete its environments first, or they stay on the machine."
             : "Cot forgets its environments and sessions. Their files stay on the machine."}
