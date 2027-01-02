@@ -21,27 +21,30 @@ import { Tabs } from "./Tabs";
 export function PhoneApp() {
   usePhoneFrame();
   return (
-    <div className="fixed inset-x-0 top-(--app-top) flex h-(--app-height) flex-col" data-testid="phone">
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/sessions/:id" element={<SessionScreen />} />
-        {["changes", "files", "terminal", "preview", "plan"].map((p) => <Route key={p} path={`/sessions/:id/${p}`} element={<SessionScreen />} />)}
-        <Route path="/projects" element={<Under><ProjectsPage /></Under>} />
-        <Route path="/projects/new" element={<Under up="/projects"><NewProjectPage /></Under>} />
-        <Route path="/projects/:id" element={<ProjectScreen />} />
-        <Route path="/projects/:id/overview" element={<OverviewScreen />} />
-        <Route path="/projects/:id/threads/:thread" element={<FullThread />} />
-        <Route path="/projects/:id/settings" element={<ProjectSettings />} />
-        <Route path="/automations" element={<Under><AutomationsPage /></Under>} />
-        <Route path="/automations/new" element={<Under up="/automations"><AutomationEditor key="new" /></Under>} />
-        <Route path="/automations/:id" element={<Under up="/automations"><AutomationPage /></Under>} />
-        <Route path="/automations/:id/edit" element={<EditAutomation />} />
-        <Route path="/settings" element={<SettingsHome />} />
-        <Route path="/settings/:section" element={<Under up="/settings"><SettingsPage /></Under>} />
-        <Route path="/settings/:section/:item" element={<SettingsItem />} />
-        {["environments", "credentials", "secrets", "users", "audit"].map((p) => <Route key={p} path={`/${p}`} element={<Moved section={p} />} />)}
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+    <div className="fixed inset-x-0 top-(--app-top) flex h-(--app-height) flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-(--safe-bottom) pl-[env(safe-area-inset-left)]" data-testid="phone">
+      {/* Screens laid over another one fill this, not the padding around it. */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/sessions/:id" element={<SessionScreen />} />
+          {["changes", "files", "terminal", "preview", "plan"].map((p) => <Route key={p} path={`/sessions/:id/${p}`} element={<SessionScreen />} />)}
+          <Route path="/projects" element={<Under><ProjectsPage /></Under>} />
+          <Route path="/projects/new" element={<Under up="/projects"><NewProjectPage /></Under>} />
+          <Route path="/projects/:id" element={<ProjectScreen />} />
+          <Route path="/projects/:id/overview" element={<OverviewScreen />} />
+          <Route path="/projects/:id/threads/:thread" element={<FullThread />} />
+          <Route path="/projects/:id/settings" element={<ProjectSettings />} />
+          <Route path="/automations" element={<Under><AutomationsPage /></Under>} />
+          <Route path="/automations/new" element={<Under up="/automations"><AutomationEditor key="new" /></Under>} />
+          <Route path="/automations/:id" element={<Under up="/automations"><AutomationPage /></Under>} />
+          <Route path="/automations/:id/edit" element={<EditAutomation />} />
+          <Route path="/settings" element={<SettingsHome />} />
+          <Route path="/settings/:section" element={<Under up="/settings"><SettingsPage /></Under>} />
+          <Route path="/settings/:section/:item" element={<SettingsItem />} />
+          {["environments", "credentials", "secrets", "users", "audit"].map((p) => <Route key={p} path={`/${p}`} element={<Moved section={p} />} />)}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </div>
     </div>
   );
 }

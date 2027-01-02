@@ -5,7 +5,7 @@ import { defaultEnvironment, del, get, installable, post, put, type AuthStatus, 
 import { days, defaultPick, describe, fromCron, localZone, runTime, startedAt, toCron, type Every, type Pick } from "../lib/schedule";
 import { choosable, OptionSelects } from "../components/Options";
 import { RepoPicker } from "../components/RepoPicker";
-import { Badge, Button, Card, Caution, ConfirmModal, CopyButton, cx, DoneMark, Empty, errorMessage, ErrorText, Field, inputCls, textareaCls, Page, Spinner, switchCls, useToast, FailedMark, LoadError, SectionTitle, textLinkCls, upLinkCls } from "../components/ui";
+import { Badge, Button, Card, Caution, ConfirmModal, CopyButton, cx, DoneMark, Empty, errorMessage, ErrorText, Field, inputCls, textareaCls, NewLink, Page, Spinner, switchCls, useToast, FailedMark, LoadError, SectionTitle, textLinkCls, upLinkCls } from "../components/ui";
 import { plainSetup } from "../lib/sessions";
 import { useDraft } from "../lib/draft";
 import { settingsLink } from "./Settings";
@@ -318,7 +318,7 @@ export function AutomationsPage() {
   const harnesses = useQuery({ queryKey: ["harnesses"], queryFn: () => get<Harness[]>("/harnesses") });
   return (
     <Page title="Automations" subtitle="Sessions that start on a schedule, or from GitHub or Slack."
-      actions={<Link to="/automations/new" {...below("/automations")} className="inline-flex h-8 phone:h-11 items-center rounded-control bg-action px-3 text-label text-on-action transition-opacity duration-150 hover:opacity-90">New automation</Link>}>
+      actions={<NewLink to="/automations/new" {...below("/automations")} label="New automation" />}>
       {q.isLoading && <Spinner />}
       <LoadError what="The automations" error={q.error} retry={q.refetch} />
       {q.data?.length === 0 && <Empty title="No automations yet.">Add one to update dependencies every night, for example.</Empty>}

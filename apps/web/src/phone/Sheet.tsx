@@ -32,7 +32,7 @@ export function Sheet({ title, heading, onClose, children }: { title: string; he
           <div className="mx-auto mt-2.5 mb-2 h-1 w-9 rounded-pill bg-edge" />
           {heading && <h2 className="px-5 pt-1 pb-2 text-title">{title}</h2>}
         </div>
-        <div className="min-h-0 overflow-y-auto overscroll-contain px-2 pb-4">{children}</div>
+        <div className="min-h-0 overflow-y-auto overscroll-contain pr-[calc(0.5rem+env(safe-area-inset-right))] pb-[calc(1rem+var(--safe-bottom))] pl-[calc(0.5rem+env(safe-area-inset-left))]">{children}</div>
       </div>
     </dialog>
   );

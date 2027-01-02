@@ -22,8 +22,8 @@ export function Tabs({ children }: { children?: ReactNode }) {
       {children}
       <nav aria-label="Main" className="flex px-3 py-1">
         <Tab to="/" label="Sessions" waits={sessionWaits} icon={<PromptIcon className={cls} />} />
-        {!local && <Tab to="/automations" label="Automations" waits={runWaits} icon={<ClockIcon className={cls} />} />}
         {hasProjects && <Tab to="/projects" label="Projects" waits={projectWaits} icon={<ProjectIcon className={cls} />} />}
+        {!local && <Tab to="/automations" label="Automations" waits={runWaits} icon={<ClockIcon className={cls} />} />}
         <Tab to="/settings" label="Settings" icon={<GearIcon className={cls} />} />
       </nav>
     </div>

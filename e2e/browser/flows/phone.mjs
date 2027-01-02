@@ -5,13 +5,15 @@ export const device = { viewport: { width: 390, height: 664 }, isMobile: true, h
 export default async function ({ page, url, shot, step }) {
   // What is on top: the last sheet, or the screen. Without what it covers.
   const controls = () => page.evaluate(() => {
+    // In a list that goes on, what is at its end can be scrolled up.
+    const scrolls = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollTop + p.clientHeight < p.scrollHeight - 1) return true; return false; };
     const top = [...document.querySelectorAll("dialog[open]")].pop() ?? document.querySelector("[data-testid=phone]");
     return [...top.querySelectorAll("button, a, select, textarea, input")]
       // The thread has links and steps of its own; a screen's bar, composer, actions and sheets count.
       .filter((e) => !e.closest("[inert]") && !e.closest(".overscroll-contain:not(dialog *)"))
-      .map((e) => ({ name: e.getAttribute("aria-label") ?? e.innerText, box: e.getBoundingClientRect(), font: e.matches("select, textarea, input") ? parseFloat(getComputedStyle(e).fontSize) : 99 }))
+      .map((e) => ({ name: e.getAttribute("aria-label") ?? e.innerText, box: e.getBoundingClientRect(), more: scrolls(e), font: e.matches("select, textarea, input") ? parseFloat(getComputedStyle(e).fontSize) : 99 }))
       .filter((c) => c.box.width && c.box.height)
-      .map(({ name, box, font }) => ({ name, width: box.width, height: box.height, font, out: box.left < 0 || box.right > innerWidth + 1 }));
+      .map(({ name, box, more, font }) => ({ name, width: box.width, height: box.height, font, out: box.left < 0 || box.right > innerWidth + 1, bottom: box.bottom, more }));
   });
   const roomy = async (where) => {
     await page.waitForTimeout(350); // a sheet rises
@@ -19,6 +21,9 @@ export default async function ({ page, url, shot, step }) {
     const bad = all.filter((c) => c.width < 43.5 || c.height < 43.5 || c.font < 16 || c.out);
     if (!all.length || bad.length) throw new Error(`${where}: too small for a finger, or off the screen: ${JSON.stringify(bad)}`);
     if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error(`${where}: the page scrolls sideways`);
+    const end = await page.evaluate(() => innerHeight);
+    const under = all.filter((c) => c.bottom > end - SYSTEM_BAR && c.bottom <= end && !c.more);
+    if (under.length) throw new Error(`${where}: under the system bar: ${JSON.stringify(under)}`);
   };
   // A screen with code: only its bar, as lines and the editor have their own sizes.
   const roomyBar = async (where) => {
@@ -34,6 +39,10 @@ export default async function ({ page, url, shot, step }) {
     await page.waitForFunction((n) => document.querySelectorAll("dialog[open]").length < n, before);
   };
 
+  // An iPhone with Cot on its home screen: the system bar lies over the page.
+  const SYSTEM_BAR = 34;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: SYSTEM_BAR, bottomMax: SYSTEM_BAR } });
   await page.goto(url);
   await page.getByRole("heading", { name: "Sessions" }).waitFor();
   await page.getByTestId("session-list").locator("a, p").first().waitFor();
@@ -76,7 +85,7 @@ export default async function ({ page, url, shot, step }) {
   await page.waitForFunction(() => !document.body.innerText.includes("Working"), null, { timeout: 30000 });
   step("a waiting approval took two taps from opening Cot");
 
-  const share = await page.getByTestId("chat").evaluate((e) => e.querySelector(".overflow-y-auto").getBoundingClientRect().height / innerHeight);
+  const share = await page.getByTestId("chat").evaluate((e, bar) => e.querySelector(".overflow-y-auto").getBoundingClientRect().height / (innerHeight - bar), SYSTEM_BAR);
   if (share < 0.8) throw new Error(`the conversation has only ${Math.round(share * 100)}% of the screen`);
   await roomy("a session");
   await shot("54-phone-session");
@@ -139,6 +148,8 @@ export default async function ({ page, url, shot, step }) {
   await page.getByRole("link", { name: "Terminal" }).tap();
   await page.locator("[data-testid=terminal][data-state=open]").waitFor({ timeout: 30000 });
   const keys = page.getByRole("toolbar", { name: "Keys" });
+  const end = await keys.evaluate((e) => innerHeight - e.getBoundingClientRect().bottom);
+  if (end < SYSTEM_BAR) throw new Error(`the keys of the terminal are under the system bar: ${end}px`);
   await page.getByTestId("terminal").tap();
   await page.keyboard.type("printf 'a\\nbb\\n' ");
   await keys.getByRole("button", { name: "Pipe" }).tap();
@@ -171,7 +182,7 @@ export default async function ({ page, url, shot, step }) {
   await page.getByRole("dialog", { name: /Delete/ }).getByRole("button", { name: /^Delete/ }).tap();
   await page.getByRole("heading", { name: "Sessions" }).waitFor({ timeout: 30000 });
   const tabs = page.getByRole("navigation", { name: "Main" });
-  for (const name of ["Automations", "Projects", "Settings"]) {
+  for (const name of ["Projects", "Automations", "Settings"]) {
     await tabs.getByRole("link", { name }).tap();
     await page.getByRole("heading", { name, exact: true }).waitFor();
     await roomy(name);
