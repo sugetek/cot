@@ -21,7 +21,7 @@ export default async function ({ page, url, shot, step }) {
   await page.getByLabel("First message").press("Enter");
   await page.waitForURL(/\/sessions\//, { timeout: 120000 });
   await page.getByTestId("agent-message").first().waitFor({ timeout: 90000 });
-  await page.getByTestId("session-list").getByTestId("repos").getByText("acme/app, acme/web", { exact: true }).waitFor({ timeout: 20000 });
+  await page.getByTestId("session-list").getByTestId("repos").getByText("app, web", { exact: true }).waitFor({ timeout: 20000 });
   const tip = await page.getByTestId("session-list").getByRole("link").first().getAttribute("title");
   if (!tip.includes("acme/app\nacme/web")) throw new Error("the repositories are not listed: " + tip);
   await options(page).click();
@@ -77,6 +77,12 @@ export default async function ({ page, url, shot, step }) {
   await shot("12-full-view-chat");
   await page.keyboard.press("Escape");
   await chat.getByTestId("user-message").first().waitFor({ state: "hidden" });
+  // The message box opens it, and a click on the panel closes it.
+  await box.click();
+  await chat.getByTestId("user-message").first().waitFor();
+  await page.getByTestId("changes").getByRole("heading").first().click();
+  await chat.getByTestId("user-message").first().waitFor({ state: "hidden" });
+  if (await page.getByRole("button", { name: "Session menu" }).isVisible()) throw new Error("the header shows in full view");
   if ((await box.inputValue()) !== "half a message") throw new Error("the draft was lost");
   await box.fill("");
   await page.keyboard.press("Control+Shift+F");

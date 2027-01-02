@@ -6,7 +6,8 @@ import { cx, IconButton } from "./ui";
 // window, beside the session's header too; a line, which is also the handle,
 // divides it from the chat. Its width is a share of the space, so that it
 // suits every window, and is remembered. In full view, and where there is no
-// room for both, it takes the chat's space too, and the chat floats over it.
+// room for both, it takes the space of the header and
+// the chat too, and the chat floats over it.
 
 const KEY = "cot.side-panel";
 const HALF = 50;
@@ -36,7 +37,7 @@ export function SidePanel({ width, change, full, className, children }: {
   children: ReactNode;
 }) {
   return (
-    <section data-side-panel className={cx("relative min-h-0 min-w-0 border-line bg-canvas", full ? "isolate border-t pb-(--chat-space,4rem)" : "border-l", className)}>
+    <section data-side-panel className={cx("relative min-h-0 min-w-0 border-line bg-canvas", full ? "isolate pb-(--chat-space,4rem)" : "border-l", className)}>
       {!full && <div role="separator" aria-orientation="vertical" aria-label="Resize side panel" tabIndex={0}
         aria-valuenow={Math.round(width)} aria-valuemin={25} aria-valuemax={75} title="Drag to resize, double-click to reset"
         // Wider than the line, to be easy to grab.
@@ -55,14 +56,14 @@ export function SidePanel({ width, change, full, className, children }: {
         <span className="absolute top-1/2 left-1/2 h-8 w-0.75 -translate-1/2 rounded-pill bg-ink-soft opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 group-active:opacity-100" />
       </div>}
       {/* Lines its top row up with the header beside it. */}
-      <div className={cx("flex h-full flex-col *:last:min-h-0 *:last:flex-1", !full && "pt-1")}>{children}</div>
+      <div className="flex h-full flex-col pt-1 *:last:min-h-0 *:last:flex-1">{children}</div>
     </section>
   );
 }
 
 // The top row of a panel: its name, then its own controls, then the one for
-// the full view. Beside the chat it leaves room on the right for the page's
-// panel buttons, which sit over it.
+// the full view. It leaves room on the right for the page's panel buttons, which
+// sit over it. In full view it is the top of the window, as a header is.
 // On a phone the title is in the top bar already, and the controls go there.
 export const PanelSlot = createContext<HTMLElement | null | undefined>(undefined);
 
@@ -71,7 +72,7 @@ export function PanelBar({ title, children }: { title: string; children?: ReactN
   const { full, toggle } = useContext(PanelView);
   if (slot !== undefined) return slot && createPortal(children, slot);
   return (
-    <div className={cx("flex min-h-11 flex-nowrap items-center gap-1 py-1.5 pl-4 whitespace-nowrap", full ? "pr-3" : "pr-[calc(var(--panel-buttons,7rem)+1rem)]")}>
+    <div data-tauri-drag-region={full ? "deep" : undefined} className={cx("flex min-h-11 flex-nowrap items-center gap-1 py-1.5 pr-[calc(var(--panel-buttons,7rem)+1rem)] pl-4 whitespace-nowrap", full && "railless:pl-[84px] edge:pl-[158px]")}>
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <h2 className="min-w-0 truncate text-title">{title}</h2>
         {children}
