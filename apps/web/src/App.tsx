@@ -48,6 +48,9 @@ function ComposeIcon() {
 
 const iconButtonCls = "grid size-8 shrink-0 place-items-center rounded-control text-ink-soft transition-colors duration-150 hover:bg-fill hover:text-ink";
 
+// A row at the top of the sidebar.
+const navRowCls = (active: boolean) => cx("flex h-8 shrink-0 items-center gap-2.5 rounded-control px-2 transition-colors duration-150", active ? "bg-selected" : "hover:bg-fill");
+
 export function Logo() {
   return (
     <div className="flex items-center gap-2">
@@ -179,10 +182,19 @@ function DesktopApp() {
         <div data-tauri-drag-region className="h-13 shrink-0" />
         {inSettings ? <SettingsNav /> : (
           <>
-            <Link to="/" {...tip("New session", "newSession")}
-              className={cx("mb-1 flex h-8 shrink-0 items-center gap-2.5 rounded-control px-2 transition-colors duration-150", loc.pathname === "/" ? "bg-selected" : "hover:bg-fill")}>
-              <ComposeIcon />New session
-            </Link>
+            <div className="mb-1 flex shrink-0 flex-col gap-0.5">
+              <Link to="/" {...tip("New session", "newSession")} className={navRowCls(loc.pathname === "/")}>
+                <ComposeIcon />New session
+              </Link>
+              {!local && <Link to="/automations" aria-label={runWaits ? "Automations: a run needs approval" : undefined} {...(runWaits && tip("Automations: a run needs approval"))}
+                className={navRowCls(inRun || loc.pathname.startsWith("/automations"))}>
+                <ClockIcon />Automations
+                {runWaits && <span className="ml-auto flex" data-testid="run-waits"><StateDot waiting /></span>}
+              </Link>}
+              {serverAutomations && <a href={serverAutomations} target="_blank" rel="noreferrer" aria-label="Automations, in your browser" {...tip("Automations, in your browser")} className={navRowCls(false)}>
+                <ClockIcon />Automations
+              </a>}
+            </div>
             <SessionList />
           </>
         )}
@@ -191,14 +203,6 @@ function DesktopApp() {
             className={cx(iconButtonCls, inSettings && "bg-fill text-ink")}>
             <GearIcon />
           </Link>
-          {!local && <Link to="/automations" aria-label={runWaits ? "Automations: a run needs approval" : "Automations"} {...tip(runWaits ? "Automations: a run needs approval" : "Automations")}
-            className={cx(iconButtonCls, "relative", (inRun || loc.pathname.startsWith("/automations")) && "bg-fill text-ink")}>
-            <ClockIcon />
-            {runWaits && <span className="absolute top-1 right-1 flex" data-testid="run-waits"><StateDot waiting /></span>}
-          </Link>}
-          {serverAutomations && <a href={serverAutomations} target="_blank" rel="noreferrer" aria-label="Automations, in your browser" {...tip("Automations, in your browser")} className={iconButtonCls}>
-            <ClockIcon />
-          </a>}
         </nav>
       </aside>
       <main className="min-h-0 min-w-0 flex-1">
