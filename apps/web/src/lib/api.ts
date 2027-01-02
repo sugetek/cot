@@ -291,7 +291,7 @@ export type Mode = { id: string; name: string; description?: string; off?: boole
 export type AutoMode = {
   provider: string; available: boolean; agents?: string[]; // those with their own auto mode
   editable?: boolean; set_by?: string; // the admin whose key it uses, if another
-  providers: { id: string; name: string; credential: string; credential_name: string; key_name: string; connected: boolean }[];
+  providers: { id: string; name: string; credential: string; credential_name: string; connected: boolean }[];
 };
 
 export type QueuedMessage = { id: string; text: string; from?: string; by?: string; images?: string[]; files?: SentFile[] };
@@ -573,12 +573,12 @@ export function sandboxImageURL(session: string, path: string) {
 
 export type TerminalKind = "sessions" | "login";
 
-export function terminalURL(kind: TerminalKind, name: string, cols: number, rows: number, root = false) {
+export function terminalURL(kind: TerminalKind, name: string, cols: number, rows: number, root = false, cloud = false) {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const q = new URLSearchParams({ w: String(cols), h: String(rows) });
   if (root) q.set("root", "true");
   const d = devUser.get();
   if (d) q.set("dev_user", d);
-  const path = addressOf(kind === "login" ? `/auth/${encodeURIComponent(name)}/login` : `/${kind}/${encodeURIComponent(name)}/terminal`);
+  const path = addressOf(kind === "login" ? `${cloud ? "/cloud" : ""}/auth/${encodeURIComponent(name)}/login` : `/${kind}/${encodeURIComponent(name)}/terminal`);
   return `${proto}//${location.host}${path}?${q}`;
 }

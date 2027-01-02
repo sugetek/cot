@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { get, type MachineStorage, type StorageWarning } from "./api";
-import { useLocal } from "./cloud";
+import { useLocal, useShared } from "./cloud";
 
-export const useStorage = () =>
-  useQuery({ queryKey: ["storage"], queryFn: () => get<MachineStorage[]>("/storage"), refetchInterval: 30_000 });
+export function useStorage() {
+  const shared = useShared();
+  return useQuery({ queryKey: shared.key("storage"), queryFn: () => shared.get<MachineStorage[]>("/storage"), refetchInterval: 30_000 });
+}
 
 // The machine that runs out of storage, if the user should know.
 export function useStorageWarning() {

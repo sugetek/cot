@@ -150,7 +150,7 @@ The way to the computer is the same for all sessions of the server (`internal/se
 
 #### The server's sessions in the local window (`internal/api/cloud.go`, `internal/cloud/forward.go`)
 
-The page talks only to the local `cotd`, which passes a fixed list of requests under `/api/v1/local/cloud/api/` on to the server as the user: what it takes to show, use and start sessions, and nothing that manages the server or gives out credentials.
+The page talks only to the local `cotd`, which passes a fixed list of requests under `/api/v1/local/cloud/api/` on to the server as the user: what it takes to show, use and start sessions, and to show and change the server's settings. The server checks what the user may do, as for its own page.
 
 - **Answers are only data.** This page can start agents on the user's computer, so an answer passes only as JSON, an event stream or a PNG, JPEG, GIF or WebP image. Cookies, redirects, HTML and SVG do not pass. The sign-in cookie of the server never reaches the page.
 - **Ids say where a session is.** In the UI, a session of the server has the id `cloud-<id>`. `apps/web/src/lib/api.ts` turns it into the address above, so that routes, caches and drafts of the two sides never mix. `SideContext` tells the parts of a page which side's agents, logins and environments to use.

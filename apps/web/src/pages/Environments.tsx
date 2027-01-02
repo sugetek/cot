@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { defaultEnvironment, del, get, post, put, type Environment, type Harness, type Secret } from "../lib/api";
+import { defaultEnvironment, type Environment, type Harness, type Secret } from "../lib/api";
 import { useDraft } from "../lib/draft";
-import { useMe } from "../lib/hooks";
+import { useShared, useUser } from "../lib/cloud";
 import { Badge, Button, Card, ConfirmModal, cx, Empty, ErrorText, Field, inputCls, Modal, Page, Spinner, textareaCls, timeAgo, upLinkCls, useToast, LoadError, SectionTitle, textLinkCls } from "../components/ui";
 
 export const environmentLink = (name: string) => `/settings/environments/${encodeURIComponent(name)}`;
@@ -13,24 +13,26 @@ const scriptCls = cx(textareaCls, "min-h-40 font-mono text-code whitespace-pre r
 const firstLine = (s: string) => s.split("\n").find((l) => l.trim() && !l.startsWith("#"));
 
 function useEnvironments() {
-  return useQuery({ queryKey: ["environments"], queryFn: () => get<Environment[]>("/environments") });
+  const shared = useShared();
+  return useQuery({ queryKey: shared.key("environments"), queryFn: () => shared.get<Environment[]>("/environments") });
 }
 
 function useMaintains() {
-  const me = useMe();
+  const me = useUser();
   return (t: Environment) => !!me.data && (me.data.role === "admin" || t.maintainers.includes(me.data.id));
 }
 
 // onCreated, if set, goes on with the new environment; else its page opens.
 export function NewEnvironmentModal({ onClose, onCreated }: { onClose: () => void; onCreated?: (name: string) => void }) {
+  const shared = useShared();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [setup, setSetup] = useState("");
   const create = useMutation({
-    mutationFn: () => post<Environment>("/environments", { name, setup_script: setup }),
+    mutationFn: () => shared.post<Environment>("/environments", { name, setup_script: setup }),
     onSuccess: async (t) => {
-      await qc.invalidateQueries({ queryKey: ["environments"] });
+      await qc.invalidateQueries({ queryKey: shared.key("environments") });
       if (onCreated) onCreated(t.name);
       else navigate(environmentLink(t.name));
     },
@@ -79,6 +81,7 @@ const minutes = (seconds: number) => String(Math.round((seconds / 60) * 10) / 10
 
 // One script and its time limit.
 function ScriptForm({ t, which, editable, hint, placeholder, max }: { t: Environment; which: "setup" | "startup"; editable: boolean; hint: ReactNode; placeholder: string; max: number }) {
+  const shared = useShared();
   const qc = useQueryClient();
   const toast = useToast();
   const saved = { script: t[`${which}_script`], limit: minutes(t[`${which}_timeout`]) };
@@ -91,9 +94,9 @@ function ScriptForm({ t, which, editable, hint, placeholder, max }: { t: Environ
   };
   const dirty = script !== saved.script || limit !== saved.limit;
   const save = useMutation({
-    mutationFn: () => put<Environment>(`/environments/${t.name}`, { [`${which}_script`]: script, [`${which}_timeout`]: Math.round(Number(limit) * 60) }),
+    mutationFn: () => shared.put<Environment>(`/environments/${t.name}`, { [`${which}_script`]: script, [`${which}_timeout`]: Math.round(Number(limit) * 60) }),
     onSuccess: (n) => {
-      qc.setQueryData<Environment[]>(["environments"], (xs) => xs?.map((x) => (x.id === n.id ? n : x)));
+      qc.setQueryData<Environment[]>(shared.key("environments"), (xs) => xs?.map((x) => (x.id === n.id ? n : x)));
       setDraft(null);
       toast(which === "setup" ? "Setup script saved" : "Startup script saved");
     },
@@ -113,9 +116,10 @@ function ScriptForm({ t, which, editable, hint, placeholder, max }: { t: Environ
 }
 
 function NetworkForm({ t, editable }: { t: Environment; editable: boolean }) {
+  const shared = useShared();
   const qc = useQueryClient();
   const toast = useToast();
-  const harnesses = useQuery({ queryKey: ["harnesses"], queryFn: () => get<Harness[]>("/harnesses") });
+  const harnesses = useQuery({ queryKey: shared.key("harnesses"), queryFn: () => shared.get<Harness[]>("/harnesses") });
   const saved = { mode: t.egress_mode, allow: t.egress_allow.join("\n") };
   const [draft, setDraft] = useDraft<typeof saved | null>(`environment.${t.name}.network`, null);
   const { mode, allow } = (editable && draft) || saved;
@@ -127,9 +131,9 @@ function NetworkForm({ t, editable }: { t: Environment; editable: boolean }) {
   const dirty = mode !== t.egress_mode || (mode === "allowlist" && hosts.join("\n") !== t.egress_allow.join("\n"));
   const always = [...new Set((harnesses.data ?? []).flatMap((h) => h.egress ?? []))].sort();
   const save = useMutation({
-    mutationFn: () => put<Environment>(`/environments/${t.name}/egress`, { mode, allow: hosts }),
+    mutationFn: () => shared.put<Environment>(`/environments/${t.name}/egress`, { mode, allow: hosts }),
     onSuccess: (n) => {
-      qc.setQueryData<Environment[]>(["environments"], (xs) => xs?.map((x) => (x.id === n.id ? n : x)));
+      qc.setQueryData<Environment[]>(shared.key("environments"), (xs) => xs?.map((x) => (x.id === n.id ? n : x)));
       setDraft(null);
       toast("Network access saved");
     },
@@ -166,13 +170,14 @@ function NetworkForm({ t, editable }: { t: Environment; editable: boolean }) {
 }
 
 function Maintainers({ t, editable }: { t: Environment; editable: boolean }) {
+  const shared = useShared();
   const qc = useQueryClient();
   const toast = useToast();
   const [adding, setAdding] = useState(false);
   const [user, setUser] = useState("");
   const maint = useMutation({
-    mutationFn: (v: { user: string; add: boolean }) => (v.add ? put(`/environments/${t.name}/maintainers/${v.user}`) : del(`/environments/${t.name}/maintainers/${v.user}`)),
-    onSuccess: () => { setUser(""); setAdding(false); qc.invalidateQueries({ queryKey: ["environments"] }); },
+    mutationFn: (v: { user: string; add: boolean }) => (v.add ? shared.put(`/environments/${t.name}/maintainers/${v.user}`) : shared.del(`/environments/${t.name}/maintainers/${v.user}`)),
+    onSuccess: () => { setUser(""); setAdding(false); qc.invalidateQueries({ queryKey: shared.key("environments") }); },
     onError: (e) => toast((e as Error).message, "error"),
   });
   const removable = editable && (t.maintainers.length > 1 || t.name === defaultEnvironment);
@@ -199,6 +204,7 @@ function Maintainers({ t, editable }: { t: Environment; editable: boolean }) {
 }
 
 function EnvironmentDetail({ name }: { name: string }) {
+  const shared = useShared();
   const q = useEnvironments();
   const maintains = useMaintains();
   const qc = useQueryClient();
@@ -206,7 +212,7 @@ function EnvironmentDetail({ name }: { name: string }) {
   const [removing, setRemoving] = useState(false);
   const t = q.data?.find((x) => x.name === name);
   const editable = !!t && maintains(t);
-  const secrets = useQuery({ queryKey: ["secrets"], queryFn: () => get<Secret[]>("/secrets"), enabled: editable });
+  const secrets = useQuery({ queryKey: shared.key("secrets"), queryFn: () => shared.get<Secret[]>("/secrets"), enabled: editable });
   const back = <Link to="/settings/environments" className={upLinkCls}>Environments</Link>;
   if (q.isLoading) return <Page title={name} up={back}><Spinner /></Page>;
   if (!t) return <Page title={name} up={back}>{q.error ? <LoadError what="The environment" error={q.error} retry={q.refetch} /> : <Empty title="No such environment.">It may have been deleted.</Empty>}</Page>;
@@ -216,7 +222,7 @@ function EnvironmentDetail({ name }: { name: string }) {
       actions={editable && t.name !== defaultEnvironment && <Button variant="ghost" className="text-danger-text!" onClick={() => setRemoving(true)}>Delete…</Button>}>
       {removing && (
         <ConfirmModal title={`Delete ${t.name}?`} action="Delete environment" onClose={() => setRemoving(false)}
-          run={() => del(`/environments/${t.name}`).then(() => { qc.invalidateQueries({ queryKey: ["environments"] }); navigate("/settings/environments"); })}>
+          run={() => shared.del(`/environments/${t.name}`).then(() => { qc.invalidateQueries({ queryKey: shared.key("environments") }); navigate("/settings/environments"); })}>
           New sessions can no longer use it. Its sessions keep running.
         </ConfirmModal>
       )}

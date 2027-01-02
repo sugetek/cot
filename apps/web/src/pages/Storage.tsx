@@ -2,8 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { Button, Card, ConfirmModal, cx, ErrorText, Page, Spinner, timeAgo, useToast, LoadError, SectionTitle } from "../components/ui";
-import { post, type MachineStorage, type SessionStorage } from "../lib/api";
-import { useMe } from "../lib/hooks";
+import { cloudID, type MachineStorage, type SessionStorage } from "../lib/api";
+import { useShared, useUser } from "../lib/cloud";
 import { bytes, useStorage } from "../lib/storage";
 
 const percent = (part: number) => `${Math.round(part * 100)}%`;
@@ -49,6 +49,7 @@ function Line({ name, note, size, children }: { name: React.ReactNode; note: str
 }
 
 function Machine({ m, named, onFree }: { m: MachineStorage; named: boolean; onFree: (s: SessionStorage) => void }) {
+  const shared = useShared();
   return (
     <section>
       {named && <h2 className="mb-2 text-heading">{m.name}</h2>}
@@ -61,7 +62,7 @@ function Machine({ m, named, onFree }: { m: MachineStorage; named: boolean; onFr
               {m.sessions.length === 0 && <p className="px-4 py-3 text-ink-soft">None with files here.</p>}
               {m.sessions.map((s) => (
                 <Line key={s.id} size={s.size} note={[`used ${timeAgo(s.active_at)}`, s.kept].filter(Boolean).join(" · ")}
-                  name={<Link className="inline-flex max-w-full min-h-6 items-center hover:underline hover:underline-offset-2 phone:-my-2.5 phone:min-h-11" to={`/sessions/${s.id}`}><span className="truncate">{s.title || "New session"}</span></Link>}>
+                  name={<Link className="inline-flex max-w-full min-h-6 items-center hover:underline hover:underline-offset-2 phone:-my-2.5 phone:min-h-11" to={`/sessions/${shared.cloud ? cloudID(s.id) : s.id}`}><span className="truncate">{s.title || "New session"}</span></Link>}>
                   {!s.kept && <Button size="sm" onClick={() => onFree(s)} aria-label={`Free up ${s.title || "New session"}`}>Free up</Button>}
                 </Line>
               ))}
@@ -82,9 +83,10 @@ function Machine({ m, named, onFree }: { m: MachineStorage; named: boolean; onFr
 
 // What takes the storage of the machines that run sessions.
 export function StoragePage() {
+  const shared = useShared();
   const qc = useQueryClient();
   const toast = useToast();
-  const admin = useMe().data?.role === "admin";
+  const admin = useUser().data?.role === "admin";
   const q = useStorage();
   const [free, setFree] = useState<SessionStorage | null>(null);
   return (
@@ -98,8 +100,8 @@ export function StoragePage() {
       {!!q.data?.length && <p className="mt-3 text-caption text-ink-soft">Sizes leave out what sessions share with their environment build.</p>}
       {free && (
         <ConfirmModal title={`Free up “${free.title || "New session"}”?`} action="Free up" onClose={() => setFree(null)}
-          run={() => post(`/sessions/${free.id}/free`).then(() => {
-            for (const k of ["storage", "storage-warning", "sessions"]) qc.invalidateQueries({ queryKey: [k] });
+          run={() => shared.post(`/sessions/${free.id}/free`).then(() => {
+            for (const queryKey of [shared.key("storage"), ["storage-warning"], ["sessions"]]) qc.invalidateQueries({ queryKey });
             toast("Files removed");
           })}>
           Cot removes its files and keeps the conversation. All its Git work is pushed.

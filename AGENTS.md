@@ -24,7 +24,7 @@ Read before larger changes: [features](docs/features.md), [architecture](docs/ar
 - `apps/desktop` (Tauri) shows the UI of the local `cotd` that it starts, which may call `notify`, move the window and pick a folder. Without one, it shows the UI of a server. Treat that page as a web site: it may notify and move the window, nothing else.
 - `internal/driver/host` and `internal/service/local.go` are the local mode. A folder's path goes through `service.Folders`, never through `runner.Runner`, so that no remote runner gets one.
 - `internal/service/handoff.go`, `cloud.go` and `arrive.go` move sessions between a local cotd and a server; `internal/carry` packs the Git work. The local side always calls the server, never the other way round.
-- A local cotd's page also shows the server's sessions, with ids `cloud-…`. It reaches them only through the list in `internal/api/cloud.go`. A new session request of the UI belongs in that list, or it fails for cloud sessions.
+- A local cotd's page also shows the server's sessions, with ids `cloud-…`. Its Settings are the server's. It reaches the server only through the list in `internal/api/cloud.go`. A new request of the UI for sessions or settings belongs in that list, and goes through `useShared`, or it fails there.
 - `internal/proto` is the contract between `cotd` and `cot-agent`. Change both sides together.
 
 ## Commands

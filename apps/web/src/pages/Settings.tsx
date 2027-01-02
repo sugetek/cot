@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, NavLink, useParams } from "react-router";
 import { notifications, syncPush, type NotifyChoice } from "../lib/alerts";
-import { devUser, get, post, put, type AutoMode, type GitHubAppStatus } from "../lib/api";
-import { useLocal } from "../lib/cloud";
-import { useMe, useUIConfig } from "../lib/hooks";
+import { devUser, type AutoMode, type GitHubAppStatus } from "../lib/api";
+import { SideContext, useCloud, useLinked, useLocal, useShared, useUser } from "../lib/cloud";
+import { useUIConfig } from "../lib/hooks";
 import { useAutoMode } from "../lib/modes";
 import { setThemeChoice, themeChoice, type ThemeChoice } from "../lib/theme";
 import { Button, Card, cx, ErrorText, inputCls, Kbd, Modal, Page, pillSelectCls, SectionTitle, Spinner, useToast, textLinkCls } from "../components/ui";
@@ -57,17 +57,9 @@ const icons: Record<string, ReactNode> = {
 type Section = { id: string; label: string; page: () => ReactNode };
 type Group = { title?: string; items: Section[] };
 
-// What counts for everyone on the server is under Team, which only admins get.
-function sections(admin: boolean, local: boolean): Group[] {
-  // On the user's own computer there are no sandboxes, and agents use the
-  // logins and skills they have there.
-  if (local) return [{ items: [
-    { id: "general", label: "General", page: () => <GeneralSettings /> },
-    { id: "cloud", label: "Cloud", page: () => <CloudPage /> },
-    { id: "secrets", label: "Secrets", page: () => <SecretsPage /> },
-    { id: "mcp", label: "MCP servers", page: () => <McpServersPage /> },
-    { id: "audit", label: "Audit log", page: () => <AuditPage /> },
-  ] }];
+// The settings of a server. What counts for everyone on it is under Team,
+// which only admins get.
+function serverSections(admin: boolean): Group[] {
   return [
     { items: [
       { id: "general", label: "General", page: () => <GeneralSettings /> },
@@ -91,8 +83,28 @@ function sections(admin: boolean, local: boolean): Group[] {
   ];
 }
 
-// For the command palette and the phone.
-export const settingsSections = (admin: boolean, local: boolean) => sections(admin, local).flatMap((g) => g.items.map(({ id, label }) => ({ id, label, group: g.title })));
+// On the user's own computer, the settings are those of the connected server.
+// The connection itself is then only for the links to it and the command palette.
+// loading is only until the first answer, or none: the open page asks again.
+function useSections(): { groups: Group[]; hidden: Section[]; linked: boolean; loading: boolean } {
+  const local = useLocal();
+  const linked = useLinked();
+  const cloud = useCloud();
+  const user = useUser(linked ? "cloud" : "here");
+  const server = serverSections(user.data?.role === "admin");
+  const connection: Section = { id: "cloud", label: "Cloud", page: () => <CloudPage /> };
+  const groups = !local || linked ? server : [{ items: [server[0].items[0], connection] }];
+  return { groups, hidden: local && linked ? [connection] : [], linked, loading: local && (!cloud.isFetched || !user.isFetched) };
+}
+
+const named = (groups: Group[]) => groups.flatMap((g) => g.items.map(({ id, label }) => ({ id, label, group: g.title })));
+// For the phone.
+export const useSettingsSections = () => named(useSections().groups);
+// For the command palette.
+export function useAllSettings() {
+  const { groups, hidden } = useSections();
+  return named([...groups, { items: hidden }]);
+}
 
 function BackIcon() {
   return icon(<path d="M13 8H3.5M7.5 3.5 3 8l4.5 4.5" />);
@@ -100,8 +112,7 @@ function BackIcon() {
 
 // The sidebar while Settings is open.
 export function SettingsNav() {
-  const admin = useMe().data?.role === "admin";
-  const local = useLocal();
+  const { groups } = useSections();
   return (
     <div data-tauri-drag-region className="flex min-h-0 flex-1 flex-col">
       <Link to={sessionStorage.getItem(returnKey) ?? "/"}
@@ -110,7 +121,7 @@ export function SettingsNav() {
       </Link>
       <h1 className="mt-3 mb-1.5 px-2 text-caption font-medium text-ink-soft">Settings</h1>
       <nav aria-label="Settings sections" className="min-h-0 flex-1 overflow-y-auto">
-        {sections(admin, local).map((g, i) => (
+        {groups.map((g, i) => (
           <div key={i} className={cx("flex flex-col gap-0.5", i > 0 && "mt-2 border-t border-line pt-2")}>
             {g.title && <h2 className="px-2 pt-1 pb-0.5 text-caption font-medium text-ink-soft">{g.title}</h2>}
             {g.items.map((s) => (
@@ -129,12 +140,14 @@ export function SettingsNav() {
 // The open section; a member asking for an admin one gets General.
 export function SettingsPage() {
   const id = useParams().section;
-  const admin = useMe().data?.role === "admin";
+  const { groups, hidden, linked, loading } = useSections();
   const ui = useUIConfig();
   if (ui.isLoading) return null;
-  const s = sections(admin, !!ui.data?.local).flatMap((g) => g.items).find((s) => s.id === id);
+  const s = [...groups.flatMap((g) => g.items), ...hidden].find((s) => s.id === id);
+  // Until the server has answered, its sections may not all be known.
+  if (loading && id !== "cloud") return <div className="p-7"><Spinner /></div>;
   if (!s) return <Navigate to={settingsLink("general")} replace />;
-  return <>{s.page()}</>;
+  return <SideContext.Provider key={s.id} value={linked && id !== "cloud" ? "cloud" : "here"}>{s.page()}</SideContext.Provider>;
 }
 
 // One setting: what it is on the left, its control on the right.
@@ -156,22 +169,21 @@ function Row({ label, hint, children }: { label: string; hint?: ReactNode; child
 function AutoModeRow() {
   const qc = useQueryClient();
   const toast = useToast();
-  const local = useLocal();
-  const auto = useAutoMode("here");
+  const shared = useShared();
+  const auto = useAutoMode();
   const save = useMutation({
-    mutationFn: (provider: string) => put<AutoMode>("/auto-mode", { provider }),
-    onSuccess: (m) => { qc.setQueryData(["auto-mode"], m); toast(m.provider ? "Decision model is on" : "Decision model is off"); },
+    mutationFn: (provider: string) => shared.put<AutoMode>("/auto-mode", { provider }),
+    onSuccess: (m) => { qc.setQueryData(shared.key("auto-mode"), m); toast(m.provider ? "Decision model is on" : "Decision model is off"); },
     onError: (e) => toast((e as Error).message, "error"),
   });
   if (!auto?.editable) return null;
   const chosen = auto.providers.find((p) => p.id === auto.provider);
   const what = "Gives Grok Build, Antigravity and OpenCode Auto mode.";
   const lacking = auto.set_by ? undefined : auto.providers.find((p) => !p.connected && (p === chosen || !auto.providers.some((x) => x.connected)));
-  const add = lacking && (local ? <Link className={textLinkCls} to={settingsLink("secrets")}>Save it as {lacking.key_name}</Link> : <Link className={textLinkCls} to={settingsLink("credentials")}>Add it</Link>);
+  const add = lacking && <Link className={textLinkCls} to={settingsLink("credentials")}>Add it</Link>;
   return (
     <Row label="Decision model" hint={lacking ? <>{what} Needs your {lacking.credential_name}. {add}</>
       : chosen && !auto.available ? `${auto.set_by}'s ${chosen.credential_name} no longer works for this. Turn it off, then on with yours.`
-      : local ? `${what} Sees messages and commands.`
       : `For everyone, with ${chosen && auto.set_by ? `${auto.set_by}'s` : "your"} ${(chosen ?? auto.providers[0])?.credential_name}. Sees messages and commands.`}>
       <select aria-label="Decision model" className={pillSelectCls} disabled={save.isPending} value={save.isPending ? save.variables : auto.provider} onChange={(e) => save.mutate(e.target.value)}>
         <option value="">Off</option>
@@ -259,17 +271,18 @@ type UpdateStatus = {
 
 // Admins: the version of Cot, and an update when a newer release is out.
 function VersionRow() {
+  const shared = useShared();
   const qc = useQueryClient();
   const toast = useToast();
   const [confirm, setConfirm] = useState(false);
   const [check, setCheck] = useState(false);
   const start = useMutation({
-    mutationFn: () => post<UpdateStatus>("/system/update"),
-    onSuccess: (d) => { qc.setQueryData(["update", check], d); setConfirm(false); },
+    mutationFn: () => shared.post<UpdateStatus>("/system/update"),
+    onSuccess: (d) => { qc.setQueryData(shared.key("update", check), d); setConfirm(false); },
   });
   const q = useQuery({
-    queryKey: ["update", check],
-    queryFn: () => get<UpdateStatus>(`/system/update${check ? "?check=1" : ""}`),
+    queryKey: shared.key("update", check),
+    queryFn: () => shared.get<UpdateStatus>(`/system/update${check ? "?check=1" : ""}`),
     // While cotd restarts into the new version, ask until it answers with it.
     refetchInterval: (q) => (q.state.data?.updating ? 3000 : false),
     retry: () => !!start.data?.updating,
@@ -315,7 +328,8 @@ function VersionRow() {
 }
 
 function RunningRow() {
-  const q = useQuery({ queryKey: ["quota"], queryFn: () => get<{ running: number; max_running: number }>("/quota") });
+  const shared = useShared();
+  const q = useQuery({ queryKey: shared.key("quota"), queryFn: () => shared.get<{ running: number; max_running: number }>("/quota") });
   if (!q.data) return null;
   const { running, max_running: max } = q.data;
   return (
@@ -337,11 +351,12 @@ function ServerSettings() {
 }
 
 export function GeneralSettings() {
-  const u = useMe().data;
+  const shared = useShared();
+  const u = useUser().data;
   const local = useLocal();
   const phone = usePhone();
   const dev = useUIConfig().data?.dev;
-  const ghApp = useQuery({ queryKey: ["github-app"], queryFn: () => get<GitHubAppStatus>("/github-app"), enabled: !local }).data;
+  const ghApp = useQuery({ queryKey: shared.key("github-app"), queryFn: () => shared.get<GitHubAppStatus>("/github-app"), enabled: !local || shared.cloud }).data;
   const hasGit = !!(u?.git_name || u?.git_email);
   const botGit = !hasGit && ghApp?.installed ? ghApp.bot_name : undefined;
   return (
@@ -350,7 +365,7 @@ export function GeneralSettings() {
         <Card className="divide-y divide-line">
           <Row label="Theme" hint="Only in this browser."><ThemeSelect /></Row>
           <NotifySelect />
-          {local && <><AutoModeRow /><VersionRow /></>}
+          {local && <SideContext.Provider value="here"><VersionRow /></SideContext.Provider>}
           {!phone && <Row label="Keyboard shortcuts" hint={<>Hover over a button to see its key, or press <Kbd keys={shortcuts.palette.keys} />.</>}>
             <Button size="sm" onClick={() => runCommand("help")}>Show all</Button>
           </Row>}
@@ -366,12 +381,12 @@ export function GeneralSettings() {
                 <span className="text-ink-soft">{hasGit ? `${u.git_name ?? ""} ${u.git_email ? `<${u.git_email}>` : ""}`.trim() : botGit ?? "Not set"}</span>
               </Row>
               <RunningRow />
-              {u.signed_in && (
+              {u.signed_in && !shared.cloud && (
                 <Row label="Sign out" hint="Only in this browser; your sessions keep running.">
                   <Button size="sm" onClick={() => signOut()}>Sign out</Button>
                 </Row>
               )}
-              {dev && <div className="px-4 py-3.5"><DevSwitcher /></div>}
+              {dev && !shared.cloud && <div className="px-4 py-3.5"><DevSwitcher /></div>}
             </Card>
           </section>
         )}

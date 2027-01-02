@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { del, get, post, put, type GitHubAppStatus, type GitHubInstallation } from "../lib/api";
+import type { GitHubAppStatus, GitHubInstallation } from "../lib/api";
+import { useShared } from "../lib/cloud";
 import { BrandIcon } from "../components/BrandIcon";
 import { Badge, Button, Card, Caution, ConfirmModal, CopyButton, cx, ErrorText, Field, inputCls, LoadError, Page, RowMenu, SectionTitle, Spinner, textareaCls, textLinkCls, useToast } from "../components/ui";
 
@@ -17,11 +18,12 @@ function Row({ label, hint, children }: { label: string; hint?: ReactNode; child
 }
 
 function ManualConnect({ onSaved }: { onSaved: () => void }) {
+  const shared = useShared();
   const [appID, setAppID] = useState("");
   const [pem, setPem] = useState("");
   const [webhookSecret, setWebhookSecret] = useState("");
   const save = useMutation({
-    mutationFn: () => put<GitHubAppStatus>("/github-app", {
+    mutationFn: () => shared.put<GitHubAppStatus>("/github-app", {
       app_id: Number(appID),
       private_key: pem,
       webhook_secret: webhookSecret.trim() || undefined,
@@ -59,7 +61,8 @@ function ManualConnect({ onSaved }: { onSaved: () => void }) {
 }
 
 function InstallationPicker({ currentID, onPick }: { currentID?: number; onPick: (id: number) => void }) {
-  const q = useQuery({ queryKey: ["github-app-installations"], queryFn: () => get<GitHubInstallation[]>("/github-app/installations") });
+  const shared = useShared();
+  const q = useQuery({ queryKey: shared.key("github-app-installations"), queryFn: () => shared.get<GitHubInstallation[]>("/github-app/installations") });
   if (!q.data || q.data.length <= 1) return null;
   return (
     <section>
@@ -82,25 +85,31 @@ function InstallationPicker({ currentID, onPick }: { currentID?: number; onPick:
 }
 
 export function GitHubAppPage() {
+  const shared = useShared();
   const qc = useQueryClient();
   const toast = useToast();
-  const q = useQuery({ queryKey: ["github-app"], queryFn: () => get<GitHubAppStatus>("/github-app") });
+  const q = useQuery({ queryKey: shared.key("github-app"), queryFn: () => shared.get<GitHubAppStatus>("/github-app") });
   const [org, setOrg] = useState("");
   const [removing, setRemoving] = useState(false);
 
   const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["github-app"] });
-    qc.invalidateQueries({ queryKey: ["github-app-installations"] });
-    qc.invalidateQueries({ queryKey: ["auth"] });
+    qc.invalidateQueries({ queryKey: shared.key("github-app") });
+    qc.invalidateQueries({ queryKey: shared.key("github-app-installations") });
+    qc.invalidateQueries({ queryKey: shared.key("auth") });
   };
 
   const manifest = useMutation({
-    mutationFn: () => post<{ start_url: string }>("/github-app/manifest", { org }),
-    onSuccess: (res) => { window.location.assign(res.start_url); },
+    mutationFn: () => shared.post<{ start_url: string }>("/github-app/manifest", { org }),
+    onSuccess: (res) => {
+      // Only the server itself has the page that goes on to GitHub.
+      const there = shared.page(res.start_url);
+      if (there) window.open(there, "_blank", "noopener");
+      else window.location.assign(res.start_url);
+    },
   });
 
   const sync = useMutation({
-    mutationFn: (installation_id: number) => post<GitHubAppStatus>("/github-app/sync", { installation_id }),
+    mutationFn: (installation_id: number) => shared.post<GitHubAppStatus>("/github-app/sync", { installation_id }),
     onSuccess: (st) => {
       refresh();
       toast(st.installed ? `Connected to ${st.account_login}` : "Not installed on GitHub yet");
@@ -158,7 +167,7 @@ export function GitHubAppPage() {
             <ErrorText error={sync.error} />
             <div className="flex flex-wrap items-center gap-2">
               {st.install_url && (
-                <a href={st.install_url} className="inline-flex h-8 phone:h-11 items-center rounded-control bg-action px-3.5 text-label text-on-action transition hover:opacity-90">
+                <a href={st.install_url} {...(shared.cloud && { target: "_blank", rel: "noreferrer" })} className="inline-flex h-8 phone:h-11 items-center rounded-control bg-action px-3.5 text-label text-on-action transition hover:opacity-90">
                   Install on GitHub
                 </a>
               )}
@@ -214,7 +223,7 @@ export function GitHubAppPage() {
 
       {removing && (
         <ConfirmModal title="Disconnect GitHub App?" action="Disconnect" onClose={() => setRemoving(false)}
-          run={() => del("/github-app").then(() => { refresh(); toast("GitHub App disconnected"); })}>
+          run={() => shared.del("/github-app").then(() => { refresh(); toast("GitHub App disconnected"); })}>
           Users without a personal token lose GitHub access. Running sessions stop reaching GitHub.
         </ConfirmModal>
       )}

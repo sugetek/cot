@@ -1,10 +1,8 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router";
 import { cx, PageSlots } from "../components/ui";
-import { useLocal } from "../lib/cloud";
-import { useMe } from "../lib/hooks";
 import { AutomationEditor, AutomationPage, AutomationsPage } from "../pages/Automations";
-import { SettingsPage, settingsLink, settingsSections } from "../pages/Settings";
+import { SettingsPage, settingsLink, useSettingsSections } from "../pages/Settings";
 import { NewProjectPage, ProjectSettingsPage, ProjectsPage } from "../pages/Projects";
 import { Back, Bar } from "./Bar";
 import { Home } from "./Home";
@@ -73,8 +71,6 @@ function Under({ up, children }: { up?: string; children: ReactNode }) {
   );
 }
 
-const useSections = () => settingsSections(useMe().data?.role === "admin", useLocal());
-
 function SettingsItem() {
   return <Under up={settingsLink(useParams().section!)}><SettingsPage /></Under>;
 }
@@ -94,7 +90,7 @@ function EditAutomation() {
 }
 
 function SettingsHome() {
-  const sections = useSections();
+  const sections = useSettingsSections();
   return (
     <>
       <Bar className="pl-4">

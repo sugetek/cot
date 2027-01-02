@@ -517,8 +517,25 @@ func TestCloudRequests(t *testing.T) {
 		t.Errorf("a session that is not there: %d %s", code, out)
 	}
 
+	// The server's settings, as far as the user may there: alice is no admin.
+	if code, out := ask("GET", "/whoami", ""); code != 200 || !strings.Contains(out, `"alice"`) {
+		t.Errorf("whoami: %d %s", code, out)
+	}
+	if code, out := ask("PUT", "/secrets", `{"scope":"personal","name":"THERE","value":"x"}`); code != 200 {
+		t.Errorf("save a secret: %d %s", code, out)
+	}
+	if code, out := ask("GET", "/secrets", ""); code != 200 || !strings.Contains(out, "THERE") {
+		t.Errorf("secrets: %d %s", code, out)
+	}
+	if code, out := ask("DELETE", "/secrets?scope=personal&name=THERE", ""); code != 200 {
+		t.Errorf("delete a secret: %d %s", code, out)
+	}
+	if code, out := ask("GET", "/users", ""); code != 403 {
+		t.Errorf("users, as a member: %d %s", code, out)
+	}
+
 	// Nothing else gets through.
-	for _, r := range [][2]string{{"GET", "/users"}, {"GET", "/secrets"}, {"PUT", "/auth/claude/token"}, {"PUT", "/environments/myapp"}, {"POST", "/sessions/import"},
+	for _, r := range [][2]string{{"GET", "/automations"}, {"GET", "/push"}, {"POST", "/runners/join"}, {"POST", "/sessions/import"},
 		{"POST", "/sessions/" + c.ID + "/export"}, {"POST", "/sessions/" + c.ID + "/moved"}, {"GET", "/sessions/%2e%2e"}, {"GET", "/sessions/..%2fusers"}} {
 		if code, out := ask(r[0], r[1], "{}"); code != 404 && code != 405 {
 			t.Errorf("%s %s: %d %s", r[0], r[1], code, out)

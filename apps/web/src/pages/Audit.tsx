@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { get, type AuditEvent } from "../lib/api";
+import type { AuditEvent } from "../lib/api";
+import { useShared } from "../lib/cloud";
 import { clock } from "../lib/schedule";
 import { Card, Chevron, LoadError, Page, pillSelectCls, Spinner } from "../components/ui";
 
@@ -62,7 +63,8 @@ const kindName = (k: string) => kinds[k] ?? `${k.charAt(0).toUpperCase()}${k.sli
 const day = (ts: string) => new Date(ts).toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" });
 
 export function AuditPage() {
-  const q = useQuery({ queryKey: ["audit"], queryFn: () => get<AuditEvent[]>("/audit?limit=300"), refetchInterval: 10000 });
+  const shared = useShared();
+  const q = useQuery({ queryKey: shared.key("audit"), queryFn: () => shared.get<AuditEvent[]>("/audit?limit=300"), refetchInterval: 10000 });
   const [actor, setActor] = useState("");
   const [area, setArea] = useState("");
   const all = q.data ?? [];

@@ -26,7 +26,7 @@ export function CloudPage() {
       window.open(st.sign_in_url, "_blank", "noopener"); // the app opens it in the browser
     },
   });
-  const disconnect = useMutation({ mutationFn: () => del("/local/cloud"), onSuccess: () => { setURL(""); qc.removeQueries({ queryKey: ["sessions", "cloud"] }); qc.invalidateQueries({ queryKey: ["cloud"] }); } });
+  const disconnect = useMutation({ mutationFn: () => del("/local/cloud"), onSuccess: () => { setURL(""); qc.removeQueries({ queryKey: ["sessions", "cloud"] }); qc.removeQueries({ queryKey: ["cloud"], predicate: (q) => q.queryKey.length > 1 }); qc.invalidateQueries({ queryKey: ["cloud"] }); } });
 
   useEffect(() => {
     if (!waiting) return;

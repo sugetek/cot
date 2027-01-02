@@ -1,16 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { get, put, type MemoryState } from "../lib/api";
+import type { MemoryState } from "../lib/api";
+import { useShared } from "../lib/cloud";
 import { MemoryEditor, MemorySwitch } from "../components/Memory";
 import { Card, LoadError, Page, Spinner, useToast } from "../components/ui";
 
 export function MemoryPage() {
+  const shared = useShared();
   const qc = useQueryClient();
   const toast = useToast();
-  const q = useQuery({ queryKey: ["memory"], queryFn: () => get<MemoryState>("/memory") });
+  const q = useQuery({ queryKey: shared.key("memory"), queryFn: () => shared.get<MemoryState>("/memory") });
   const turn = useMutation({
     mutationFn: async (to: { on?: boolean; learning?: boolean }) => {
-      await put("/memory", to);
-      await qc.invalidateQueries({ queryKey: ["memory"] });
+      await shared.put("/memory", to);
+      await qc.invalidateQueries({ queryKey: shared.key("memory") });
     },
     onError: (e) => toast((e as Error).message, "error"),
   });

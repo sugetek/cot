@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
-import { del, get, put, type Secret, type Environment } from "../lib/api";
-import { useMe } from "../lib/hooks";
+import type { Secret, Environment } from "../lib/api";
+import { useShared, useUser } from "../lib/cloud";
 import { Button, Card, ConfirmModal, cx, ErrorText, Field, inputCls, textareaCls, Modal, Page, Spinner, timeAgo, useToast, LoadError, RowMenu, SectionTitle } from "../components/ui";
 
 type Where = { scope: Secret["scope"]; environment?: string };
@@ -9,6 +9,7 @@ type Where = { scope: Secret["scope"]; environment?: string };
 const query = (s: Where & { name: string }) => new URLSearchParams({ scope: s.scope, environment: s.environment ?? "", name: s.name }).toString();
 
 function SecretModal({ at, replace, onClose }: { at: Where; replace?: Secret; onClose: () => void }) {
+  const shared = useShared();
   const qc = useQueryClient();
   const toast = useToast();
   const [name, setName] = useState(replace?.name ?? "");
@@ -17,8 +18,8 @@ function SecretModal({ at, replace, onClose }: { at: Where; replace?: Secret; on
   const [hosts, setHosts] = useState((replace?.hosts ?? []).join("\n"));
   const hostList = hosts.split(/[\s,]+/).filter(Boolean);
   const save = useMutation({
-    mutationFn: () => put("/secrets", { ...at, name: name.trim(), value, hosts: network ? hostList : [] }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["secrets"] }); toast(`${name.trim()} saved`); onClose(); },
+    mutationFn: () => shared.put("/secrets", { ...at, name: name.trim(), value, hosts: network ? hostList : [] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: shared.key("secrets") }); toast(`${name.trim()} saved`); onClose(); },
   });
   return (
     <Modal title={replace ? `Replace ${replace.name}` : "Add secret"} onClose={onClose}>
@@ -51,6 +52,7 @@ function SecretModal({ at, replace, onClose }: { at: Where; replace?: Secret; on
 }
 
 function Group({ title, hint, at, secrets, editable, id, bare }: { title: string; hint?: string; at: Where; secrets: Secret[]; editable: boolean; id?: string; bare?: boolean }) {
+  const shared = useShared();
   const qc = useQueryClient();
   const [editing, setEditing] = useState<{ replace?: Secret } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -76,7 +78,7 @@ function Group({ title, hint, at, secrets, editable, id, bare }: { title: string
       {editing && <SecretModal at={at} replace={editing.replace} onClose={() => setEditing(null)} />}
       {removing && (
         <ConfirmModal title={`Delete ${removing}?`} action="Delete" onClose={() => setRemoving(null)}
-          run={() => del(`/secrets?${query({ ...at, name: removing })}`).then(() => qc.invalidateQueries({ queryKey: ["secrets"] }))}>
+          run={() => shared.del(`/secrets?${query({ ...at, name: removing })}`).then(() => qc.invalidateQueries({ queryKey: shared.key("secrets") }))}>
           Sessions lose it when they next start. Cot cannot bring it back.
         </ConfirmModal>
       )}
@@ -85,9 +87,10 @@ function Group({ title, hint, at, secrets, editable, id, bare }: { title: string
 }
 
 export function SecretsPage() {
-  const me = useMe();
-  const q = useQuery({ queryKey: ["secrets"], queryFn: () => get<Secret[]>("/secrets") });
-  const envs = useQuery({ queryKey: ["environments"], queryFn: () => get<Environment[]>("/environments") });
+  const shared = useShared();
+  const me = useUser();
+  const q = useQuery({ queryKey: shared.key("secrets"), queryFn: () => shared.get<Secret[]>("/secrets") });
+  const envs = useQuery({ queryKey: shared.key("environments"), queryFn: () => shared.get<Environment[]>("/environments") });
   const admin = me.data?.role === "admin";
   const maintains = (t: Environment) => admin || (!!me.data && t.maintainers.includes(me.data.id));
   // Environments → Secrets links here.

@@ -58,6 +58,7 @@ func (c *Client) Forward(w http.ResponseWriter, r *http.Request, path string, li
 		return err
 	}
 	req.Header.Set(requestHeader, "1")
+	req.Header.Set("Origin", c.URL) // the address that people open, for links back to it
 	// Set here, the encoding passes through as it is.
 	for _, h := range []string{"Accept", "Accept-Encoding", "Content-Type", "Last-Event-ID"} {
 		if v := r.Header.Get(h); v != "" {

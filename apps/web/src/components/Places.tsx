@@ -7,7 +7,6 @@ import { settingsLink } from "../pages/Settings";
 import { BranchButton, BranchList, WithBranches } from "./BranchList";
 import { Head } from "./RepoPicker";
 import { CloudIcon, GearIcon, LaptopIcon, RepoIcon } from "./rows";
-import { SharedLink } from "./SharedLink";
 import { Button, Chevron, cx, inputCls, menuItemCls, placeCls, Popover, Spinner, switchCls } from "./ui";
 import { tip } from "../lib/keys";
 
@@ -20,16 +19,14 @@ const Tick = () => <span aria-hidden className="ml-auto shrink-0">✓</span>;
 
 export const placeLabel = (n: NewSession) => (n.local ? thisComputer : n.unlinked || n.away || !n.env ? "Cloud" : n.env);
 
-// onNew makes an environment here. Those of another server are made on its
-// own page, in the browser.
+// onNew makes an environment here. Those of another server are made in Settings.
 export function PlaceList({ n, onPicked, onNew }: { n: NewSession; onPicked: () => void; onNew: () => void }) {
   return <SideContext.Provider value={n.both ? "cloud" : "here"}><Places n={n} onPicked={onPicked} onNew={onNew} /></SideContext.Provider>;
 }
 
 function Places({ n, onPicked, onNew }: { n: NewSession; onPicked: () => void; onNew: () => void }) {
-  const { page } = useShared();
+  const { cloud } = useShared();
   const on = (env: string) => !n.local && n.env === env;
-  const created = "/settings/environments?new";
   return (
     <>
       <div role="radiogroup" aria-label={n.both ? "Runs on" : "Environment"}>
@@ -52,15 +49,15 @@ function Places({ n, onPicked, onNew }: { n: NewSession; onPicked: () => void; o
             <button type="button" role="radio" aria-checked={on(e)} aria-label={e} className={cx(menuItemCls, "min-w-0 flex-1 hover:bg-transparent")} onClick={() => { if (n.both) n.setSide("cloud"); n.setEnv(e); onPicked(); }}>
               <CloudIcon /><span className="truncate">{e}</span>{on(e) && <Tick />}
             </button>
-            <SharedLink to={environmentLink(e)} aria-label={`Settings of ${e}`} {...tip("Settings")}
-              className="grid size-6 shrink-0 place-items-center rounded-code text-ink-soft opacity-0 transition-opacity duration-150 group-hover:opacity-100 hover:text-ink focus-visible:opacity-100 phone:size-11 phone:opacity-100"><GearIcon /></SharedLink>
+            <Link to={environmentLink(e)} aria-label={`Settings of ${e}`} {...tip("Settings")}
+              className="grid size-6 shrink-0 place-items-center rounded-code text-ink-soft opacity-0 transition-opacity duration-150 group-hover:opacity-100 hover:text-ink focus-visible:opacity-100 phone:size-11 phone:opacity-100"><GearIcon /></Link>
           </div>
         ))}
       </div>
       {!n.noServer && !(n.both && n.trouble) && (
         <>
           <Line />
-          {page(created) ? <SharedLink to={created} className={menuItemCls} onClick={onPicked}><Plus />New environment…</SharedLink>
+          {cloud ? <Link to="/settings/environments?new" className={menuItemCls} onClick={onPicked}><Plus />New environment…</Link>
             : <button type="button" className={menuItemCls} onClick={() => { onPicked(); onNew(); }}><Plus />New environment…</button>}
         </>
       )}

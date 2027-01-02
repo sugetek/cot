@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
-import { del, get, installable, put, type Harness, type Skill } from "../lib/api";
+import { installable, type Harness, type Skill } from "../lib/api";
 import { sizeText } from "../lib/attachments";
-import { useMe } from "../lib/hooks";
+import { useShared, useUser } from "../lib/cloud";
 import { Button, Card, ConfirmModal, cx, ErrorText, Field, inputCls, textareaCls, Modal, Page, Spinner, timeAgo, useToast, LoadError, RowMenu, SectionTitle } from "../components/ui";
 
 const query = (scope: Skill["scope"], name: string) => new URLSearchParams({ scope, name }).toString();
@@ -24,14 +24,15 @@ function base64(f: File): Promise<string> {
 const validName = (n: string) => n.length <= 64 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(n);
 
 function SkillModal({ scope, skill, onClose }: { scope: Skill["scope"]; skill?: Skill; onClose: () => void }) {
+  const shared = useShared();
   const qc = useQueryClient();
   const toast = useToast();
   const [name, setName] = useState(skill?.name ?? "");
   const [description, setDescription] = useState(skill?.description ?? "");
   const [body, setBody] = useState(skill?.body ?? "");
   const save = useMutation({
-    mutationFn: () => put("/skills", { scope, name: name.trim(), description: description.trim(), body }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["skills"] }); toast(`${name.trim()} saved`); onClose(); },
+    mutationFn: () => shared.put("/skills", { scope, name: name.trim(), description: description.trim(), body }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: shared.key("skills") }); toast(`${name.trim()} saved`); onClose(); },
   });
   const badName = name.trim() !== "" && !validName(name.trim());
   return (
@@ -77,6 +78,7 @@ function SkillModal({ scope, skill, onClose }: { scope: Skill["scope"]; skill?: 
 function Group({ title, hint, scope, skills, editable, replaced, empty }: {
   title: string; hint: string; scope: Skill["scope"]; skills: Skill[]; editable: boolean; replaced?: Set<string>; empty?: string;
 }) {
+  const shared = useShared();
   const qc = useQueryClient();
   const [editing, setEditing] = useState<{ skill?: Skill } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -85,9 +87,9 @@ function Group({ title, hint, scope, skills, editable, replaced, empty }: {
   const upload = useMutation({
     mutationFn: async (f: File) => {
       if (f.size > maxZip) throw new Error(`${f.name} is larger than 10 MB. Leave out what the agent does not need.`);
-      return put<Skill>("/skills/archive", { scope, archive: await base64(f) });
+      return shared.put<Skill>("/skills/archive", { scope, archive: await base64(f) });
     },
-    onSuccess: (s) => { qc.invalidateQueries({ queryKey: ["skills"] }); toast(`${s.name} uploaded`); },
+    onSuccess: (s) => { qc.invalidateQueries({ queryKey: shared.key("skills") }); toast(`${s.name} uploaded`); },
   });
   return (
     <section>
@@ -127,7 +129,7 @@ function Group({ title, hint, scope, skills, editable, replaced, empty }: {
       {editing && <SkillModal scope={scope} skill={editing.skill} onClose={() => setEditing(null)} />}
       {removing && (
         <ConfirmModal title={`Delete ${removing}?`} action="Delete" onClose={() => setRemoving(null)}
-          run={() => del(`/skills?${query(scope, removing)}`).then(() => qc.invalidateQueries({ queryKey: ["skills"] }))}>
+          run={() => shared.del(`/skills?${query(scope, removing)}`).then(() => qc.invalidateQueries({ queryKey: shared.key("skills") }))}>
           {scope === "global" ? "Nobody's sessions get it when they next start." : "Your sessions no longer get it when they next start."}
         </ConfirmModal>
       )}
@@ -138,9 +140,10 @@ function Group({ title, hint, scope, skills, editable, replaced, empty }: {
 const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 export function SkillsPage() {
-  const me = useMe();
-  const q = useQuery({ queryKey: ["skills"], queryFn: () => get<Skill[]>("/skills") });
-  const harnesses = useQuery({ queryKey: ["harnesses"], queryFn: () => get<Harness[]>("/harnesses") });
+  const shared = useShared();
+  const me = useUser();
+  const q = useQuery({ queryKey: shared.key("skills"), queryFn: () => shared.get<Skill[]>("/skills") });
+  const harnesses = useQuery({ queryKey: shared.key("harnesses"), queryFn: () => shared.get<Harness[]>("/harnesses") });
   const admin = me.data?.role === "admin";
   const of = (scope: Skill["scope"]) => q.data!.filter((s) => s.scope === scope);
   const agents = (harnesses.data ?? []).filter((h) => h.skills_dir && installable(h)).map((h) => h.display_name);
