@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import type { AuditEvent } from "../lib/api";
 import { useShared } from "../lib/cloud";
 import { clock } from "../lib/schedule";
@@ -62,7 +62,7 @@ const kinds: Record<string, string> = { alerts: "Alerts", auth: "Credentials and
 const kindName = (k: string) => kinds[k] ?? `${k.charAt(0).toUpperCase()}${k.slice(1)}s`;
 const day = (ts: string) => new Date(ts).toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" });
 
-export function AuditPage({ up }: { up?: ReactNode }) {
+export function AuditPage() {
   const shared = useShared();
   const q = useQuery({ queryKey: shared.key("audit"), queryFn: () => shared.get<AuditEvent[]>("/audit?limit=300"), refetchInterval: 10000 });
   const [actor, setActor] = useState("");
@@ -79,7 +79,7 @@ export function AuditPage({ up }: { up?: ReactNode }) {
   }
   const th = "px-4 py-2 font-medium";
   return (
-    <Page title="Audit log" up={up} subtitle="Security-relevant actions, newest first. Entries cannot be changed or deleted."
+    <Page title="Audit log" subtitle="Security-relevant actions, newest first. Entries cannot be changed or deleted."
       actions={all.length > 0 && (
         <div className="flex gap-2">
           <select aria-label="Who" className={pillSelectCls} value={actor} onChange={(e) => setActor(e.target.value)}>

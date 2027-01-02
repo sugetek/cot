@@ -1,11 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api, del, post } from "../lib/api";
 import { hostOf, useCloud, type CloudStatus } from "../lib/cloud";
 import { Button, Card, cx, ErrorText, Field, inputCls, Page, Spinner, textLinkCls } from "../components/ui";
 
 // Settings of a local Cot: the server that its sessions can continue on.
-export function CloudPage({ up }: { up?: ReactNode }) {
+export function CloudPage() {
   const qc = useQueryClient();
   const q = useCloud();
   const [url, setURL] = useState("");
@@ -51,7 +51,7 @@ export function CloudPage({ up }: { up?: ReactNode }) {
   const linked = !!st?.url && !waiting;
   const submit = (e: FormEvent) => { e.preventDefault(); connect.mutate(url || st?.known[0] || ""); };
   return (
-    <Page title="Cloud" up={up} subtitle="Use your Cot server's sessions here, and move sessions between the two.">
+    <Page title="Cloud" subtitle="Use your Cot server's sessions here, and move sessions between the two.">
       <div className="space-y-4">
         <ErrorText error={q.error ?? failed ?? connect.error ?? disconnect.error} />
         {q.isLoading ? <Spinner /> : waiting ? (

@@ -26,7 +26,7 @@ export function useModes(agent?: string, offered?: Mode[], side?: Side): Mode[] 
   const computer = local && !there;
   return [
     { id: "ask", name: names.ask, description: "Asks before edits and commands." },
-    { id: "auto", name: auto ? names.auto : "Auto (off)", description: auto ? (judge ? `${judge} allows safe steps and asks about the rest.` : "Allows safe steps and asks about the rest.") : by?.editable === false ? "Needs a decision model from an admin." : `Needs a decision model: Settings → ${computer ? "Local sessions" : "Server"}.`, off: !auto },
+    { id: "auto", name: auto ? names.auto : "Auto (off)", description: auto ? (judge ? `${judge} allows safe steps and asks about the rest.` : "Allows safe steps and asks about the rest.") : computer ? "Not available on this computer." : by?.editable === false ? "Needs a decision model from an admin." : "Needs a decision model: Settings → Server.", off: !auto },
     { id: "yolo", name: names.yolo, description: computer ? "Allows everything, without a sandbox." : "Allows everything." },
     ...(offered?.some((m) => m.id === "plan") ? [{ id: "plan", name: names.plan, description: "Plans before it changes anything." }] : []),
   ];

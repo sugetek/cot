@@ -49,7 +49,6 @@ type AutoMode struct {
 type AutoProvider struct {
 	judge.Provider
 	CredentialName string `json:"credential_name"`
-	KeyName        string `json:"key_name"`  // the secret that can hold its key instead
 	Connected      bool   `json:"connected"` // the actor has its key
 }
 
@@ -60,20 +59,13 @@ func (s *Service) judges() []judge.Provider {
 	return judge.Providers()
 }
 
-// judgeCredential is the harness whose API key p takes. It comes from all of
-// them: a local cotd offers only the agents that run there.
-func judgeCredential(p judge.Provider) harness.Harness { return harness.Builtin()[p.Credential] }
-
-// judgeKey is the user's API key for p: the connected one, or else the secret
-// named after its variable, which is where a local cotd has keys.
+// judgeKey is the user's API key for p.
 func (s *Service) judgeKey(ctx context.Context, userID string, p judge.Provider) string {
-	if b, err := s.Runner.ReadVaultFile(ctx, userID, p.Credential, harness.TokenFile); err == nil {
-		if key := strings.TrimSpace(string(b)); key != "" {
-			return key
-		}
+	b, err := s.Runner.ReadVaultFile(ctx, userID, p.Credential, harness.TokenFile)
+	if err != nil {
+		return ""
 	}
-	env, _, _ := s.secretVars(ctx, userID, "")
-	return strings.TrimSpace(env[judgeCredential(p).TokenEnv])
+	return strings.TrimSpace(string(b))
 }
 
 // autoJudge returns who judges requests, and the key for it: that of the admin
@@ -114,8 +106,8 @@ func (s *Service) GetAutoMode(ctx context.Context, actor *store.User) (*AutoMode
 		}
 	}
 	for _, p := range s.judges() {
-		h := judgeCredential(p)
-		a := AutoProvider{Provider: p, CredentialName: h.DisplayName, KeyName: h.TokenEnv}
+		h := s.Harnesses[p.Credential]
+		a := AutoProvider{Provider: p, CredentialName: h.DisplayName}
 		if m.Editable {
 			a.Connected = s.judgeKey(ctx, actor.ID, p) != ""
 		}
@@ -160,7 +152,7 @@ func (s *Service) SetAutoMode(ctx context.Context, actor *store.User, provider s
 
 func (s *Service) autoOff(h harness.Harness) string {
 	if s.Folders != nil { // the user's own computer
-		return h.DisplayName + " needs a decision model for Auto mode. Choose one under Settings → Local sessions"
+		return h.DisplayName + " has no Auto mode on this computer"
 	}
 	return h.DisplayName + " needs a decision model for Auto mode. An admin can choose one under Settings → Server"
 }

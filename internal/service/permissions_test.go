@@ -349,27 +349,6 @@ func TestDecisionModelAdmin(t *testing.T) {
 	}
 }
 
-// On the user's own computer the key is a secret, and the agents that the
-// provider's credential belongs to are not offered.
-func TestDecisionModelLocal(t *testing.T) {
-	e, _ := autoEnv(t)
-	ctx := context.Background()
-	e.svc.Harnesses = LocalHarnesses(e.svc.Harnesses)
-	m, err := e.svc.GetAutoMode(ctx, e.admin)
-	if err != nil || len(m.Providers) != 1 {
-		t.Fatalf("auto mode: %+v %v", m, err)
-	}
-	if p := m.Providers[0]; p.CredentialName != "Gemini API key" || p.KeyName != "GEMINI_API_KEY" || p.Connected {
-		t.Fatalf("before the key is there: %+v", p)
-	}
-	if _, err := e.svc.SetSecret(ctx, e.admin, SecretReq{Scope: store.SecretPersonal, Name: "GEMINI_API_KEY", Value: "gemini-key-1234"}); err != nil {
-		t.Fatal(err)
-	}
-	if m, err := e.svc.SetAutoMode(ctx, e.admin, "fake"); err != nil || !m.Available || !m.Providers[0].Connected {
-		t.Fatalf("with the key: %+v %v", m, err)
-	}
-}
-
 // A cot-agent from before v0.8.0 reads only mode_id. It stays in a sandbox
 // until that is paused, and passed an empty mode on to the agent.
 func TestModeReqForOldAgents(t *testing.T) {

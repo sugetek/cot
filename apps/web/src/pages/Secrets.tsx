@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { Secret, Environment } from "../lib/api";
 import { useShared, useUser } from "../lib/cloud";
 import { Button, Card, ConfirmModal, cx, ErrorText, Field, inputCls, textareaCls, Modal, Page, Spinner, timeAgo, useToast, LoadError, RowMenu, SectionTitle } from "../components/ui";
@@ -86,7 +86,7 @@ function Group({ title, hint, at, secrets, editable, id, bare }: { title: string
   );
 }
 
-export function SecretsPage({ up }: { up?: ReactNode }) {
+export function SecretsPage() {
   const shared = useShared();
   const me = useUser();
   const q = useQuery({ queryKey: shared.key("secrets"), queryFn: () => shared.get<Secret[]>("/secrets") });
@@ -100,7 +100,7 @@ export function SecretsPage({ up }: { up?: ReactNode }) {
   }, [q.data, hash]);
   const of = (scope: Secret["scope"], environment = "") => q.data!.filter((s) => s.scope === scope && (s.environment ?? "") === environment);
   return (
-    <Page title="Secrets" up={up} subtitle="Environment variables for sessions, such as API keys and database passwords.">
+    <Page title="Secrets" subtitle="Environment variables for sessions, such as API keys and database passwords.">
       <div className="space-y-6">
         {q.isLoading && <Spinner />}
         <LoadError what="The secrets" error={q.error ?? envs.error} retry={() => Promise.all([q.refetch(), envs.refetch()])} />

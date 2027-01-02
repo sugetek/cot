@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent } from "react";
 import type { MCPServer, NameValue } from "../lib/api";
 import { useShared, useUser } from "../lib/cloud";
 import { Button, Card, ConfirmModal, cx, ErrorText, Field, inputCls, textareaCls, Modal, Page, Spinner, timeAgo, useToast, LoadError, RowMenu, SectionTitle } from "../components/ui";
@@ -202,14 +202,14 @@ function Group({ title, hint, scope, servers, editable, replaced, empty }: {
   );
 }
 
-export function McpServersPage({ up }: { up?: ReactNode }) {
+export function McpServersPage() {
   const shared = useShared();
   const me = useUser();
   const q = useQuery({ queryKey: shared.key("mcp-servers"), queryFn: () => shared.get<MCPServer[]>("/mcp-servers") });
   const admin = me.data?.role === "admin";
   const of = (scope: Scope) => q.data!.filter((s) => s.scope === scope);
   return (
-    <Page title="MCP servers" up={up} subtitle={<>
+    <Page title="MCP servers" subtitle={<>
       Tools for the agent from other services, such as your issue tracker.
     </>}>
       <div className="space-y-6">

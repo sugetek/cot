@@ -3,11 +3,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, NavLink, useParams } from "react-router";
 import { notifications, syncPush, type NotifyChoice } from "../lib/alerts";
 import { devUser, type AutoMode, type GitHubAppStatus } from "../lib/api";
-import { hostOf, SideContext, thisComputer, useCloud, useCloudTrouble, useLinked, useLocal, useShared, useUser } from "../lib/cloud";
+import { SideContext, useCloud, useLinked, useLocal, useShared, useUser } from "../lib/cloud";
 import { useUIConfig } from "../lib/hooks";
 import { useAutoMode } from "../lib/modes";
 import { setThemeChoice, themeChoice, type ThemeChoice } from "../lib/theme";
-import { Button, Card, cx, ErrorText, inputCls, Kbd, Modal, Page, pillSelectCls, SectionTitle, Spinner, useToast, textLinkCls, upLinkCls } from "../components/ui";
+import { Button, Card, cx, ErrorText, inputCls, Kbd, Modal, Page, pillSelectCls, SectionTitle, Spinner, useToast, textLinkCls } from "../components/ui";
 import { runCommand, shortcuts } from "../lib/keys";
 import { usePhone } from "../phone/layout";
 import { AuditPage } from "./Audit";
@@ -40,7 +40,6 @@ const icon = (d: ReactNode) => (
 const icons: Record<string, ReactNode> = {
   general: icon(<><path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" /><circle cx="10" cy="4.5" r="1.5" /><circle cx="6" cy="11.5" r="1.5" /></>),
   cloud: icon(<path d="M4.5 12.5a2.8 2.8 0 0 1-.3-5.6 4 4 0 0 1 7.7.6 2.5 2.5 0 0 1 0 5z" />),
-  local: icon(<><rect x="3" y="3.5" width="10" height="7" rx="1" /><path d="M1.5 12.8h13" /></>),
   credentials: icon(<><circle cx="5.5" cy="10.5" r="3" /><path d="M7.6 8.4 13.5 2.5M11.5 4.5l1.5 1.5M10 6l1.2 1.2" /></>),
   secrets: icon(<><rect x="3" y="7" width="10" height="7" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></>),
   memory: icon(<path d="M4 2.5h8v11L8 10.8 4 13.5z" />),
@@ -84,16 +83,8 @@ function serverSections(admin: boolean): Group[] {
   ];
 }
 
-// What only the user's own computer has. There are no sandboxes, and agents
-// use the logins and skills they have there.
-const computerSections: { items: Section[] } = { items: [
-  { id: "cloud", label: "Cloud", page: () => <CloudPage up={<UpToGeneral />} /> },
-  { id: "local", label: "Local sessions", page: () => <LocalSettings /> },
-] };
-const ofComputer = (id?: string) => computerSections.items.some((s) => s.id === id);
-
 // On the user's own computer, the settings are those of the connected server.
-// What only the computer has is then reached from General.
+// The connection itself is then only for the links to it and the command palette.
 // loading is only until the first answer, or none: the open page asks again.
 function useSections(): { groups: Group[]; hidden: Section[]; linked: boolean; loading: boolean } {
   const local = useLocal();
@@ -101,8 +92,9 @@ function useSections(): { groups: Group[]; hidden: Section[]; linked: boolean; l
   const cloud = useCloud();
   const user = useUser(linked ? "cloud" : "here");
   const server = serverSections(user.data?.role === "admin");
-  const groups = !local || linked ? server : [{ items: [server[0].items[0], ...computerSections.items] }];
-  return { groups, hidden: local && linked ? computerSections.items : [], linked, loading: local && (!cloud.isFetched || !user.isFetched) };
+  const connection: Section = { id: "cloud", label: "Cloud", page: () => <CloudPage /> };
+  const groups = !local || linked ? server : [{ items: [server[0].items[0], connection] }];
+  return { groups, hidden: local && linked ? [connection] : [], linked, loading: local && (!cloud.isFetched || !user.isFetched) };
 }
 
 const named = (groups: Group[]) => groups.flatMap((g) => g.items.map(({ id, label }) => ({ id, label, group: g.title })));
@@ -112,14 +104,6 @@ export const useSettingsSections = () => named(useSections().groups);
 export function useAllSettings() {
   const { groups, hidden } = useSections();
   return named([...groups, { items: hidden }]);
-}
-
-// Where a text that names "Settings → …" leads: in a session of this computer,
-// its secrets are not the server's.
-export function useSettingsTo() {
-  const { cloud } = useShared();
-  const local = useLocal();
-  return (name: string) => (name === "Local sessions" ? settingsLink("local") : local && !cloud && name === "Secrets" ? localLink("secrets") : settingsLink(name.toLowerCase()));
 }
 
 function BackIcon() {
@@ -161,9 +145,9 @@ export function SettingsPage() {
   if (ui.isLoading) return null;
   const s = [...groups.flatMap((g) => g.items), ...hidden].find((s) => s.id === id);
   // Until the server has answered, its sections may not all be known.
-  if (loading && !ofComputer(id)) return <div className="p-7"><Spinner /></div>;
+  if (loading && id !== "cloud") return <div className="p-7"><Spinner /></div>;
   if (!s) return <Navigate to={settingsLink("general")} replace />;
-  return <SideContext.Provider key={s.id} value={linked && !ofComputer(id) ? "cloud" : "here"}>{s.page()}</SideContext.Provider>;
+  return <SideContext.Provider key={s.id} value={linked && id !== "cloud" ? "cloud" : "here"}>{s.page()}</SideContext.Provider>;
 }
 
 // One setting: what it is on the left, its control on the right.
@@ -186,7 +170,6 @@ function AutoModeRow() {
   const qc = useQueryClient();
   const toast = useToast();
   const shared = useShared();
-  const local = useLocal() && !shared.cloud;
   const auto = useAutoMode();
   const save = useMutation({
     mutationFn: (provider: string) => shared.put<AutoMode>("/auto-mode", { provider }),
@@ -195,14 +178,12 @@ function AutoModeRow() {
   });
   if (!auto?.editable) return null;
   const chosen = auto.providers.find((p) => p.id === auto.provider);
-  // Of the agents that run on this computer, only some Claude models need it.
-  const what = local ? "For Claude models that lack an Auto mode." : "Gives Grok Build, Antigravity and OpenCode Auto mode.";
+  const what = "Gives Grok Build, Antigravity and OpenCode Auto mode.";
   const lacking = auto.set_by ? undefined : auto.providers.find((p) => !p.connected && (p === chosen || !auto.providers.some((x) => x.connected)));
-  const add = lacking && (local ? <Link className={textLinkCls} to={localLink("secrets")}>Save it as {lacking.key_name}</Link> : <Link className={textLinkCls} to={settingsLink("credentials")}>Add it</Link>);
+  const add = lacking && <Link className={textLinkCls} to={settingsLink("credentials")}>Add it</Link>;
   return (
     <Row label="Decision model" hint={lacking ? <>{what} Needs your {lacking.credential_name}. {add}</>
       : chosen && !auto.available ? `${auto.set_by}'s ${chosen.credential_name} no longer works for this. Turn it off, then on with yours.`
-      : local ? `${what} Sees messages and commands.`
       : `For everyone, with ${chosen && auto.set_by ? `${auto.set_by}'s` : "your"} ${(chosen ?? auto.providers[0])?.credential_name}. Sees messages and commands.`}>
       <select aria-label="Decision model" className={pillSelectCls} disabled={save.isPending} value={save.isPending ? save.variables : auto.provider} onChange={(e) => save.mutate(e.target.value)}>
         <option value="">Off</option>
@@ -369,39 +350,9 @@ function ServerSettings() {
   );
 }
 
-// With a server connected, General is the way to the computer's own pages.
-function UpToGeneral() {
-  return useLinked() ? <Link to={settingsLink("general")} className={upLinkCls}>General</Link> : null;
-}
-
-// Settings of the sessions that run on this computer.
-const localPages: Record<string, { label: string; hint: string; page: (up: ReactNode) => ReactNode }> = {
-  secrets: { label: "Secrets", hint: "Environment variables, such as API keys.", page: (up) => <SecretsPage up={up} /> },
-  mcp: { label: "MCP servers", hint: "Tools for the agent from other services.", page: (up) => <McpServersPage up={up} /> },
-  audit: { label: "Audit log", hint: "Security-relevant actions on this computer.", page: (up) => <AuditPage up={up} /> },
-};
-const localLink = (page: string) => `${settingsLink("local")}/${page}`;
-
-function LocalSettings() {
-  const page = localPages[useParams().item ?? ""];
-  if (page) return <>{page.page(<Link to={settingsLink("local")} className={upLinkCls}>Local sessions</Link>)}</>;
-  return (
-    <Page title="Local sessions" up={<UpToGeneral />} subtitle="Sessions that work in folders of this computer.">
-      <Card className="divide-y divide-line">
-        <AutoModeRow />
-        {Object.entries(localPages).map(([id, p]) => (
-          <Row key={id} label={p.label} hint={p.hint}><Link className={cx(textLinkCls, "text-label")} aria-label={`Open ${p.label}`} to={localLink(id)}>Open</Link></Row>
-        ))}
-        <RunningRow />
-      </Card>
-    </Page>
-  );
-}
-
 export function GeneralSettings() {
   const shared = useShared();
   const u = useUser().data;
-  const trouble = useCloudTrouble();
   const local = useLocal();
   const phone = usePhone();
   const dev = useUIConfig().data?.dev;
@@ -419,15 +370,6 @@ export function GeneralSettings() {
             <Button size="sm" onClick={() => runCommand("help")}>Show all</Button>
           </Row>}
         </Card>
-        {shared.cloud && (
-          <section>
-            <SectionTitle>{thisComputer}</SectionTitle>
-            <Card className="divide-y divide-line">
-              <Row label="Cloud" hint={trouble ? <span className="text-warning-text">{trouble}</span> : "The server you are connected to."}><Link className={cx(textLinkCls, "text-label")} to={settingsLink("cloud")}>{hostOf(shared.page("") ?? "")}</Link></Row>
-              <Row label="Local sessions" hint="Secrets and MCP servers for sessions on this computer."><Link className={cx(textLinkCls, "text-label")} aria-label="Open Local sessions" to={settingsLink("local")}>Open</Link></Row>
-            </Card>
-          </section>
-        )}
         {u && (
           <section>
             <SectionTitle>Account</SectionTitle>
@@ -438,7 +380,7 @@ export function GeneralSettings() {
               <Row label="Git identity" hint={hasGit ? "Commits in your sessions use it." : botGit ? "Uses the GitHub App bot." : "Connect GitHub to set the name on your commits."}>
                 <span className="text-ink-soft">{hasGit ? `${u.git_name ?? ""} ${u.git_email ? `<${u.git_email}>` : ""}`.trim() : botGit ?? "Not set"}</span>
               </Row>
-              {(!local || shared.cloud) && <RunningRow />}
+              <RunningRow />
               {u.signed_in && !shared.cloud && (
                 <Row label="Sign out" hint="Only in this browser; your sessions keep running.">
                   <Button size="sm" onClick={() => signOut()}>Sign out</Button>
