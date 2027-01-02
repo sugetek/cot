@@ -55,7 +55,7 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "mcp" {
 		// cot's own MCP server, which the harness starts as the session's user.
-		if err := agentd.ServeMCP(os.Stdin, os.Stdout, os.Getenv("COT_AGENT_ADDR"), os.Getenv("COT_TOOL_TOKEN"), version, os.Getenv("COT_TOOL_MEMORY") != "", os.Getenv("COT_TOOL_PROJECT"), os.Getenv("COT_TOOL_FOLLOW") != ""); err != nil {
+		if err := agentd.ServeMCP(os.Stdin, os.Stdout, version, os.Getenv); err != nil {
 			log.Fatal(err)
 		}
 		return

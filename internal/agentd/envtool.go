@@ -15,9 +15,9 @@ import (
 )
 
 // cot's own MCP server lets the agent read its session's environment and
-// propose changes to it. The harness runs it as `cot-agent mcp`, as the
-// session's user; it calls back into this agent with a token of the session.
-// That token only reads the environment and asks: cotd applies a change
+// propose changes to it. The harness runs it as `cot-agent mcp` (`cotd mcp` in
+// local mode), as the session's user; it calls back into this agent with a token
+// of the session. That token only reads the environment and asks: cotd applies a change
 // after the user approves it in the web UI, and only if they may edit it. It
 // also reaches the user's memory (memtool.go), the session's project
 // (projecttool.go) and the pull requests it follows (followtool.go), which cotd
@@ -29,7 +29,7 @@ const ToolServerName = "cot"
 const maxProposal = 256 << 10
 
 // toolServer returns cot's MCP server for a session.
-func (m *Manager) toolServer(token string, memory bool, project string, follow bool) proto.MCPServer {
+func (m *Manager) toolServer(token string, environment, memory bool, project string, follow bool) proto.MCPServer {
 	cmd := m.ToolCommand
 	if len(cmd) == 0 {
 		cmd = []string{"/usr/local/bin/cot-agent", "mcp"}
@@ -39,6 +39,11 @@ func (m *Manager) toolServer(token string, memory bool, project string, follow b
 		addr = "127.0.0.1:7701"
 	}
 	env := []proto.NameValue{{Name: "COT_AGENT_ADDR", Value: addr}, {Name: "COT_TOOL_TOKEN", Value: token}}
+	// Said as a "no", so that the server of a newer cot-agent under an older
+	// agent keeps the tools.
+	if !environment {
+		env = append(env, proto.NameValue{Name: "COT_TOOL_NO_ENVIRONMENT", Value: "1"})
+	}
 	if memory {
 		env = append(env, proto.NameValue{Name: "COT_TOOL_MEMORY", Value: "1"})
 	}
@@ -62,7 +67,7 @@ func (m *Manager) withTools(s *Session, req *proto.StartSessionReq) {
 	_, _ = rand.Read(b)
 	s.env, s.toolToken = req.Environment, hex.EncodeToString(b)
 	s.calls, s.memory, s.project, s.follow = map[string]chan proto.ToolAnswer{}, req.Memory, req.Project, req.Follow
-	out := []proto.MCPServer{m.toolServer(s.toolToken, req.Memory, req.Project, req.Follow)}
+	out := []proto.MCPServer{m.toolServer(s.toolToken, req.Environment != nil, req.Memory, req.Project, req.Follow)}
 	for _, x := range req.MCPServers {
 		if x.Name != ToolServerName {
 			out = append(out, x)
@@ -149,7 +154,15 @@ func (s *Session) ProposeEnvironment(ctx context.Context, c proto.EnvironmentCha
 	return "The user rejected the change. Nothing changed; ask them what they want instead.", nil
 }
 
-// toolRoutes serve cot's MCP server, `cot-agent mcp`, with a session's tool token.
+// ToolHandler serves only what cot's MCP server calls, for a listener that
+// must not reach the rest of the agent's API.
+func (s *Server) ToolHandler() http.Handler {
+	mux := http.NewServeMux()
+	s.toolRoutes(mux)
+	return mux
+}
+
+// toolRoutes serve cot's MCP server with a session's tool token.
 func (s *Server) toolRoutes(mux *http.ServeMux) {
 	session := func(h func(http.ResponseWriter, *http.Request, *Session)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {

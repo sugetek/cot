@@ -1,8 +1,9 @@
 // Package host is the runner of a local cotd (cotd --local). It has no
 // sandboxes: each instance is a folder of this machine, and agents, commands
 // and terminals run in it directly, as the user who runs cotd and with that
-// user's own logins. The agent runtime (package agentd) runs inside cotd and
-// is reachable from nowhere else.
+// user's own logins. The agent runtime (package agentd) runs inside cotd. Only
+// its tool routes, for cot's own MCP server, listen on loopback; the rest is
+// reachable from nowhere else.
 package host
 
 import (
@@ -78,6 +79,7 @@ type instance struct {
 	mgr    *agentd.Manager
 	srv    *http.Server
 	ln     *pipeListener
+	tools  *http.Server // cot's own MCP server calls it over loopback
 }
 
 func (r *Runner) path(ref string) (string, error) {
@@ -133,15 +135,32 @@ func (r *Runner) StartSandbox(_ context.Context, ref, _ string, _ []harness.Harn
 	if r.open[ref] != nil {
 		return nil
 	}
+	// cotd itself serves as cot's MCP server (`cotd mcp`): there is no
+	// cot-agent here.
+	exe, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("cannot find the program of Cot: %w; start Cot again", err)
+	}
 	mgr, err := agentd.NewManager(filepath.Join(r.Dir, ref, "events"))
 	if err != nil {
 		return err
 	}
 	mgr.Prepare = r.prepare
 	mgr.Files = filepath.Join(r.Dir, ref, "files")
+	// The MCP server is a process of the agent's, so it needs a real socket.
+	// Every user of this machine can connect: only the tool routes are there,
+	// and they take the random token of a session.
+	tcp, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return fmt.Errorf("cannot listen for the tools of the agent: %w", err)
+	}
+	mgr.ToolAddr, mgr.ToolCommand = tcp.Addr().String(), []string{exe, "mcp"}
+	srv := &agentd.Server{Manager: mgr, Token: s.Token}
 	i := &instance{folder: s.Folder, mgr: mgr, ln: newPipeListener()}
-	i.srv = &http.Server{Handler: (&agentd.Server{Manager: mgr, Token: s.Token}).Handler(), ReadHeaderTimeout: 10 * time.Second}
+	i.srv = &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	i.tools = &http.Server{Handler: srv.ToolHandler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = i.srv.Serve(i.ln) }()
+	go func() { _ = i.tools.Serve(tcp) }()
 	if r.open == nil {
 		r.open = map[string]*instance{}
 	}
@@ -417,7 +436,7 @@ func (r *Runner) Stop(_ context.Context, ref string) error {
 		return err
 	}
 	i.mgr.StopAll()
-	return i.srv.Close()
+	return errors.Join(i.tools.Close(), i.srv.Close())
 }
 
 func (r *Runner) Start(ctx context.Context, ref string) error {

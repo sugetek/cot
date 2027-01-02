@@ -16,7 +16,11 @@ import (
 
 const mcpInstructions = `Cot runs this session in a sandbox made from an environment. Its setup script runs as root on a fresh Debian image when a session first needs the environment, and its result is cached. Its startup script runs once in each new session, and not when a paused one resumes. Its network access is open or limited to an allowlist of hosts. To install tools or let the sandbox reach a host for good, read the environment with get_environment and propose a change with propose_environment_change: the user approves it in Cot.`
 
-var mcpTools = []map[string]any{
+// localInstructions open the instructions of a session without an environment,
+// such as one in a folder of the user's computer.
+const localInstructions = `Cot runs this session.`
+
+var environmentTools = []map[string]any{
 	{
 		"name":        "get_environment",
 		"description": "Read the environment of this session: its setup script, startup script and network access, and whether the user may change it.",
@@ -44,21 +48,25 @@ var mcpTools = []map[string]any{
 	},
 }
 
-// ServeMCP serves cot's MCP server on r and w (`cot-agent mcp`). It asks the
-// agent at addr, as the session that token belongs to. memory adds the tools
-// for the user's memory, project those of its role in a project, and follow the
-// one for pull requests.
-func ServeMCP(r io.Reader, w io.Writer, addr, token, version string, memory bool, project string, follow bool) error {
-	instructions, tools := mcpInstructions, mcpTools
-	if memory {
-		instructions += " " + memoryInstructions
-		tools = append(tools[:len(tools):len(tools)], memoryToolsFor(project)...)
+// ServeMCP serves cot's MCP server on r and w (`cot-agent mcp` and `cotd
+// mcp`). The variables that toolServer sets, read with getenv, say which agent
+// to ask, as which session, and which tools it has: those of its environment,
+// of the user's memory, of its role in a project, and for pull requests.
+func ServeMCP(r io.Reader, w io.Writer, version string, getenv func(string) string) error {
+	addr, token := getenv("COT_AGENT_ADDR"), getenv("COT_TOOL_TOKEN")
+	instructions, tools := mcpInstructions, environmentTools
+	if getenv("COT_TOOL_NO_ENVIRONMENT") != "" {
+		instructions, tools = localInstructions, []map[string]any{}
 	}
-	if project != "" {
+	if getenv("COT_TOOL_MEMORY") != "" {
+		instructions += " " + memoryInstructions
+		tools = append(tools[:len(tools):len(tools)], memoryToolsFor(getenv("COT_TOOL_PROJECT"))...)
+	}
+	if project := getenv("COT_TOOL_PROJECT"); project != "" {
 		instructions += " " + projectInstructions
 		tools = append(tools[:len(tools):len(tools)], projectTools(project)...)
 	}
-	if follow {
+	if getenv("COT_TOOL_FOLLOW") != "" {
 		instructions += " " + followInstructions
 		tools = append(tools[:len(tools):len(tools)], followTools...)
 	}
