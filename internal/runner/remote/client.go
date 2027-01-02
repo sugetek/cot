@@ -53,6 +53,12 @@ func NewClient(name, addr, secret string, dial Dialer) *Client {
 
 func (c *Client) url(path string) string { return "http://" + c.Addr + path }
 
+// unreachableError is a runner.ErrUnreachable that reads as its cause.
+type unreachableError struct{ error }
+
+func (e unreachableError) Is(target error) bool { return target == runner.ErrUnreachable }
+func (e unreachableError) Unwrap() error        { return e.error }
+
 func (c *Client) unreachable(err error) error {
 	why := "check that the machine is on, in the tailnet, and running cot-runner (systemctl status cot-runner)"
 	var ue *url.Error
@@ -62,7 +68,7 @@ func (c *Client) unreachable(err error) error {
 	if errors.Is(err, syscall.ECONNREFUSED) {
 		why = "nothing listens at " + c.Addr + "; start cot-runner there (systemctl start cot-runner)"
 	}
-	return fmt.Errorf("cannot reach runner %s: %s: %w", c.Name, why, err)
+	return unreachableError{fmt.Errorf("cannot reach runner %s: %s: %w", c.Name, why, err)}
 }
 
 // call runs method with args and decodes its results into outs.
