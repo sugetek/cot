@@ -116,10 +116,6 @@ check "bob adds his own" test "$(mcp bob '{"scope":"personal","name":"e2e-bob","
 section "browser as alice: start an echo session, approval, terminal"
 if browse create; then ok "UI flow as alice"; else bad "UI flow as alice"; fi
 if browse phone; then ok "the phone layout: start, approve, switch the mode, look around, delete"; else bad "the phone layout: start, approve, switch the mode, look around, delete"; fi
-check "alice connects a Gemini key" bash -c "echo $GMKEY | runuser -u alice -- cot auth set-token gemini"
-if browse auto; then ok "Auto mode allows what is safe and asks about the rest"; else bad "Auto mode allows what is safe and asks about the rest"; fi
-runuser -u alice -- cot auth rm gemini >/dev/null
-check "without the key, Auto mode is off" bash -c "runuser -u alice -- curl -s http://$WEB/api/v1/auto-mode | grep -q '\"available\": *false'"
 if browse memory; then ok "memory: what the user and the agent wrote reaches the next session"; else bad "memory: what the user and the agent wrote reaches the next session"; fi
 
 section "a project, and sharing it"
@@ -354,6 +350,13 @@ http_is "alice deletes its session" 200 alice -X DELETE -H 'X-Cot-Request: 1' "h
 if browse learning; then ok "what Cot learned shows in the session and in the settings"; else bad "what Cot learned shows in the session and in the settings"; fi
 if browse paused; then ok "paused session resumes, then is deleted"; else bad "paused session resumes, then is deleted"; fi
 check "deleting the session removed its sandbox" bash -c "! incus info $REF"
+
+# After the other sessions: a changed key restarts the user's idle agents.
+section "Auto mode, with a fake Gemini"
+check "alice connects a Gemini key" bash -c "echo $GMKEY | runuser -u alice -- cot auth set-token gemini"
+if browse auto; then ok "Auto mode allows what is safe and asks about the rest"; else bad "Auto mode allows what is safe and asks about the rest"; fi
+runuser -u alice -- cot auth rm gemini >/dev/null
+check "without the key, Auto mode is off" bash -c "runuser -u alice -- curl -s http://$WEB/api/v1/auto-mode | grep -q '\"available\": *false'"
 
 section "secrets and the startup script"
 write() { local u=$1 m=$2 p=$3; shift 3; runuser -u "$u" -- curl -s -o /dev/null -w '%{http_code}' -X "$m" -H 'X-Cot-Request: 1' "http://$WEB/api/v1/$p" "$@"; }
