@@ -83,6 +83,10 @@ func migrated(ctx context.Context, s *Store) (*Store, error) {
 // Close closes the database.
 func (s *Store) Close() error { return s.db.Close() }
 
+// Connections is the number of open connections to the database. After Close,
+// those still in use close once their work is done.
+func (s *Store) Connections() int { return s.db.Stats().OpenConnections }
+
 // migrateLock is the advisory lock of a cotd that migrates ("cot" in ASCII).
 const migrateLock = 0x636f74
 
