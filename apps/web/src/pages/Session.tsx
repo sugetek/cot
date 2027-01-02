@@ -407,7 +407,7 @@ function SessionRow({ s }: { s: Session }) {
   return (
     <NavLink
       to={`/sessions/${s.id}`} aria-label={rowLabel(s, age)} title={[title, ...(step ? [step] : []), ...(why ? [why] : []), ...repos, ...(s.folder && !s.moved ? [s.folder] : [])].join("\n")}
-      className={({ isActive }) => cx("block rounded-control px-2 py-2 transition-colors duration-150", isActive ? "rim bg-selected" : "hover:bg-fill")}
+      className={({ isActive }) => cx("block rounded-control px-2 py-2 transition-colors duration-150", isActive ? "bg-selected" : "hover:bg-fill")}
     >
       {({ isActive }) => {
         const done = s.unread && !isActive;

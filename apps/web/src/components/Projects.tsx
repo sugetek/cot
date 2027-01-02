@@ -62,7 +62,7 @@ function ThreadRow({ p, t, open }: { p: Project; t: ProjectThread; open?: boolea
   const note = t.why || (pr ? `${shortRepo(pr.repo)} #${pr.number}` : t.repos?.map(shortRepo).join(", "));
   return (
     <Link {...threadLink(phone, p.id, t.id)} aria-label={rowLabel(t)} title={[t.title, note].filter(Boolean).join("\n")} data-testid="thread-row"
-      className={cx("flex items-start gap-2.5 rounded-control px-2 py-1.5 transition-colors duration-150 hover:bg-fill phone:min-h-16 phone:items-center phone:gap-3 phone:rounded-none phone:px-4", open && "rim bg-selected")}>
+      className={cx("flex items-start gap-2.5 rounded-control px-2 py-1.5 transition-colors duration-150 hover:bg-fill phone:min-h-16 phone:items-center phone:gap-3 phone:rounded-none phone:px-4", open && "bg-selected")}>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-body phone:text-title phone:font-normal!">{t.title || "New thread"}</span>
         {note && <span className={cx("block truncate text-caption", t.group === "needs" ? "text-warning-text" : "text-ink-soft")}>{note}</span>}

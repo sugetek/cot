@@ -103,7 +103,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
   const now = line && nowText(c);
   return (
     <div data-thread={id} data-testid={float ? "floating-chat" : mini ? "thread-chat" : undefined} data-chat={float}
-      className={cx("flex flex-col", !float ? "h-full" : "pointer-events-auto relative w-[min(40rem,calc(100%-1.5rem))]", float === "card" && "glass glass-float mb-2.5 h-[min(38rem,calc(100%-4rem))]")}
+      className={cx("flex flex-col", !float ? "h-full" : "pointer-events-auto relative w-[min(40rem,calc(100%-1.5rem))]", float === "card" && "box box-float mb-2.5 h-[min(38rem,calc(100%-4rem))]")}
       onKeyDown={(e) => {
         // A menu or the suggestions in it take the key first.
         if (float !== "card" || e.key !== "Escape" || e.defaultPrevented) return;
@@ -154,7 +154,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
 
       {/* An empty conversation says by itself that it loads. */}
       {(pendingPerm || (offline && !lost && (loaded || conn === "error"))) && (
-        <div ref={asks} className={cx("mx-auto w-full max-w-3xl pt-1", line ? "*:data-[testid=permission]:glass-float" : narrow ? "px-3" : "px-5")}>
+        <div ref={asks} className={cx("mx-auto w-full max-w-3xl pt-1", !line && (narrow ? "px-3" : "px-5"))}>
           {offline && !lost && (
             <p className={cx("flex items-center gap-1.5 text-caption text-ink-soft", line ? cx(floatCls, "w-fit rounded-control! px-2.5 py-1") : "pb-2")}>
               {conn === "error" ? "This session no longer exists." : <><Spinner className="size-3" /> Reconnecting…</>}
@@ -170,7 +170,6 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
         commands={st.commands}
         queue={queue}
         onStop={stop}
-        asks={!!pendingPerm}
         above={above}
         lost={!!lost}
         broken={broken}

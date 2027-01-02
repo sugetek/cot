@@ -80,7 +80,7 @@ export function Approval({ id, item, onAnswer, busy, planShown, onShowPlan, larg
   useShortcut("deny", by(deny), !busy && !notMine && !!deny);
 
   return (
-    <div role="group" aria-label="Approval needed" className="glass p-3" data-testid="permission">
+    <div role="group" aria-label="Approval needed" className="box p-3" data-testid="permission">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         {!large && <Badge status="waiting_permission">Needs approval</Badge>}
         {command !== undefined ? <span className="min-w-0">{typeof raw?.description === "string" && raw.description ? raw.description : "Run this command"}</span>

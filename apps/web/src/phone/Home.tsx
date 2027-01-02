@@ -107,7 +107,7 @@ export function Home() {
         })}
       </div>
       <div className="shrink-0 px-3 pt-1 pb-2.5">
-        <button type="button" aria-label="Start a new session" aria-haspopup="dialog" className="glass flex w-full items-center p-1 text-left" onClick={() => setSheet("new")}>
+        <button type="button" aria-label="Start a new session" aria-haspopup="dialog" className="box flex w-full items-center p-1 text-left" onClick={() => setSheet("new")}>
           <span className={iconCls}><PlusIcon /></span>
           <span className={cx("min-w-0 flex-1 truncate px-1 text-prose", !n.prompt && "text-ink-soft")}>{n.prompt || "Start a new session"}</span>
           <span aria-hidden className={cx(sendCls, !n.prompt && "bg-fill-hover! text-ink-soft!")}><SendIcon /></span>

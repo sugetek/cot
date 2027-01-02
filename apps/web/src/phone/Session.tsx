@@ -143,7 +143,7 @@ export function View({ s, project }: { s: Session; project?: ProjectParts }) {
             </div>
           )}
           {s.moved ? <MovedBar s={s} /> : (
-            <Composer id={id} status={status} running={running} commands={c.st.commands} queue={c.queue} onStop={() => c.cancel.mutate()} stopping={c.cancel.isPending} asks={!!pendingPerm} lost={!!c.lost} broken={broken} placeholder={project && "Message the project"}>
+            <Composer id={id} status={status} running={running} commands={c.st.commands} queue={c.queue} onStop={() => c.cancel.mutate()} stopping={c.cancel.isPending} lost={!!c.lost} broken={broken} placeholder={project && "Message the project"}>
               {!s.member && <><Divider /><AgentRows c={c} /><ModeRow {...c.options} /></>}
             </Composer>
           )}
@@ -187,7 +187,7 @@ export function View({ s, project }: { s: Session; project?: ProjectParts }) {
   );
 }
 
-const chipCls = "glass glass-float flex h-11 shrink-0 items-center gap-2 rounded-tile! px-3.5 text-label font-normal whitespace-nowrap active:bg-fill-hover disabled:opacity-60";
+const chipCls = "box box-float flex h-11 shrink-0 items-center gap-2 rounded-tile! px-3.5 text-label font-normal whitespace-nowrap active:bg-fill-hover disabled:opacity-60";
 
 // What to do with the work now that the agent rests, out of the way while a
 // message is written.

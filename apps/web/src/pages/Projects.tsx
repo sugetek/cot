@@ -15,7 +15,7 @@ import { projectNote, useHasProjects, useProject, useProjectActions, useProjectF
 import { useSeen, useSessions } from "../lib/sessions";
 import { below } from "../phone/Bar";
 
-const newLinkCls = "inline-flex h-8 phone:h-11 items-center gloss rounded-control bg-action px-3 text-label text-on-action transition-opacity duration-150 hover:opacity-90";
+const newLinkCls = "inline-flex h-8 phone:h-11 items-center rounded-control bg-action px-3 text-label text-on-action transition-opacity duration-150 hover:opacity-90";
 
 // ---------------------------------------------------------------------------
 // In the sidebar
@@ -48,7 +48,7 @@ function ProjectRow({ p, within }: { p: Project; within: boolean }) {
   const note = projectNote(p);
   return (
     <NavLink to={`/projects/${p.id}`} aria-label={[p.name, note].filter(Boolean).join(", ")} title={[p.name, note].filter(Boolean).join("\n")}
-      className={({ isActive }) => cx("flex h-8 items-center gap-2 rounded-control px-2 transition-colors duration-150", isActive || within ? "rim bg-selected" : "hover:bg-fill", p.state === "paused" && "text-ink-soft")}>
+      className={({ isActive }) => cx("flex h-8 items-center gap-2 rounded-control px-2 transition-colors duration-150", isActive || within ? "bg-selected" : "hover:bg-fill", p.state === "paused" && "text-ink-soft")}>
       <ProjectIcon />
       <span className={cx("min-w-0 flex-1 truncate", p.unread && "font-medium")}>{p.name}</span>
       {p.state === "paused" ? <span className="text-caption text-ink-soft">Paused</span> : <ProjectMark p={p} />}
@@ -203,7 +203,7 @@ function ProjectView({ p }: { p: Project }) {
       )}
       {shown && (
         <div className={cx("min-h-0 overflow-y-auto pt-1 pr-3 pb-6 pl-2", roomy ? "col-start-2 row-start-2" : "absolute top-13 right-0 bottom-0 z-20 w-80 max-w-full")}>
-          <aside aria-label="Overview" className={cx("glass h-fit", !roomy && "glass-float")}><Overview p={p} /></aside>
+          <aside aria-label="Overview" className={cx("h-fit", roomy ? "rounded-box bg-raised shadow-hairline" : "box box-float")}><Overview p={p} /></aside>
         </div>
       )}
       {thread && (

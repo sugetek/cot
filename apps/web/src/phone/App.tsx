@@ -19,7 +19,7 @@ import { LinkRow } from "./Sheet";
 export function PhoneApp() {
   usePhoneFrame();
   return (
-    <div className="lit fixed inset-x-0 top-(--app-top) flex h-(--app-height) flex-col" data-testid="phone">
+    <div className="fixed inset-x-0 top-(--app-top) flex h-(--app-height) flex-col" data-testid="phone">
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/sessions/:id" element={<SessionScreen />} />

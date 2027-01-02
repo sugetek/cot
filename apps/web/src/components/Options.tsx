@@ -7,7 +7,7 @@ import { usageRowCls } from "./rows";
 import { BrandMark } from "./BrandIcon";
 import { blockers, level, meters, resets, useResets } from "./PlanLimits";
 
-const boxedPickerCls = "flex items-center gap-1.5 rounded-control bg-raised px-3 py-1.5 phone:h-11 text-body text-ink shadow-field transition-colors duration-150 enabled:hover:bg-fill";
+const boxedPickerCls = "flex items-center gap-1.5 rounded-control bg-input px-3 py-1.5 phone:h-11 text-body text-ink transition-colors duration-150 enabled:hover:bg-fill";
 
 // Model, effort, mode: whatever the agent offers.
 

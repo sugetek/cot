@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Attachments } from "../components/Attachments";
 import { Quotes } from "../components/Quotes";
 import { Queue } from "../components/Composer";
-import { Chevron, cx, ErrorText, floatCls, quietStopCls, sendCls, SendIcon, Spinner, StopIcon } from "../components/ui";
+import { Chevron, cx, ErrorText, floatCls, stopCls, sendCls, SendIcon, Spinner, StopIcon } from "../components/ui";
 import type { QueuedMessage, Command } from "../lib/api";
 import { phoneAccept } from "../lib/attachments";
 import { useComposer } from "../lib/composer";
@@ -13,9 +13,9 @@ import { Row, Sheet } from "./Sheet";
 
 // One line until there is more to write. What a message rarely needs, such as
 // files or another model, is behind "+".
-export function Composer({ id, status, running, commands, queue, onStop, stopping, asks, lost, broken, placeholder = "Message the agent", children }: {
+export function Composer({ id, status, running, commands, queue, onStop, stopping, lost, broken, placeholder = "Message the agent", children }: {
   id: string; status?: string; running: boolean; commands: Command[]; queue: QueuedMessage[]; onStop: () => void; stopping: boolean;
-  asks?: boolean; lost?: boolean; broken?: boolean; // as in the desktop's
+  lost?: boolean; broken?: boolean; // as in the desktop's
   placeholder?: string;
   children?: ReactNode; // rows under "+"
 }) {
@@ -48,7 +48,7 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
             ))}
           </ul>
         )}
-        <div className="glass p-1 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft" {...att.drop}>
+        <div className="box p-1 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-field" {...att.drop}>
           <Attachments list={att.list} onRemove={att.remove} />
           <Quotes quotes={quotes} onRemove={unquote} />
           <div className="flex items-end">
@@ -62,7 +62,7 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
               }} />
             {canStop ? (
               // The second tap of a double tap on Send must not stop the turn.
-              <button key="stop" type="button" aria-label="Stop" disabled={stopping || lost} className={asks ? quietStopCls : sendCls} onClick={(e) => { if (e.detail < 2) onStop(); }}>{stopping ? <Spinner /> : <StopIcon />}</button>
+              <button key="stop" type="button" aria-label="Stop" disabled={stopping || lost} className={stopCls} onClick={(e) => { if (e.detail < 2) onStop(); }}>{stopping ? <Spinner /> : <StopIcon />}</button>
             ) : (
               <button key="send" type="button" aria-label={running ? "Send when the agent is done" : "Send"} disabled={send.isPending || empty || broken} className={sendCls} onClick={go}>{send.isPending ? <Spinner /> : <SendIcon />}</button>
             )}

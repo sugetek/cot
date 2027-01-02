@@ -129,7 +129,7 @@ export function Selectable({ session, off, sheet: Sheet, className, children }: 
       {children}
       {beside && (
         <div ref={(e) => { float.current = e; }} role="group" aria-label="Reply" data-testid="reply" style={place}
-          className={cx(floatCls, "glass-float absolute z-10 flex w-88 max-w-[calc(100%-1.5rem)] items-end gap-1 p-1.5")}>
+          className={cx(floatCls, "box-float absolute z-10 flex w-88 max-w-[calc(100%-1.5rem)] items-end gap-1 p-1.5")}>
           <textarea {...text} placeholder="Reply to this…" className="min-w-0 flex-1 resize-none bg-transparent px-2 py-1 text-prose outline-none"
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
@@ -140,7 +140,7 @@ export function Selectable({ session, off, sheet: Sheet, className, children }: 
         </div>
       )}
       {pick && Sheet && !off && !writing && (
-        <button ref={(e) => { float.current = e; }} type="button" style={place} className={cx(floatCls, "glass-float absolute! z-10 h-11 rounded-control! px-4 text-label font-normal select-none")}
+        <button ref={(e) => { float.current = e; }} type="button" style={place} className={cx(floatCls, "box-float absolute! z-10 h-11 rounded-control! px-4 text-label font-normal select-none")}
           onPointerDown={(e) => e.preventDefault()} onClick={() => setWriting(true)}>Reply</button>
       )}
       {pick && Sheet && writing && createPortal(
