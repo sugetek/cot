@@ -291,7 +291,7 @@ function NewProject() {
     onSuccess: (p) => {
       qc.invalidateQueries({ queryKey: ["projects"] });
       qc.invalidateQueries({ queryKey: ["sessions"] });
-      nav(`/projects/${p.id}`, { replace: true, state: { up: "/" } });
+      nav(`/projects/${p.id}`, { replace: true, ...below("/projects") });
     },
   });
   return (

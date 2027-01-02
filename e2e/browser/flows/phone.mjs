@@ -170,10 +170,18 @@ export default async function ({ page, url, shot, step }) {
   await page.getByRole("button", { name: "Delete…" }).tap();
   await page.getByRole("dialog", { name: /Delete/ }).getByRole("button", { name: /^Delete/ }).tap();
   await page.getByRole("heading", { name: "Sessions" }).waitFor({ timeout: 30000 });
-  await page.getByRole("button", { name: "More" }).tap();
-  await page.getByRole("link", { name: "Settings" }).tap();
+  const tabs = page.getByRole("navigation", { name: "Main" });
+  for (const name of ["Automations", "Projects", "Settings"]) {
+    await tabs.getByRole("link", { name }).tap();
+    await page.getByRole("heading", { name, exact: true }).waitFor();
+    await roomy(name);
+  }
+  await page.goBack(); // the phone's own, past the other tabs
+  await page.getByRole("heading", { name: "Sessions" }).waitFor();
+  await tabs.getByRole("link", { name: "Settings" }).tap();
   await page.getByRole("link", { name: "Credentials" }).tap();
   await page.getByRole("heading", { name: "Credentials" }).waitFor();
+  if (await tabs.count()) throw new Error("a deeper screen has the tabs");
   await page.getByRole("link", { name: "Back" }).tap();
   await page.getByRole("heading", { name: "Settings" }).waitFor();
   await page.getByRole("link", { name: "Environments" }).tap();
@@ -185,7 +193,7 @@ export default async function ({ page, url, shot, step }) {
   await page.getByRole("heading", { name: "Environments" }).waitFor();
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   if (wide > 0) throw new Error(`the page scrolls sideways by ${wide}px`);
-  step("deleted the session, and looked at the settings and an environment");
+  step("deleted the session, switched tabs, and looked at the settings and an environment");
 
   await page.goto(new URL("/automations", page.url()).href);
   await page.getByRole("link", { name: "New automation" }).first().tap();

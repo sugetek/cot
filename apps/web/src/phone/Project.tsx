@@ -5,7 +5,7 @@ import { Spinner } from "../components/ui";
 import { get, type Project, type Session } from "../lib/api";
 import { projectNote, useProjectActions } from "../lib/projects";
 import { OverviewIcon, ProjectNotice, WithProject } from "../pages/Projects";
-import { Back, Bar, below, iconCls } from "./Bar";
+import { Back, BackFromProject, Bar, below, iconCls } from "./Bar";
 import { View } from "./Session";
 import { LinkRow, Row } from "./Sheet";
 
@@ -29,7 +29,7 @@ function Conversation({ p }: { p: Project }) {
   if (!p.session_id || !q.data) {
     return (
       <>
-        <Bar><Back to="/" /><h1 className="min-w-0 flex-1 truncate text-title">{p.name}</h1>{button}</Bar>
+        <Bar><BackFromProject /><h1 className="min-w-0 flex-1 truncate text-title">{p.name}</h1>{button}</Bar>
         {notice}
         {p.session_id && <div className="p-4">{q.error ? q.error.message : <Spinner />}</div>}
       </>

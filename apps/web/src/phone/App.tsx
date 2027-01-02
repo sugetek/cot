@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router";
-import { PageSlots } from "../components/ui";
+import { cx, PageSlots } from "../components/ui";
 import { useLocal } from "../lib/cloud";
 import { useMe } from "../lib/hooks";
 import { AutomationEditor, AutomationPage, AutomationsPage } from "../pages/Automations";
@@ -12,9 +12,10 @@ import { usePhoneFrame } from "./layout";
 import { OverviewScreen, ProjectScreen } from "./Project";
 import { SessionScreen } from "./Session";
 import { LinkRow } from "./Sheet";
+import { Tabs } from "./Tabs";
 
-// The phone layout: one screen at a time, each with one bar on top, and
-// everything else in sheets from the bottom. It shares its parts, data and
+// The phone layout: one screen at a time, each with one bar on top, tabs
+// under the first ones, and everything else in sheets from the bottom. It shares its parts, data and
 // addresses with the desktop layout, and none of its arrangement.
 export function PhoneApp() {
   usePhoneFrame();
@@ -24,13 +25,13 @@ export function PhoneApp() {
         <Route path="/" element={<Home />} />
         <Route path="/sessions/:id" element={<SessionScreen />} />
         {["changes", "files", "terminal", "preview", "plan"].map((p) => <Route key={p} path={`/sessions/:id/${p}`} element={<SessionScreen />} />)}
-        <Route path="/projects" element={<Under up="/"><ProjectsPage /></Under>} />
+        <Route path="/projects" element={<Under><ProjectsPage /></Under>} />
         <Route path="/projects/new" element={<Under up="/projects"><NewProjectPage /></Under>} />
         <Route path="/projects/:id" element={<ProjectScreen />} />
         <Route path="/projects/:id/overview" element={<OverviewScreen />} />
         <Route path="/projects/:id/threads/:thread" element={<FullThread />} />
         <Route path="/projects/:id/settings" element={<ProjectSettings />} />
-        <Route path="/automations" element={<Under up="/"><AutomationsPage /></Under>} />
+        <Route path="/automations" element={<Under><AutomationsPage /></Under>} />
         <Route path="/automations/new" element={<Under up="/automations"><AutomationEditor key="new" /></Under>} />
         <Route path="/automations/:id" element={<Under up="/automations"><AutomationPage /></Under>} />
         <Route path="/automations/:id/edit" element={<EditAutomation />} />
@@ -50,18 +51,20 @@ function Moved({ section }: { section: string }) {
 }
 
 // A page that the layouts share: it puts its title and its button into the bar.
-function Under({ up, children }: { up: string; children: ReactNode }) {
+// One with nothing above it is a tab.
+function Under({ up, children }: { up?: string; children: ReactNode }) {
   const [title, setTitle] = useState<HTMLElement | null>(null);
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const slots = useMemo(() => ({ title, actions }), [title, actions]);
   return (
     <>
-      <Bar>
-        <Back to={up} />
-        <h1 ref={setTitle} className="min-w-0 flex-1 truncate text-title" />
+      <Bar className={up ? undefined : "pl-4"}>
+        {up && <Back to={up} />}
+        <h1 ref={setTitle} className={cx("min-w-0 flex-1 truncate", up ? "text-title" : "text-heading")} />
         <div ref={setActions} className="flex shrink-0 items-center gap-1 pr-1 pl-2" />
       </Bar>
       <main className="min-h-0 flex-1"><PageSlots.Provider value={slots}>{children}</PageSlots.Provider></main>
+      {!up && <Tabs />}
     </>
   );
 }
@@ -90,13 +93,13 @@ function SettingsHome() {
   const sections = useSections();
   return (
     <>
-      <Bar>
-        <Back to="/" />
-        <h1 className="text-title">Settings</h1>
+      <Bar className="pl-4">
+        <h1 className="text-heading">Settings</h1>
       </Bar>
       <nav aria-label="Settings sections" className="min-h-0 flex-1 overflow-y-auto px-1 py-2">
         {sections.map((s) => <LinkRow key={s.id} to={settingsLink(s.id)} up="/settings" label={s.label} />)}
       </nav>
+      <Tabs />
     </>
   );
 }

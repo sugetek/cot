@@ -71,7 +71,7 @@ Then connect your credentials and optionally customize an environment:
 
 Install Tailscale on the phone and sign in with the same account (or one an admin added in step 3). Open `https://cot.<tailnet>.ts.net` in Safari or Chrome, then add it to the home screen: **Share → Add to Home Screen** on an iPhone, **⋮ → Add to home screen** (or **Install app**) on Android. It opens full screen, like an app.
 
-Sessions keep running while the phone is away. Cot has a layout for phones: it opens on your sessions, those that wait for you first, with a message box to start another. Tap one to answer its permission request, send a message or look at the changes; the rest is behind **⋯**. If Tailscale is off, the app says so instead of showing a browser error.
+Sessions keep running while the phone is away. Cot has a layout for phones: it opens on your sessions, those that wait for you first, with a message box to start another. Tap one to answer its permission request, send a message or look at the changes; the rest is behind **⋯**. The bar at the bottom leads to your automations, projects and settings. If Tailscale is off, the app says so instead of showing a browser error.
 
 To hear from a session while Cot is closed, turn on **Settings → General → Notifications**. On an iPhone or iPad, open Cot from the home screen first: Safari offers notifications only there. The server sends them through the push service of the browser's maker, so it must reach `fcm.googleapis.com`, `*.push.apple.com`, `*.push.services.mozilla.com` or `*.notify.windows.com` on port 443.
 

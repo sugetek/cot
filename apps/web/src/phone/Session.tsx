@@ -27,7 +27,7 @@ import { SessionFacts, SessionTerminal } from "../pages/Session";
 import { settingsLink } from "../pages/Settings";
 import { canJoin, JoinProject, useLeaveProject } from "../pages/Projects";
 import { useHasProjects } from "../lib/projects";
-import { Back, Bar, DownIcon, iconCls, MoreIcon, Panel } from "./Bar";
+import { Back, BackFromProject, Bar, DownIcon, iconCls, MoreIcon, Panel } from "./Bar";
 import { ChangesScreen } from "./Changes";
 import { Composer } from "./Composer";
 import { FilesScreen } from "./Files";
@@ -110,7 +110,7 @@ export function View({ s, project }: { s: Session; project?: ProjectParts }) {
       {/* The conversation stays where it was under the other screens. */}
       <div inert={!!panel} className="group/chat flex min-h-0 flex-1 flex-col" data-testid="chat">
         <Bar>
-          <Back to={project ? "/" : listPage(s)} />
+          {project ? <BackFromProject /> : <Back to={listPage(s)} />}
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-title">{title}</h1>
             <p className={cx("flex items-center gap-1.5 text-caption", waiting ? "text-warning-text" : "text-ink-soft")} data-testid="state">
