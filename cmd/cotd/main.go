@@ -24,6 +24,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sugetek/cot/internal/agentd"
 	"github.com/sugetek/cot/internal/api"
 	"github.com/sugetek/cot/internal/audit"
 	"github.com/sugetek/cot/internal/auth"
@@ -52,6 +53,14 @@ import (
 var version = "dev"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "mcp" {
+		// cot's own MCP server, which agents of local sessions start.
+		if err := agentd.ServeMCP(os.Stdin, os.Stdout, version, os.Getenv); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	var (
 		socket      = flag.String("socket", client.DefaultSocket, "API Unix socket")
 		dataDir     = flag.String("data-dir", "/var/lib/cot", "state directory (database, vault)")

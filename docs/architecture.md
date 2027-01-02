@@ -127,6 +127,7 @@ A session's web app is untrusted code that runs in the user's browser, so it mus
 
 On a user's own computer (Linux or macOS), `cotd` runs as that user with the host runner. An instance is a folder: commands, terminals and agents run in it directly, with the user's environment and the `PATH` of their login shell. `internal/agentd` runs inside `cotd` and is reached through an in-memory pipe, so its agents end with `cotd`; sessions are paused first and resume with the next message.
 
+- **Cot's MCP server** is `cotd mcp`, since there is no `cot-agent` here. It is a process of the agent's, so each running session's agent runtime also listens on a free loopback port that serves only `/v1/tool/…`, with the session's random token. With no environment, it offers no environment tools.
 - **State** is in `~/Library/Application Support/Cot` (macOS) or `~/.local/share/cot` (Linux), readable by the user only. The path of a folder is in `sandboxes.folder`.
 - **Identity:** macOS does not tell who owns a loopback connection, so the web listener (`127.0.0.1:7790`) accepts only a cookie (`auth.Local`). The browser gets it for a token that works once, printed at start or from `POST /api/v1/local/open` on the Unix socket.
 - **Exposure:** flags for the tailnet, public listeners and hooks are refused, and there are no previews.

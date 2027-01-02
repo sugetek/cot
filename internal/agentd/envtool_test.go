@@ -20,7 +20,8 @@ func mcpClient(t *testing.T, addr, tok string) *acp.Conn {
 	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
-	go func() { _ = ServeMCP(inR, outW, addr, tok, "test", true, "", true); outW.Close() }()
+	vars := map[string]string{"COT_AGENT_ADDR": addr, "COT_TOOL_TOKEN": tok, "COT_TOOL_MEMORY": "1", "COT_TOOL_FOLLOW": "1"}
+	go func() { _ = ServeMCP(inR, outW, "test", func(k string) string { return vars[k] }); outW.Close() }()
 	t.Cleanup(func() { inW.Close() })
 	c := acp.NewConn(outR, inW, nil)
 	if err := c.Call(context.Background(), "initialize", map[string]any{"protocolVersion": "2025-06-18"}, nil); err != nil {
@@ -175,5 +176,41 @@ func TestProposalNeedsTheRightToEdit(t *testing.T) {
 	r := callTool(t, mcp, "propose_environment_change", map[string]any{"startup_script": "make", "reason": "r"})
 	if !r.IsError || !strings.Contains(r.Content[0].Text, "maintainers") {
 		t.Fatalf("result: %+v", r)
+	}
+}
+
+func TestToolsWithoutAnEnvironment(t *testing.T) {
+	m := &Manager{}
+	s := &Session{}
+	req := proto.StartSessionReq{Follow: true}
+	m.withTools(s, &req)
+	vars := map[string]string{}
+	for _, x := range req.MCPServers[0].Env {
+		vars[x.Name] = x.Value
+	}
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	go func() { _ = ServeMCP(inR, outW, "test", func(k string) string { return vars[k] }); outW.Close() }()
+	t.Cleanup(func() { inW.Close() })
+	c := acp.NewConn(outR, inW, nil)
+	var init struct {
+		Instructions string `json:"instructions"`
+	}
+	if err := c.Call(context.Background(), "initialize", map[string]any{}, &init); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(init.Instructions, "sandbox") || strings.Contains(init.Instructions, "environment") {
+		t.Errorf("instructions: %s", init.Instructions)
+	}
+	var list struct {
+		Tools []struct {
+			Name string `json:"name"`
+		} `json:"tools"`
+	}
+	if err := c.Call(context.Background(), "tools/list", map[string]any{}, &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Tools) != 1 || list.Tools[0].Name != followPullRequest {
+		t.Errorf("tools: %+v", list.Tools)
 	}
 }
