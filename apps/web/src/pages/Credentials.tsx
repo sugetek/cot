@@ -4,7 +4,6 @@ import { useLocation, useNavigate } from "react-router";
 import type { AuthStatus, HarnessOptions } from "../lib/api";
 import { useShared } from "../lib/cloud";
 import { BrandIcon } from "../components/BrandIcon";
-import { PlanMeters, useResets } from "../components/PlanLimits";
 import { Terminal } from "../components/Terminal";
 import { modelChoices, useAgents } from "../components/Options";
 import { Badge, barCls, Button, quietSelectCls, ConfirmModal, ErrorText, Inline, inputCls, Modal, Page, Spinner, timeAgo, useToast, LoadError, RowMenu, SectionTitle } from "../components/ui";
@@ -89,7 +88,6 @@ function Row({ h, c, signIn, replace }: { h: AuthStatus; c: Conn; signIn: () => 
           <Badge status={c.status} tone={tone[c.status as keyof typeof tone]}>{statusText[c.status]}</Badge>
         </div>
         <p className="truncate text-caption text-ink-soft">{meta(h, c)}</p>
-        <PlanMeters a={h} className="mt-1" />
       </div>
       {/* Only a broken one asks for it; otherwise it waits in the menu. */}
       {broken(c) && <Button size="sm" variant="primary" onClick={h.login_cmd ? signIn : replace}>Reconnect</Button>}
@@ -136,7 +134,6 @@ function SignIn({ h, onClose }: { h: AuthStatus; onClose: () => void }) {
 export function CredentialsPage() {
   const shared = useShared();
   const q = useQuery({ queryKey: shared.key("auth"), queryFn: () => shared.get<AuthStatus[]>("/auth") });
-  useResets(q.data);
   const [signingIn, setSigningIn] = useState<AuthStatus | null>(null);
   const [connecting, setConnecting] = useState<{ h: AuthStatus; replace?: boolean } | null>(null);
   // The first page sends its "Sign in" here, and gets the user back after it.
