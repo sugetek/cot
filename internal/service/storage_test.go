@@ -35,9 +35,14 @@ func (g *gitEnvironment) paused(title string, pushed bool) *store.Session {
 	if pushed {
 		g.sh(`cd app; git push -q origin HEAD`, g.homeOf(g.sandboxOf(s).DriverRef))
 	}
-	if ok, err := g.svc.tryPause(ctx, s.SandboxID, time.Now().Add(time.Hour), "paused"); !ok || err != nil {
-		g.t.Fatal(ok, err)
-	}
+	// Starting it may hold the workspace a moment longer.
+	eventually(g.t, "the session is paused", func() bool {
+		ok, err := g.svc.tryPause(ctx, s.SandboxID, time.Now().Add(time.Hour), "paused")
+		if err != nil {
+			g.t.Fatal(err)
+		}
+		return ok
+	})
 	return waitStatus(g.t, g.env, s.ID, store.SessionEnded)
 }
 
