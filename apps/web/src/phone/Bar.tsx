@@ -36,6 +36,12 @@ export function Back({ to, label }: { to: string; label?: string }) {
   );
 }
 
+// A project opens from both lists.
+export function BackFromProject() {
+  const state = useLocation().state as { up?: string } | null;
+  return <Back to={state?.up === "/" ? "/" : "/projects"} />;
+}
+
 // A screen over a session. The panel in it puts its controls into the bar.
 export function Panel({ up, title, sub, children }: { up: string; title: string; sub: string; children: ReactNode }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);

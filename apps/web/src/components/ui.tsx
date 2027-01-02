@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router";
 import { createPortal } from "react-dom";
 import { ariaKeys, dialogOpen, keyCaps, keyText, shortcuts, tip as tipProps, useShortcut, type ShortcutId } from "../lib/keys";
 
@@ -134,6 +135,17 @@ export const barCls = "flex min-h-13 shrink-0 flex-wrap items-center gap-x-3 gap
 // Where the phone layout's bar takes a page's title and its button.
 export const PageSlots = createContext<{ title: HTMLElement | null; actions: HTMLElement | null } | null>(null);
 
+// Opens the form for another one of what a page lists. In the phone's bar it
+// is a plain plus.
+export function NewLink({ to, state, label }: { to: string; state?: unknown; label: string }) {
+  return (
+    <Link to={to} state={state} aria-label={label} className="inline-flex h-8 items-center justify-center rounded-control bg-action px-3 text-label text-on-action transition-[opacity,background-color] duration-150 hover:opacity-90 phone:size-11 phone:bg-transparent phone:px-0 phone:text-ink-medium phone:active:bg-fill-hover">
+      <span className="phone:hidden">{label}</span>
+      <svg className="hidden size-5.5 phone:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
+    </Link>
+  );
+}
+
 // A page other than a session: it scrolls on the canvas.
 export function Page({ title, up, subtitle, actions, children }: { title: string; up?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   const bar = useContext(PageSlots);
@@ -194,7 +206,7 @@ export const quietPillCls = "flex h-7 phone:h-11 max-w-full items-center gap-1.5
 export const floatCls = "box box-float text-ink";
 
 // On a phone a floating panel rises from the bottom instead, over a scrim.
-export const sheetCls = "phone:fixed! phone:inset-x-0! phone:top-auto! phone:bottom-(--keyboard)! phone:m-0! phone:max-h-[70dvh]! phone:w-full! phone:max-w-none! phone:animate-rise phone:overflow-y-auto! phone:rounded-b-none! phone:p-3! phone:pb-5!";
+export const sheetCls = "phone:fixed! phone:inset-x-0! phone:top-auto! phone:bottom-(--keyboard)! phone:m-0! phone:max-h-[70dvh]! phone:w-full! phone:max-w-none! phone:animate-rise phone:overflow-y-auto! phone:rounded-b-none! phone:p-3! phone:pb-[calc(1.25rem+var(--safe-bottom))]!";
 export const PhoneScrim = ({ onClose }: { onClose: () => void }) => <div aria-hidden className="fixed inset-0 z-30 hidden bg-scrim phone:block" onClick={onClose} />;
 
 // A button that opens a floating panel. It closes on Escape, on a click
