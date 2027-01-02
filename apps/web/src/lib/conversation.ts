@@ -38,7 +38,7 @@ export type NewAutomation = { name: string; task: string; schedule: string; time
 export type PlanEntry = { content: string; status: string; priority?: string };
 
 export type Item =
-  | { t: "user"; key: string; text: string; from?: string; by?: string; updates?: ProjectUpdate[]; images?: string[]; files?: SentFile[] }
+  | { t: "user"; key: string; text: string; from?: string; by?: string; updates?: ProjectUpdate[]; images?: string[]; files?: SentFile[]; steered?: boolean }
   | { t: "agent"; key: string; text: string }
   | { t: "thought"; key: string; text: string }
   | { t: "plan"; key: string; entries: PlanEntry[] }
@@ -59,6 +59,7 @@ type State = {
   planKey?: string;
   usage?: Usage;
   commands: Command[];
+  steering?: boolean; // the agent takes messages mid-turn
   perms: Map<string, number[]>; // where in items the permission cards of each tool call are
 };
 
@@ -123,6 +124,9 @@ function reduce(s: State, e: SessionEvent): State {
     case "session.usage":
       next.usage = { used: p.used, size: p.size };
       return next;
+    case "session.started":
+      next.steering = !!p.steering;
+      return next;
     case "session.commands":
       next.commands = p.commands ?? [];
       return next;
@@ -133,8 +137,8 @@ function reduce(s: State, e: SessionEvent): State {
       next.live = { ...s.live, thought: s.live.thought + (p.text ?? "") };
       return next;
     case "user.message":
-      push({ t: "user", key, text: p.text, from: p.from, by: p.by, updates: p.updates, images: p.images, files: p.files });
-      next.planKey = undefined;
+      push({ t: "user", key, text: p.text, from: p.from, by: p.by, updates: p.updates, images: p.images, files: p.files, steered: p.steered });
+      if (!p.steered) next.planKey = undefined; // the same turn keeps its plan
       return next;
     case "agent.message":
       push({ t: "agent", key, text: p.text });
@@ -198,6 +202,7 @@ function reduce(s: State, e: SessionEvent): State {
     case "session.agent":
       next.live = { agent: "", thought: "" };
       next.usage = undefined; // the new agent has its own context
+      next.steering = false;
       push({ t: "switched", key, from: p.from, to: p.to, reason: p.reason, limit: p.limit, resent: p.resent });
       return next;
     case "memory.changed":

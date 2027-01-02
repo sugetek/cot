@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/sugetek/cot/internal/acp"
@@ -300,13 +301,23 @@ func (s *Service) retryElsewhere(ctx context.Context, e *store.Session, p proto.
 	return true
 }
 
-// lastMessage is the user's last message in a session, to send it again.
+// lastMessage is what the last turn was given, to send it again: the message
+// that started it and those that were steered into it.
 func (s *Service) lastMessage(ctx context.Context, sessionID string) (store.QueuedMessage, bool) {
 	evs, err := s.Store.ListSessionEvents(ctx, sessionID, 0, 0)
 	if err != nil {
 		return store.QueuedMessage{}, false
 	}
+	started := len(evs)
 	for i := len(evs) - 1; i >= 0; i-- {
+		if evs[i].Kind == proto.KindTurnStarted {
+			started = i
+			break
+		}
+	}
+	var out store.QueuedMessage
+	found := false
+	for i := started - 1; i >= 0 && !found; i-- {
 		if evs[i].Kind != proto.KindUserMessage {
 			continue
 		}
@@ -314,9 +325,29 @@ func (s *Service) lastMessage(ctx context.Context, sessionID string) (store.Queu
 		if json.Unmarshal(evs[i].Payload, &u) != nil {
 			return store.QueuedMessage{}, false
 		}
-		return store.QueuedMessage{ID: "q" + ident.Random(8), Text: u.Text, From: u.From, By: u.By, Updates: u.Updates, Images: u.Images, Files: u.Files}, true
+		out = store.QueuedMessage{ID: "q" + ident.Random(8), Text: u.Text, From: u.From, By: u.By, Updates: u.Updates, Images: u.Images, Files: u.Files}
+		found = true
 	}
-	return store.QueuedMessage{}, false
+	if !found {
+		return out, false
+	}
+	for _, ev := range evs[min(started+1, len(evs)):] {
+		var u userMessage
+		if ev.Kind != proto.KindUserMessage || json.Unmarshal(ev.Payload, &u) != nil {
+			continue
+		}
+		// Who sent it goes with each that differs from the first.
+		switch {
+		case u.From == FromCoordinator && out.From != FromCoordinator:
+			u.Text = "From the project's coordinator:\n" + u.Text
+		case u.By != "" && u.By != out.By:
+			u.Text = "From " + u.By + ":\n" + u.Text
+		}
+		out.Text = strings.TrimSpace(out.Text + "\n\n" + u.Text)
+		out.Images = append(out.Images, u.Images...)
+		out.Files = append(out.Files, u.Files...)
+	}
+	return out, true
 }
 
 func errText(err error) string {

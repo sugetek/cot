@@ -25,6 +25,9 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
+	if os.Getenv("COT_TEST_STEER_AGENT") != "" {
+		steerAgent()
+	}
 	if os.Getenv("COT_TEST_KEY_AGENT") == "1" {
 		keyAgent()
 	}

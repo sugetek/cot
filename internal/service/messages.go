@@ -16,7 +16,8 @@ import (
 )
 
 // Messages from the user. An idle agent gets them at once; while it works they
-// wait in the session's queue, one turn each.
+// wait in the session's queue. An agent that can steer takes them at its next
+// step; the others get one each turn.
 
 // KindQueue is an ephemeral hub event: a session's queue changed.
 const KindQueue = "session.queue"
@@ -38,6 +39,7 @@ type userMessage struct {
 	Files  []store.Attachment `json:"files,omitempty"`  // without their data
 	// Updates are what it tells a project's conversation about its threads.
 	Updates []store.ProjectUpdate `json:"updates,omitempty"`
+	Steered bool                  `json:"steered,omitempty"` // taken mid-turn
 }
 
 // What sends messages to agents, other than users. Learning leaves these out.
@@ -171,7 +173,7 @@ func working(status string) bool {
 }
 
 // Prompt sends a user message. If the agent is working, the message waits for
-// the end of the turn. A paused sandbox is resumed and an ended session is
+// its next step, or the end of the turn if it cannot take it mid-turn. A paused sandbox is resumed and an ended session is
 // restarted first, resuming the conversation when the harness supports it.
 func (s *Service) Prompt(ctx context.Context, actor *store.User, id, text string, images ...proto.Image) error {
 	return s.SendMessage(ctx, actor, id, Message{Text: text, Images: images})
@@ -241,6 +243,8 @@ func (s *Service) prompt(ctx context.Context, actor *store.User, id, from string
 				s.dropMessage(ctx, id, m)
 				return false, err
 			}
+		} else {
+			s.steer(ctx, id)
 		}
 		s.publishQueue(id)
 		return true, nil
@@ -282,22 +286,9 @@ func (s *Service) deliver(ctx context.Context, x *store.Sandbox, e *store.Sessio
 // send gives a ready agent a message. A message sent again after a failed
 // turn is already in the thread: record is false then.
 func (s *Service) send(ctx context.Context, x *store.Sandbox, e *store.Session, m store.QueuedMessage, record bool) error {
-	req := proto.PromptReq{Text: m.Text}
-	if x.Folder != "" {
-		req.Text = localGitRules(m.Text)
-	}
-	for _, id := range m.Images {
-		i, err := s.Store.GetImage(ctx, e.ID, id)
-		if err != nil {
-			return err
-		}
-		req.Images = append(req.Images, proto.Image{MimeType: i.MimeType, Data: i.Data})
-	}
-	switch {
-	case m.From == FromCoordinator:
-		req.Text = "From the project's coordinator:\n" + req.Text
-	case m.By != "" && !strings.HasPrefix(m.Text, "/"):
-		req.Text = "From " + m.By + ":\n" + req.Text
+	req, err := s.agentPrompt(ctx, x, e.ID, m)
+	if err != nil {
+		return err
 	}
 	if record && e.Title == "" && !strings.HasPrefix(m.Text, "/") {
 		title := m.Text
@@ -337,14 +328,8 @@ func (s *Service) send(ctx context.Context, x *store.Sandbox, e *store.Session, 
 	s.answered(ctx, e, m.From)
 	// Before the agent says so: the next message has to wait already.
 	s.setSessionStatus(ctx, e.ID, store.SessionRunning)
-	note, err := s.giveFiles(ctx, x, e, m.Files, earlier)
+	err = s.addFiles(ctx, x, e, &req, m, earlier)
 	if err == nil {
-		if !strings.HasPrefix(m.Text, "/") {
-			if files := s.giveProjectFiles(ctx, x, e); files != "" {
-				note = strings.TrimSpace(note + "\n\n" + files)
-			}
-		}
-		req.Text = strings.TrimSpace(req.Text + "\n\n" + note)
 		err = s.agentDo(ctx, x, "POST", "/v1/sessions/"+e.AgentRef+"/prompt", req, nil)
 	}
 	if err == nil {
@@ -375,6 +360,44 @@ func (s *Service) send(ctx context.Context, x *store.Sandbox, e *store.Session, 
 	return err
 }
 
+// agentPrompt is a message as the agent gets it, without its files.
+func (s *Service) agentPrompt(ctx context.Context, x *store.Sandbox, sessionID string, m store.QueuedMessage) (proto.PromptReq, error) {
+	req := proto.PromptReq{Text: m.Text}
+	if x.Folder != "" {
+		req.Text = localGitRules(m.Text)
+	}
+	for _, id := range m.Images {
+		i, err := s.Store.GetImage(ctx, sessionID, id)
+		if err != nil {
+			return req, err
+		}
+		req.Images = append(req.Images, proto.Image{MimeType: i.MimeType, Data: i.Data})
+	}
+	switch {
+	case m.From == FromCoordinator:
+		req.Text = "From the project's coordinator:\n" + req.Text
+	case m.By != "" && !strings.HasPrefix(m.Text, "/"):
+		req.Text = "From " + m.By + ":\n" + req.Text
+	}
+	return req, nil
+}
+
+// addFiles puts a message's files, and new ones of the project, on the
+// session's machine and tells the agent in req.
+func (s *Service) addFiles(ctx context.Context, x *store.Sandbox, e *store.Session, req *proto.PromptReq, m store.QueuedMessage, earlier []store.Attachment) error {
+	note, err := s.giveFiles(ctx, x, e, m.Files, earlier)
+	if err != nil {
+		return err
+	}
+	if !strings.HasPrefix(m.Text, "/") {
+		if files := s.giveProjectFiles(ctx, x, e); files != "" {
+			note = strings.TrimSpace(note + "\n\n" + files)
+		}
+	}
+	req.Text = strings.TrimSpace(req.Text + "\n\n" + note)
+	return nil
+}
+
 // turnEnded sends the next queued message. After a turn that was stopped or
 // failed the queue waits for the user, except for a message they asked to
 // send now. If nothing is sent, the session is marked as finished.
@@ -391,6 +414,7 @@ func (s *Service) turnEnded(sessionID string, stopped bool, failure *proto.TurnP
 		return
 	}
 	defer s.lockWorkspace(e.SandboxID)()
+	s.forgetSteered(sessionID)
 	if e, err = s.Store.GetSession(ctx, sessionID); err != nil || e.Status != store.SessionIdle {
 		return // a new message was faster, or it is paused
 	}
@@ -451,7 +475,7 @@ func (s *Service) SendQueued(ctx context.Context, actor *store.User, id, message
 	if working(e.Status) {
 		found := false
 		for _, m := range e.Queue {
-			found = found || m.ID == messageID
+			found = found || m.ID == messageID && !s.isSteered(id, m.ID)
 		}
 		if !found {
 			return store.ErrNotFound
@@ -481,12 +505,21 @@ func (s *Service) SendQueued(ctx context.Context, actor *store.User, id, message
 }
 
 // RemoveQueued removes a waiting message. It fails with ErrNotFound if the
-// message was sent already.
+// agent has the message already.
 func (s *Service) RemoveQueued(ctx context.Context, actor *store.User, id, messageID string) error {
 	if _, err := s.inSession(ctx, actor, id); err != nil {
 		return err
 	}
 	if messageID == "" {
+		return store.ErrNotFound
+	}
+	e, err := s.Store.GetSession(ctx, id)
+	if err != nil {
+		return err
+	}
+	// Not while it is being steered.
+	defer s.lockWorkspace(e.SandboxID)()
+	if s.isSteered(id, messageID) {
 		return store.ErrNotFound
 	}
 	m, err := s.Store.TakeQueued(ctx, id, messageID)
@@ -495,6 +528,8 @@ func (s *Service) RemoveQueued(ctx context.Context, actor *store.User, id, messa
 	}
 	s.dropMessage(ctx, id, m)
 	s.publishQueue(id)
+	// It may have been a command that held back the ones after it.
+	s.steer(ctx, id)
 	return nil
 }
 

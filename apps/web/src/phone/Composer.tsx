@@ -13,8 +13,8 @@ import { Row, Sheet } from "./Sheet";
 
 // One line until there is more to write. What a message rarely needs, such as
 // files or another model, is behind "+".
-export function Composer({ id, status, running, commands, queue, onStop, stopping, lost, broken, placeholder = "Message the agent", children }: {
-  id: string; status?: string; running: boolean; commands: Command[]; queue: QueuedMessage[]; onStop: () => void; stopping: boolean;
+export function Composer({ id, status, running, steering, commands, queue, onStop, stopping, lost, broken, placeholder = "Message the agent", children }: {
+  id: string; status?: string; running: boolean; steering?: boolean; commands: Command[]; queue: QueuedMessage[]; onStop: () => void; stopping: boolean;
   lost?: boolean; broken?: boolean; // as in the desktop's
   placeholder?: string;
   children?: ReactNode; // rows under "+"
@@ -54,7 +54,7 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
           <div className="flex items-end">
             <button type="button" aria-label="Files and options" aria-haspopup="dialog" className={cx(iconCls, "rounded-pill!")} onClick={() => setMore(true)}><PlusIcon /></button>
             <textarea ref={box} aria-label="Message" rows={1} enterKeyHint="enter" className="min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-prose leading-6 outline-none"
-              disabled={broken} placeholder={broken ? "This session cannot run any more" : starting ? "Setting up…" : running ? "Add a message for later" : placeholder}
+              disabled={broken} placeholder={broken ? "This session cannot run any more" : starting ? "Setting up…" : running ? (steering ? "Add a message" : "Add a message for later") : placeholder}
               value={text} onChange={(e) => change(e.target.value, e.target.selectionStart)} onSelect={(e) => setAt(e.currentTarget.selectionStart)}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing || suggestKey(e)) return;
@@ -64,7 +64,7 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
               // The second tap of a double tap on Send must not stop the turn.
               <button key="stop" type="button" aria-label="Stop" disabled={stopping || lost} className={stopCls} onClick={(e) => { if (e.detail < 2) onStop(); }}>{stopping ? <Spinner /> : <StopIcon />}</button>
             ) : (
-              <button key="send" type="button" aria-label={running ? "Send when the agent is done" : "Send"} disabled={send.isPending || empty || broken} className={sendCls} onClick={go}>{send.isPending ? <Spinner /> : <SendIcon />}</button>
+              <button key="send" type="button" aria-label={!running ? "Send" : steering ? "Send at the next step" : "Send when the agent is done"} disabled={send.isPending || empty || broken} className={sendCls} onClick={go}>{send.isPending ? <Spinner /> : <SendIcon />}</button>
             )}
           </div>
         </div>
@@ -73,7 +73,7 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
       <FileInput input={files} onFiles={att.add} />
       {waiting && queue.length > 0 && (
         <Sheet title="Waiting messages" onClose={() => setWaiting(false)}>
-          <div className="px-1"><Queue id={id} queue={queue} running={running} onEdit={async (m) => { await edit(m); setWaiting(false); }} /></div>
+          <div className="px-1"><Queue id={id} queue={queue} running={running} steering={steering} onEdit={async (m) => { await edit(m); setWaiting(false); }} /></div>
         </Sheet>
       )}
       {more && (

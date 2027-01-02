@@ -64,7 +64,7 @@ var allProjectTools = []projectTool{
 			"agent": textArg("Another agent than the project's default, such as claude or codex, only if the user asked for it."),
 			"model": textArg("Another model than the default, only if the user asked for it."),
 		}), false},
-	{"message_thread", proto.RoleCoordinator, "Send a thread a message: more to do, an answer, or a correction. It waits while the thread works. You get a report when the thread is done with it.",
+	{"message_thread", proto.RoleCoordinator, "Send a thread a message: more to do, an answer, or a correction. A thread that works gets it at its next step, or after its turn if its agent cannot. You get a report when the thread is done with it.",
 		obj([]string{"thread", "message"}, map[string]any{"thread": textArg("The thread's id."), "message": textArg("The message.")}), false},
 	{"stop_thread", proto.RoleCoordinator, "Stop what a thread does now. It keeps its work, and goes on with the next message.",
 		obj([]string{"thread"}, map[string]any{"thread": textArg("The thread's id.")}), false},

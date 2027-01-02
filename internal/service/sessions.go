@@ -52,6 +52,8 @@ type live struct {
 	setups    map[string]context.CancelFunc // session id -> cancels its setup
 	previewed map[string]time.Time          // session id -> when its preview last counted as activity
 	sendNext  map[string]string             // session id -> queued message to send when its turn stops
+	steered   map[string]map[string]bool    // session id -> queued messages that its agent has
+	noSteer   map[string]bool               // session ids whose agent cannot take messages mid-turn
 	threads   map[string]chan struct{}      // Slack thread -> closed when its last mention is done
 	learning  map[string]bool               // sandbox ids where Cot learns from a session now
 	given     map[string]given              // session id -> files of its project that its agent has
@@ -68,7 +70,7 @@ func (s *Service) state() *live {
 	s.liveOnce.Do(func() {
 		s.live = &live{subs: map[string]map[chan *store.SessionEvent]struct{}{}, pumps: map[string]*pump{}, agents: map[string]*http.Client{},
 			locks: map[string]*sync.Mutex{}, shells: map[string]*shell{}, attached: map[string]int{}, envUsed: map[string]time.Time{}, setups: map[string]context.CancelFunc{}, sendNext: map[string]string{}, previewed: map[string]time.Time{}, threads: map[string]chan struct{}{}, learning: map[string]bool{},
-			given: map[string]given{}, reports: map[string]*time.Timer{}, held: map[string]bool{}}
+			given: map[string]given{}, steered: map[string]map[string]bool{}, noSteer: map[string]bool{}, reports: map[string]*time.Timer{}, held: map[string]bool{}}
 	})
 	return s.live
 }
@@ -397,6 +399,10 @@ func (s *Service) applyEvent(ctx context.Context, sessionID string, ev proto.Eve
 			_ = s.Store.BriefFromStart(ctx, sessionID)
 		}
 		s.rememberOptions(ctx, sessionID)
+		l := s.state()
+		l.mu.Lock()
+		delete(l.noSteer, sessionID) // another process, perhaps another agent
+		l.mu.Unlock()
 		status = store.SessionIdle
 	case proto.KindConfigUpdated:
 		var p proto.ConfigPayload
@@ -433,15 +439,26 @@ func (s *Service) applyEvent(ctx context.Context, sessionID string, ev proto.Eve
 	case proto.KindTurnStarted:
 		s.setStep(ctx, sessionID, "")
 		status = store.SessionRunning
+		defer func() { go s.steerWaiting(sessionID) }()
+	case proto.KindMessageSteered:
+		var p proto.SteeredPayload
+		if json.Unmarshal(ev.Payload, &p) == nil {
+			s.steered(ctx, sessionID, p.ID)
+		}
 	case proto.KindPermissionRes:
 		status = store.SessionRunning
 		if slices.ContainsFunc(s.pendingPermissions(ctx, sessionID), func(p *pendingPermission) bool { return p.asked }) {
 			return // the user has another one to answer
 		}
+		defer func() { go s.steerWaiting(sessionID) }()
 	case proto.KindToolStart, proto.KindToolUpdate:
 		var p proto.ToolPayload
 		if json.Unmarshal(ev.Payload, &p) == nil && p.Title != "" {
 			s.setStep(ctx, sessionID, p.Title)
+		}
+		// Also for a message that came at a bad moment.
+		if ev.Kind == proto.KindToolStart {
+			defer func() { go s.steerWaiting(sessionID) }()
 		}
 	case proto.KindPermissionReq:
 		var p proto.PermissionRequestedPayload
@@ -477,6 +494,7 @@ func (s *Service) applyEvent(ctx context.Context, sessionID string, ev proto.Eve
 			s.setFailure(ctx, sessionID, p.Error)
 		}
 		status = store.SessionEnded
+		s.forgetSteered(sessionID)
 	}
 	if status != "" {
 		s.setSessionStatus(ctx, sessionID, status)
@@ -761,6 +779,9 @@ func (s *Service) GetSession(ctx context.Context, actor *store.User, id string) 
 	e, _, err := s.ownSession(ctx, owner, id)
 	if err == nil {
 		s.refreshPRs(e)
+		for i := range e.Queue {
+			e.Queue[i].Steered = s.isSteered(e.ID, e.Queue[i].ID)
+		}
 		if owner.ID != actor.ID {
 			e.Unread, e.Member = false, true // what is unread is about its owner
 		}

@@ -294,7 +294,7 @@ export type AutoMode = {
   providers: { id: string; name: string; credential: string; credential_name: string; connected: boolean }[];
 };
 
-export type QueuedMessage = { id: string; text: string; from?: string; by?: string; images?: string[]; files?: SentFile[] };
+export type QueuedMessage = { id: string; text: string; from?: string; by?: string; images?: string[]; files?: SentFile[]; steered?: boolean };
 export type TextFile = { path: string; content: string; version: string }; // version of the content
 export type ImageData = { mime_type: string; data: string }; // base64
 export type FileData = { name: string; data: string }; // base64

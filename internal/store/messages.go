@@ -11,10 +11,11 @@ type QueuedMessage struct {
 	ID       string          `json:"id"`
 	Position int64           `json:"-"`
 	Text     string          `json:"text"`
-	From     string          `json:"from,omitempty"`   // what sent it: "" for a user
-	By       string          `json:"by,omitempty"`     // which user, in a shared project
-	Updates  []ProjectUpdate `json:"-"`                // what it tells a project's conversation; never queued
-	Images   []string        `json:"images,omitempty"` // image ids
+	From     string          `json:"from,omitempty"`    // what sent it: "" for a user
+	By       string          `json:"by,omitempty"`      // which user, in a shared project
+	Updates  []ProjectUpdate `json:"-"`                 // what it tells a project's conversation; never queued
+	Steered  bool            `json:"steered,omitempty"` // the working agent has it; not stored
+	Images   []string        `json:"images,omitempty"`  // image ids
 
 	Files []Attachment `json:"files,omitempty"` // without their data
 }
