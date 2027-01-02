@@ -122,6 +122,7 @@ export function Overview({ p, open, usageRef }: { p: Project; open?: string; usa
   );
   return (
     <div data-testid="overview">
+      {usageRef && <div ref={usageRef} className="border-b border-line p-1.5 empty:hidden" />}
       {!threads.length && !starts.length && <p className="border-b border-line px-3.5 py-3 text-ink-soft phone:px-4">Threads show here once the project starts them.</p>}
       {group("Suggested", suggested.length, suggested.map((s) => <StartRow key={s.id} p={p} s={s} />))}
       {threadGroups.map((g) => {
@@ -141,7 +142,6 @@ export function Overview({ p, open, usageRef }: { p: Project; open?: string; usa
         {!files.length && <p className="px-2 pb-1.5 text-caption text-ink-soft phone:px-4">Every thread gets the files you add.</p>}
         <input ref={input} type="file" hidden multiple data-testid="project-files" onChange={(e) => { const l = [...(e.target.files ?? [])]; e.target.value = ""; if (l.length) act.upload.mutate(l); }} />
       </section>
-      {usageRef && <div ref={usageRef} className="border-t border-line p-1.5 empty:hidden" />}
     </div>
   );
 }

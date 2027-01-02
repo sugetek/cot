@@ -337,7 +337,7 @@ function SessionView({ id }: { id: string }) {
         </nav>
       </header>
       <div ref={floatRef} className={cx("col-start-1 row-start-2 min-h-0", full ? "pointer-events-none @container/float z-20 flex items-end justify-center overflow-clip" : "flex flex-col")}>
-        <div className={full ? "contents" : "min-h-0 flex-1"}><Thread key={id} id={id} onPlan={setPlan} details={details} usageSlot={usageSlot} panelOpen={panelOpen} planShown={planOpen} float={full ? chat : undefined} onFloat={setChat} onShowPlan={() => nav(`/sessions/${id}/plan`)} /></div>
+        <div className={full ? "contents" : "min-h-0 flex-1"}><Thread key={id} id={id} onPlan={setPlan} details={details} usageSlot={usageSlot} hideUsage={panelOpen} planShown={planOpen} float={full ? chat : undefined} onFloat={setChat} onShowPlan={() => nav(`/sessions/${id}/plan`)} /></div>
       </div>
       {details && <div className="col-start-2 row-start-2 min-h-0 overflow-y-auto pt-1 pr-3 pb-6 pl-2"><Details s={s} related={related} usageRef={setUsageSlot} onContinue={s.folder && !s.moved ? () => setDialog("continue") : undefined} onArrive={canArrive(s) ? () => setDialog("arrive") : undefined} /></div>}
       {panelOpen && (

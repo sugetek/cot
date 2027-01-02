@@ -42,11 +42,11 @@ function nowText(c: ReturnType<typeof useConversation>) {
   return c.sess?.unread ? (c.sess.failure ? "Failed" : "Answered") : "";
 }
 
-export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, panelOpen, float, onFloat, mini, placeholder }: {
+export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, hideUsage, float, onFloat, mini, placeholder }: {
   id: string;
   details?: boolean; // shown beside the chat: they have the plan and context usage
   usageSlot?: HTMLElement | null; // where in the details
-  panelOpen?: boolean; // a side panel narrows the chat: the composer leaves out usage
+  hideUsage?: boolean; // the composer leaves it out, as beside a side panel
   // Told the newest plan, so that the page can show it beside the chat.
   onPlan?: (p: PlanDoc | undefined) => void;
   planShown?: boolean;
@@ -182,7 +182,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
         placeholder={placeholder}
         left={!sess?.member && <OptionSelects part="mode" quiet={mini} {...options} />}
       >
-        {!mini && !details && !panelOpen && meters}
+        {!mini && !details && !hideUsage && meters}
         {!sess?.member && <AgentPicker harness={sess?.harness} disabled={running || status === "starting" || switchAgent.isPending} onPick={(h) => switchAgent.mutate(h)} />}
         {!sess?.member && <OptionSelects part="options" quiet={mini} {...options} />}
       </Composer>}

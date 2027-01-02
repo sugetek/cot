@@ -155,8 +155,7 @@ function ProjectView({ p }: { p: Project }) {
   }, []);
   useEffect(() => { setOver(false); }, [thread, roomy]);
   const shown = !thread && (roomy ? want : over);
-  // Beside the chat, the overview has the usage, as the details of a session do.
-  const details = shown && roomy;
+  // Only the overview has the usage; the composer never does.
   const [usageSlot, setUsageSlot] = useState<HTMLDivElement | null>(null);
   const toggle = () => {
     if (thread) { nav(`/projects/${p.id}`); setWant(true); localStorage.setItem(OVERVIEW, "shown"); return; }
@@ -202,12 +201,12 @@ function ProjectView({ p }: { p: Project }) {
       {!alone && (
         <div className="col-start-1 row-start-2 flex min-h-0 flex-col">
           <ProjectNotice p={p} />
-          <div className="min-h-0 flex-1">{p.session_id && <Thread key={p.session_id} id={p.session_id} placeholder="Message the project" details={details} usageSlot={usageSlot} />}</div>
+          <div className="min-h-0 flex-1">{p.session_id && <Thread key={p.session_id} id={p.session_id} placeholder="Message the project" details={shown} usageSlot={usageSlot} hideUsage />}</div>
         </div>
       )}
       {shown && (
         <div className={cx("min-h-0 overflow-y-auto pt-1 pr-3 pb-6 pl-2", roomy ? "col-start-2 row-start-2" : "absolute top-13 right-0 bottom-0 z-20 w-80 max-w-full")}>
-          <aside aria-label="Overview" className={cx("h-fit", roomy ? "rounded-box bg-raised shadow-hairline" : "box box-float")}><Overview p={p} usageRef={details ? setUsageSlot : undefined} /></aside>
+          <aside aria-label="Overview" className={cx("h-fit", roomy ? "rounded-box bg-raised shadow-hairline" : "box box-float")}><Overview p={p} usageRef={setUsageSlot} /></aside>
         </div>
       )}
       {thread && (
