@@ -241,6 +241,21 @@ func (s *Store) ListSessionsOfOwner(ctx context.Context, owner string) ([]*Sessi
 	return scanSessions(rows)
 }
 
+// ListSessionsOfRepo lists the sessions that may have to do with a GitHub
+// repository (owner/name, in any case): they picked it, changed it or follow a
+// pull request of it. The caller has to look closer, as it may find too many.
+func (s *Store) ListSessionsOfRepo(ctx context.Context, repo string) ([]*Session, error) {
+	repo = strings.ToLower(repo)
+	rows, err := s.db.QueryContext(ctx, s.selectSessions()+` WHERE lower(e.changes_json) LIKE ?
+		OR EXISTS (SELECT 1 FROM session_follows f WHERE f.session_id = e.id AND lower(f.repo) = ?)
+		OR EXISTS (SELECT 1 FROM session_repos g WHERE g.session_id = e.id AND lower(g.url) LIKE ?)`,
+		`%"`+repo+`"%`, repo, `%github.com/`+repo+`%`)
+	if err != nil {
+		return nil, err
+	}
+	return scanSessions(rows)
+}
+
 // SessionUpdate changes selected session columns; nil fields are kept.
 type SessionUpdate struct {
 	Status            *string

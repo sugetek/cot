@@ -564,7 +564,8 @@ func (s *Service) githubHook(ctx context.Context, a *store.Automation, sec hookS
 
 // GitHubAppHook handles an event delivered to /hooks/github-app by the
 // organization GitHub App, verifying the App's webhook signature and fanning
-// the event out to every matching enabled GitHub automation.
+// the event out to every matching enabled GitHub automation. Events about a
+// pull request also update the sessions that have it (see pulls.go).
 func (s *Service) GitHubAppHook(ctx context.Context, h http.Header, body []byte) HookReply {
 	app, err := s.Store.GetGitHubApp(ctx)
 	if errors.Is(err, store.ErrNotFound) || (err == nil && len(app.WebhookSecret) == 0) {
@@ -623,6 +624,10 @@ func (s *Service) GitHubAppHook(ctx context.Context, h http.Header, body []byte)
 	if app.InstallationID > 0 && inst.Installation != nil && inst.Installation.ID > 0 && inst.Installation.ID != app.InstallationID {
 		return hookReply(http.StatusAccepted, "ignored: event is for another GitHub App installation")
 	}
+	pulls := pullEventsOf(kind, body)
+	for _, ev := range pulls {
+		s.pullChanged(ev)
+	}
 	all, err := s.Store.ListGitHubAutomations(ctx)
 	if err != nil {
 		return hookReply(http.StatusInternalServerError, "Cot could not list automations")
@@ -656,6 +661,9 @@ func (s *Service) GitHubAppHook(ctx context.Context, h http.Header, body []byte)
 	}
 	if already > 0 {
 		return hookReply(http.StatusOK, "already taken")
+	}
+	if len(pulls) > 0 {
+		return hookReply(http.StatusAccepted, "no automation matched; updating sessions with this pull request")
 	}
 	return hookReply(http.StatusAccepted, "ignored: no automation matched")
 }

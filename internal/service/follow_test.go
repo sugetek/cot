@@ -49,7 +49,7 @@ func newFollowEnv(t *testing.T) *followEnv {
 			f.asked++
 			fmt.Fprintf(w, `{"number":7,"state":"open"%s,"head":{"sha":%q}}`, f.pr, f.sha)
 		case f.opened && strings.HasSuffix(r.URL.Path, "/pulls"):
-			fmt.Fprint(w, `[{"number":7,"state":"open"}]`)
+			fmt.Fprintf(w, `[{"number":7,"state":"open"%s}]`, f.pr)
 		case r.URL.Path == "/repos/acme/app/commits/"+f.sha+"/check-runs":
 			fmt.Fprintf(w, `{"check_runs":[%s]}`, f.checks)
 		default:
