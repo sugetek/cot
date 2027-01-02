@@ -94,12 +94,12 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
           <Attachments list={att.list} onRemove={att.remove} />
           <Quotes quotes={quotes} onRemove={unquote} />
           {line && <IconButton label={news ? "Open the chat: there is an answer" : "Open the chat"} className="relative size-8" aria-expanded={false} onClick={() => { onOpen?.(); write(); }}><Chevron open={false} className="-rotate-90" />{news && <span aria-hidden data-testid="chat-news" className="absolute top-0.5 right-0.5 size-2 rounded-full bg-live" />}</IconButton>}
-          {!line && <AttachButton onFiles={att.add} />}
+          {!line && <AttachButton onFiles={att.add} className={tall ? "order-1" : undefined} />}
           <textarea
             ref={box}
             aria-label="Message"
             aria-keyshortcuts={ariaKeys("compose")}
-            className={cx("resize-none px-2 py-1 text-prose outline-none", tall ? "order-first mb-1 w-full" : "min-w-0 flex-1")}
+            className={cx("resize-none px-2 py-1 text-prose outline-none", tall ? "mb-1 w-full" : "min-w-0 flex-1")}
             rows={1}
             disabled={broken}
             placeholder={broken ? "This session cannot run any more" : starting ? "Setting up…" : status === "ended" ? "Send a message to continue…" : running ? "Add a message for when the agent is done" : placeholder}
@@ -117,7 +117,7 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
               if (e.key === "Escape") e.currentTarget.blur();
             }}
           />
-          <div className="ml-auto flex items-center gap-1">
+          <div className="order-2 ml-auto flex items-center gap-1">
             {line && queue.length > 0 && !starting && <Button size="sm" variant="ghost" onClick={onOpen}>{queue.length} waiting</Button>}
             {canStop ? (
               // The second click of a double click on Send must not stop the turn.

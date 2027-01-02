@@ -24,8 +24,7 @@
   --color-message: #f1f1f1;
   --color-action: #191919;
   --color-on-action: #ffffff;
-  --color-accent: #c2613f;
-  --color-on-accent: #ffffff;
+  --color-on-switch: #ffffff;
   --color-switch: #3f7bd9;
   --color-switch-off: #b8b8b8;
   --color-link: #2a62b8;
@@ -142,8 +141,7 @@
   --color-message: #222222;
   --color-action: #f0f0f0;
   --color-on-action: #191919;
-  --color-accent: #b96747;
-  --color-on-accent: #ffffff;
+  --color-on-switch: #ffffff;
   --color-switch: #407bd9;
   --color-switch-off: #4c4c4c;
   --color-link: #79a9eb;

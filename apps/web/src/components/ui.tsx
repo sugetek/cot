@@ -31,7 +31,7 @@ export function Button({ variant = "secondary", size = "md", busy, className, ch
 }
 
 // The button that sends a message.
-export const sendCls = "grid size-8 phone:size-11 shrink-0 place-items-center rounded-control phone:rounded-tile bg-accent text-on-accent transition duration-150 enabled:hover:opacity-90 enabled:active:scale-[0.94] disabled:bg-fill disabled:text-ink-soft";
+export const sendCls = "grid size-8 phone:size-11 shrink-0 place-items-center rounded-control phone:rounded-tile bg-action text-on-action transition duration-150 enabled:hover:opacity-90 enabled:active:scale-[0.94] disabled:bg-fill disabled:text-ink-soft";
 
 // The same place for Stop: quiet, because nothing needs to be pressed.
 export const stopCls = "grid size-8 phone:size-11 shrink-0 place-items-center rounded-control phone:rounded-tile text-ink transition duration-150 enabled:hover:bg-fill enabled:active:scale-[0.94] disabled:opacity-45";
@@ -176,7 +176,7 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
 }
 
 // A switch that stands alone, for a checkbox with role="switch".
-export const switchCls = "relative h-5! w-9! shrink-0 cursor-pointer appearance-none rounded-pill bg-switch-off transition-colors duration-150 checked:bg-switch disabled:opacity-60 before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-on-accent before:transition-transform before:duration-150 checked:before:translate-x-4";
+export const switchCls = "relative h-5! w-9! shrink-0 cursor-pointer appearance-none rounded-pill bg-switch-off transition-colors duration-150 checked:bg-switch disabled:opacity-60 before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-on-switch before:transition-transform before:duration-150 checked:before:translate-x-4";
 
 // Form fields: filled, without an edge.
 export const inputCls = "w-full rounded-control bg-input px-3 py-1.5 phone:min-h-11 text-body text-ink";

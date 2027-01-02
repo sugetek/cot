@@ -12,8 +12,7 @@ colors:
   message: "#f1f1f1"
   action: "#191919"
   on-action: "#ffffff"
-  accent: "#c2613f"
-  on-accent: "#ffffff"
+  on-switch: "#ffffff"
   switch: "#3f7bd9"
   switch-off: "#b8b8b8"
   link: "#2a62b8"
@@ -194,8 +193,8 @@ components:
     rounded: "{rounded.box}"
     padding: 6px
   button-send:
-    backgroundColor: "{colors.accent}"
-    textColor: "{colors.on-accent}"
+    backgroundColor: "{colors.action}"
+    textColor: "{colors.on-action}"
     rounded: "{rounded.control}"
     size: 32px
   field:
@@ -215,7 +214,7 @@ components:
 
 ## Overview
 
-Cot is where people start coding agents, follow their work, approve actions and review changes. The interface is crisp, quiet and almost monochrome: neutral greys on white in light, on near-black in dark. The main action is ink, and one warm clay marks the button that sends a message. Everything is flat. The agent's work is the most colourful thing on screen.
+Cot is where people start coding agents, follow their work, approve actions and review changes. The interface is crisp, quiet and almost monochrome: neutral greys on white in light, on near-black in dark. The main action, sending a message included, is ink. Everything is flat. The agent's work is the most colourful thing on screen.
 
 People work with sessions. Never show or name the sandbox behind one.
 
@@ -225,7 +224,7 @@ People work with sessions. Never show or name the sandbox behind one.
 - `selected` is the open session, section or panel button. `message` is what the user wrote in the thread. Both are plain fills.
 - `machine` and `terminal` hold what a machine prints or reads: code blocks, tool output, diffs, the file editor and the terminal. They follow the theme, light in light and dark in dark, with a `machine-line` edge.
 - Every neutral is a true grey. Do not tint them.
-- `action` is the primary button: near-black in light, near-white in dark. `accent` is the send button and nothing else. `switch` is a switch that is on, and ticked checkboxes. Links in agent messages are `link`; links in the app's own text are `ink` with an underline.
+- `action` is the primary button and the send button: near-black in light, near-white in dark. `switch` is a switch that is on, and ticked checkboxes. Links in agent messages are `link`; links in the app's own text are `ink` with an underline.
 - Hue otherwise means status, and only these: green for live or passed, amber for waiting on the user or asking for their care before they go on, red for failed or destructive, violet (`merged-text`) for a merged pull request.
 - One exception: the syntax colours (`code-*`) on machine panels.
 - Never signal status by colour alone; keep the word next to it, or in the heading above it.
@@ -248,8 +247,7 @@ Light is the default token set above. Dark replaces these values and changes not
 | `message` | `#222222` |
 | `action` | `#f0f0f0` |
 | `on-action` | `#191919` |
-| `accent` | `#b96747` |
-| `on-accent` | `#ffffff` |
+| `on-switch` | `#ffffff` |
 | `switch` | `#407bd9` |
 | `switch-off` | `#4c4c4c` |
 | `link` | `#79a9eb` |
@@ -414,7 +412,7 @@ Phones have a layout of their own, in `apps/web/src/phone`. It shares colours, b
 - **Tooltip:** a small floating label under the control, or above it where there is no room, with the control's keys after it in `ink-soft`, like "Open Files ⇧⌘E". It shows after the pointer rests for half a second, at once while another one is shown, and on keyboard focus. Give one to every icon-only button and every control with a key, through `tip()` in `apps/web/src/lib/keys.ts`; it also sets `aria-keyshortcuts`. Don't use the browser's `title` for these.
 - **Keyboard:** every action can be reached from the keyboard, at least through the command palette (⌘K or Ctrl+K), which offers what the page can do now. Frequent actions get a key of their own in `apps/web/src/lib/keys.ts`, which also feeds the list under **?**. Single keys (`n`, `j`, `k`, `c`) wait while the user types; keys meant to work while typing use ⌘ or Ctrl. The terminal and the file editor keep their keys, apart from the ones that switch panels: ⌘⇧G, ⌘⇧E, ⌘⇧F (Ctrl+Shift elsewhere, which terminals leave to the window) and Ctrl+`. Avoid keys the browser keeps (⌘N, ⌘T, ⌘W, ⌘,). Show a key in the tooltip of its control and in the palette (`Kbd` keycaps); never on the control itself, except in approvals.
 - **Dialog:** it takes the keyboard and gives it back. Focus starts on the first field, or on Cancel when the action is destructive. Never use the browser's own `confirm`. Once something was typed, a click beside it does nothing, and Escape and Close ask before they discard it. Longer forms on a page of their own keep what was typed while the user looks elsewhere, and say "Not saved yet".
-- **Composer:** one line: "+" for files, the text, and the send button. Once the text needs a second line, or something is attached, the text gets the whole width above the two buttons, until the box is empty again. The send button is `accent`, and a quiet `fill` while there is nothing to send. While the agent works, a plain stop square stands in its place, until something is typed. Under the box, as quiet pickers of text and a chevron: the mode on the left; on the right plan and context usage (once the agent reports a figure, and only while neither the details nor a side panel is shown), the agent, and the model with its options. The row never wraps: with less room the meters lose their words, then the agent its name. A new session has the environment and the repositories in a row above the box. Messages that wait for the agent are listed directly above it.
+- **Composer:** one line: "+" for files, the text, and the send button. Once the text needs a second line, or something is attached, the text gets the whole width above the two buttons, until the box is empty again. The send button is `action`, and a quiet `fill` while there is nothing to send. While the agent works, a plain stop square stands in its place, until something is typed. Under the box, as quiet pickers of text and a chevron: the mode on the left; on the right plan and context usage (once the agent reports a figure, and only while neither the details nor a side panel is shown), the agent, and the model with its options. The row never wraps: with less room the meters lose their words, then the agent its name. A new session has the environment and the repositories in a row above the box. Messages that wait for the agent are listed directly above it.
 - **Switch:** 36 by 20px with a white knob, `switch` when on and `switch-off` when off (`switchCls`). Use it for a setting that is on or off; picking from a list is a checkbox.
 - **Progress:** setup steps show while they happen and leave no trace in the thread. Only problems stay.
 - **Menus:** rare or destructive actions live behind a "⋯" or the user's name, not in the header. Rows of a list have one "⋯" on the right (`RowMenu`) for what can be done with them, never a row of text buttons.

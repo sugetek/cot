@@ -1,15 +1,15 @@
 import { useRef } from "react";
 import { bytes, isFile, sizeText, type Attachment } from "../lib/attachments";
 import { removeCls } from "./Quotes";
-import { CloseIcon, IconButton } from "./ui";
+import { CloseIcon, cx, IconButton } from "./ui";
 import { useCommands } from "../lib/keys";
 
-export function AttachButton({ onFiles }: { onFiles: (f: File[]) => void }) {
+export function AttachButton({ onFiles, className }: { onFiles: (f: File[]) => void; className?: string }) {
   const input = useRef<HTMLInputElement>(null);
   useCommands([{ id: "attach", label: "Attach files…", group: "Message", run: () => input.current?.click() }]);
   return (
     <>
-      <IconButton label="Attach files" className="size-8" tip="Attach, paste or drop files" onClick={() => input.current?.click()}>
+      <IconButton label="Attach files" className={cx("size-8", className)} tip="Attach, paste or drop files" onClick={() => input.current?.click()}>
         <svg className="size-4" viewBox="0 0 16 16" fill="none" aria-hidden><path d="M8 2.5v11M2.5 8h11" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>
       </IconButton>
       <input ref={input} type="file" hidden multiple data-testid="file-input"
