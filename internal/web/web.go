@@ -9,7 +9,8 @@
 //   - state-changing API calls need the X-Cot-Request header, which a
 //     cross-site page cannot send without a CORS preflight we never allow;
 //   - when a browser sends Origin it must match the Host (covers WebSocket
-//     and event streams, which carry no custom header).
+//     and event streams, which carry no custom header);
+//   - a request that the browser calls cross-site may only open a page.
 package web
 
 import (
@@ -93,7 +94,10 @@ func Handler(cfg Config) http.Handler {
 			http.Error(w, "cross-origin request refused", http.StatusForbidden)
 			return
 		}
-		if sf := r.Header.Get("Sec-Fetch-Site"); sf == "cross-site" {
+		// Links into the UI work, such as the way back from GitHub's App setup:
+		// a browser calls a redirect cross-site if any step before it was. The
+		// page is the same for everyone, and its API calls are checked below.
+		if r.Header.Get("Sec-Fetch-Site") == "cross-site" && !uiNavigation(r) {
 			http.Error(w, "cross-site request refused", http.StatusForbidden)
 			return
 		}
@@ -123,6 +127,13 @@ func Handler(cfg Config) http.Handler {
 		hd.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ws://"+r.Host+" wss://"+r.Host+"; frame-src "+frames(cfg, r)+"; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 		static.ServeHTTP(w, r)
 	})
+}
+
+// uiNavigation reports whether a browser is opening a page of the UI, as
+// opposed to a script or a page of another site loading something from Cot.
+func uiNavigation(r *http.Request) bool {
+	return r.Method == http.MethodGet && !strings.HasPrefix(r.URL.Path, "/api/") &&
+		r.Header.Get("Sec-Fetch-Mode") == "navigate"
 }
 
 // frames lists what the UI may frame: the previews, on this host.

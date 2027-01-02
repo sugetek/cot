@@ -141,6 +141,16 @@ func TestGitHubAppHTTPRoutes(t *testing.T) {
 		t.Fatalf("installed: %d loc=%q body=%s", w.Code, w.Header().Get("Location"), w.Body.String())
 	}
 
+	// The browser still calls the redirect to Settings cross-site.
+	back := asAdmin(httptest.NewRequest("GET", "https://cot.example.com"+w.Header().Get("Location"), nil))
+	back.Header.Set("Sec-Fetch-Site", "cross-site")
+	back.Header.Set("Sec-Fetch-Mode", "navigate")
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, back)
+	if w.Code != 200 {
+		t.Fatalf("back in Settings: %d %s", w.Code, w.Body.String())
+	}
+
 	// 5. Shared /hooks/github-app ping succeeds with the sealed webhook secret.
 	body := `{}`
 	mac := hmac.New(sha256.New, []byte("s3cr3t"))
