@@ -395,7 +395,7 @@ function AgentText({ session, text, streaming, answer }: { session: string; text
 function UserText({ session, text, images, files, unsent }: { session: string; text: string; images?: string[]; files?: SentFile[]; unsent?: boolean }) {
   const parts = useMemo(() => quoteParts(text), [text]);
   return (
-    <div className={cx("max-w-[80%] rim self-end rounded-card bg-message px-3.5 py-2 text-prose whitespace-pre-wrap [overflow-wrap:anywhere]", unsent && "text-ink-soft")} data-testid={unsent ? undefined : "user-message"}>
+    <div className={cx("max-w-[80%] self-end rounded-card bg-message px-3.5 py-2 text-prose whitespace-pre-wrap [overflow-wrap:anywhere]", unsent && "text-ink-soft")} data-testid={unsent ? undefined : "user-message"}>
       {images && (
         <div className={cx("flex flex-wrap gap-2", text ? "mt-1 mb-2" : "my-1")}>
           {images.map((i, n) => (

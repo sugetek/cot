@@ -185,29 +185,20 @@ function DesktopApp() {
           {...tip(hidden ? "Show the sidebar" : "Hide the sidebar", "sidebar")} onClick={() => setHidden(!hidden)}>
           <SidebarIcon />
         </button>
-        {hidden && (
-          <button type="button" className={iconButtonCls} aria-label="Search" {...tip("Search and commands", "palette")}
-            onClick={() => runCommand("palette")}>
-            <SearchIcon />
-          </button>
-        )}
+        <button type="button" className={iconButtonCls} aria-label="Search" {...tip("Search and commands", "palette")}
+          onClick={() => runCommand("palette")}>
+          <SearchIcon />
+        </button>
       </div>
-      {/* A column of its own; its top row leaves room for the corner's button. */}
+      {/* A column of its own; its top row leaves room for the corner's buttons. */}
       <aside data-tauri-drag-region className={cx("min-h-0 w-68 shrink-0 flex-col border-r border-line bg-ground px-2 pb-2", hidden ? "hidden" : "flex")}>
-        <div data-tauri-drag-region="deep" className="flex h-13 shrink-0 items-center pl-10 titlebar:pl-[116px]">
-          <span className="text-title">Cot</span>
-        </div>
+        <div data-tauri-drag-region className="h-13 shrink-0" />
         {inSettings ? <SettingsNav /> : (
           <>
-            <div className="mb-1 flex items-center">
-              <button type="button" {...tip("Search and commands", "palette")} onClick={() => runCommand("palette")}
-                className="flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-control px-2 text-left text-ink-soft transition-colors duration-150 hover:bg-fill hover:text-ink">
-                <SearchIcon />Search
-              </button>
-              <Link to="/" aria-label="New session" {...tip("New session", "newSession")} className={cx(iconButtonCls, loc.pathname === "/" && "bg-fill text-ink")}>
-                <ComposeIcon />
-              </Link>
-            </div>
+            <Link to="/" {...tip("New session", "newSession")}
+              className={cx("mb-1 flex h-8 shrink-0 items-center gap-2.5 rounded-control px-2 transition-colors duration-150", loc.pathname === "/" ? "bg-selected" : "hover:bg-fill")}>
+              <ComposeIcon />New session
+            </Link>
             <SessionList />
           </>
         )}
@@ -223,7 +214,7 @@ function DesktopApp() {
           </Link>}
         </nav>
       </aside>
-      <main className="lit min-h-0 min-w-0 flex-1">
+      <main className="min-h-0 min-w-0 flex-1">
         <Routes>
           <Route path="/" element={<NewSessionPage />} />
           <Route path="/sessions/:id" element={<SessionPage />} />

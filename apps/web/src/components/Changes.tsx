@@ -8,7 +8,7 @@ import { isOn, lineOf, type Comment } from "../lib/comments";
 import { PanelBar } from "./SidePanel";
 import { post, type PullRequest, type RepoChanges, type Session } from "../lib/api";
 import { type DiffFile, type DiffLine } from "../lib/patch";
-import { Badge, Button, Caution, Chevron, CloseIcon, cx, ErrorText, IconButton, LoadError, menuItemCls, Popover, quietPillCls, textareaCls, pillSelectCls, Spinner, useToast } from "./ui";
+import { Badge, Button, Caution, Chevron, CloseIcon, cx, ErrorText, IconButton, LoadError, menuItemCls, Popover, quietPillCls, textareaCls, pillSelectCls, Spinner, switchCls, useToast } from "./ui";
 
 export function Totals({ c, machine }: { c: { additions: number; deletions: number }; machine?: boolean }) {
   return (
@@ -170,8 +170,8 @@ export function FollowSwitch({ s, r, className }: { s: Session; r: RepoChanges; 
   if (!pr || !r.github || s.moved || (pr.state !== "open" && pr.state !== "draft")) return null;
   const on = follow.isPending ? follow.variables : !!s.follows?.some((f) => f.repo === r.github && f.number === pr.number);
   return (
-    <label className={cx("inline-flex w-fit items-center gap-1.5 text-caption text-ink-soft phone:min-h-11", className)} title="Asks the agent to fix failed checks, up to 5 times">
-      <input type="checkbox" role="switch" checked={on} disabled={follow.isPending} onChange={(e) => follow.mutate(e.target.checked)} />
+    <label className={cx("inline-flex w-fit items-center gap-2 text-caption text-ink-soft phone:min-h-11", className)} title="Asks the agent to fix failed checks, up to 5 times">
+      <input type="checkbox" role="switch" className={switchCls} checked={on} disabled={follow.isPending} onChange={(e) => follow.mutate(e.target.checked)} />
       Follow this pull request
     </label>
   );

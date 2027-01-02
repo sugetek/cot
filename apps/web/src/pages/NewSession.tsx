@@ -100,7 +100,7 @@ export function NewSessionPage() {
                 {envs.length === 1 && env && <SharedLink to={environmentLink(env)} className={cx(upLinkCls, "text-caption text-ink-soft")}>Environment {env}</SharedLink>}
                 <RepoPicker value={repos} onChange={setRepos} github={n.github} />
               </div>}
-              <div className="glass p-2 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft" {...att.drop}>
+              <div className="box p-1.5 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-field" {...att.drop}>
                 <Attachments list={att.list} onRemove={att.remove} />
                 <textarea
                   aria-label="First message"
@@ -117,31 +117,31 @@ export function NewSessionPage() {
                     }
                   }}
                 />
-                <div className="flex items-end gap-2">
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-                    <AttachButton onFiles={att.add} />
-                    {/* Who works and how: the agent, then its model and mode. */}
-                    {agents.length > 0 && <select aria-label="Agent" className={quietSelectCls} value={agent?.id ?? ""} onChange={(e) => setAgent(e.target.value)}>
-                      {agents.filter((h) => h.strategy !== "none").map(agentOption)}
-                      {agents.some((h) => h.strategy === "none") && <optgroup label="For testing">{agents.filter((h) => h.strategy === "none").map(agentOption)}</optgroup>}
-                    </select>}
-                    {options && (
-                      <OptionSelects
-                        config={options.config}
-                        values={config}
-                        modes={options.modes && modeChoices(options.modes)}
-                        mode={mode}
-                        onConfig={(id, value) => setConfig((c) => ({ ...c, [id]: value }))}
-                        onMode={setMode}
-                      />
-                    )}
-                    {!options && n.optionsKnown && agent && connected(agent) && (
-                      <span className={cx(quietPillCls, "text-ink-soft")}>Models load after you start the session.</span>
-                    )}
-                  </div>
+                <div className="flex items-center justify-between">
+                  <AttachButton onFiles={att.add} />
                   <button type="submit" aria-label={start.isPending ? "Preparing…" : "Start session"} {...tip("Start session")} disabled={!ready || start.isPending}
                     className={sendCls}>{start.isPending ? <Spinner className="size-3.5" /> : <SendIcon />}</button>
                 </div>
+              </div>
+              <div className="-mt-1 flex flex-wrap items-center gap-1 px-0.5 empty:hidden">
+                {/* Who works and how: the agent, then its model and mode. */}
+                {agents.length > 0 && <select aria-label="Agent" className={quietSelectCls} value={agent?.id ?? ""} onChange={(e) => setAgent(e.target.value)}>
+                  {agents.filter((h) => h.strategy !== "none").map(agentOption)}
+                  {agents.some((h) => h.strategy === "none") && <optgroup label="For testing">{agents.filter((h) => h.strategy === "none").map(agentOption)}</optgroup>}
+                </select>}
+                {options && (
+                  <OptionSelects
+                    config={options.config}
+                    values={config}
+                    modes={options.modes && modeChoices(options.modes)}
+                    mode={mode}
+                    onConfig={(id, value) => setConfig((c) => ({ ...c, [id]: value }))}
+                    onMode={setMode}
+                  />
+                )}
+                {!options && n.optionsKnown && agent && connected(agent) && (
+                  <span className={cx(quietPillCls, "text-ink-soft")}>Models load after you start the session.</span>
+                )}
               </div>
               {first ? <FirstRun className="px-1 pt-2" /> : agent && n.signedIn && !connected(agent) && (
                 <p className="px-1 text-warning-text">
