@@ -5,6 +5,7 @@ import { Diff } from "../components/Messages";
 import { MemoryEditor, useMemory } from "../components/Memory";
 import { AgentFields, Overview, ProjectIcon, ProjectMark, projectOf } from "../components/Projects";
 import { RepoPicker } from "../components/RepoPicker";
+import { ResizeHandle, useThreadWidth } from "../components/SidePanel";
 import { Thread } from "../components/Thread";
 import { barCls, Button, Card, ConfirmModal, cx, Empty, ErrorText, Field, IconButton, inputCls, LoadError, menuItemCls, NewLink, Page, pillSelectCls, Popover, Spinner, switchCls, textareaCls, textLinkCls, upLinkCls, useToast, CloseIcon } from "../components/ui";
 import { ApiError, del, get, isCloud, plainID, post, put, type AuthStatus, type Project, type Session } from "../lib/api";
@@ -143,6 +144,7 @@ function ProjectView({ p }: { p: Project }) {
   const nav = useNavigate();
   const act = useProjectActions(p.id);
   const grid = useRef<HTMLDivElement>(null);
+  const side = useThreadWidth();
   const [roomy, setRoomy] = useState(() => innerWidth >= ROOMY + 272); // the sidebar
   const [want, setWant] = useState(() => localStorage.getItem(OVERVIEW) !== "hidden");
   const [over, setOver] = useState(false); // over the chat, where there is no room beside it
@@ -169,7 +171,8 @@ function ProjectView({ p }: { p: Project }) {
   const chat = thread && p.threads?.find((t) => t.id === thread);
   const alone = !!thread && !roomy; // the thread takes the chat's place
   return (
-    <div ref={grid} className={cx("relative grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]", roomy && thread && "grid-cols-[minmax(0,1fr)_26rem]!", roomy && shown && "grid-cols-[minmax(0,1fr)_19rem]!")}>
+    <div ref={grid} className={cx("relative grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]", roomy && shown && "grid-cols-[minmax(0,1fr)_19rem]!")}
+      style={roomy && thread ? { gridTemplateColumns: `minmax(0,1fr) ${side.column}` } : undefined}>
       {!alone && (
         <header data-tauri-drag-region="deep" className={cx(barCls.replace("flex-wrap", "flex-nowrap"), "col-start-1 row-start-1", shown && roomy && "col-span-2")}>
           <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -205,7 +208,8 @@ function ProjectView({ p }: { p: Project }) {
         </div>
       )}
       {thread && (
-        <section aria-label={chat ? chat.title : "Thread"} className={cx("row-span-2 row-start-1 flex min-h-0 min-w-0 flex-col", alone ? "col-start-1" : "col-start-2 border-l border-line")}>
+        <section aria-label={chat ? chat.title : "Thread"} className={cx("relative row-span-2 row-start-1 flex min-h-0 min-w-0 flex-col", alone ? "col-start-1" : "col-start-2 border-l border-line")}>
+          {!alone && <ResizeHandle label="Resize thread" {...side} />}
           <SmallThread key={thread} p={p} id={thread} alone={alone} />
         </section>
       )}

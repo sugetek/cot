@@ -55,7 +55,7 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
   // write in, or a card with the whole conversation.
   float?: "line" | "card";
   onFloat?: (to: "line" | "card") => void;
-  mini?: boolean; // beside another chat: only to read, answer and write
+  mini?: boolean; // beside another chat, which keeps the keys and the meters
   placeholder?: string;
 }) {
   const c = useConversation(id);
@@ -180,11 +180,11 @@ export function Thread({ id, onPlan, planShown, onShowPlan, details, usageSlot, 
         onOpen={chat.open}
         mini={mini}
         placeholder={placeholder}
-        left={!mini && !sess?.member && <OptionSelects part="mode" {...options} />}
+        left={!sess?.member && <OptionSelects part="mode" quiet={mini} {...options} />}
       >
         {!mini && !details && !panelOpen && meters}
-        {!mini && !sess?.member && <AgentPicker harness={sess?.harness} disabled={running || status === "starting" || switchAgent.isPending} onPick={(h) => switchAgent.mutate(h)} />}
-        {!mini && !sess?.member && <OptionSelects part="options" {...options} />}
+        {!sess?.member && <AgentPicker harness={sess?.harness} disabled={running || status === "starting" || switchAgent.isPending} onPick={(h) => switchAgent.mutate(h)} />}
+        {!sess?.member && <OptionSelects part="options" quiet={mini} {...options} />}
       </Composer>}
     </div>
   );

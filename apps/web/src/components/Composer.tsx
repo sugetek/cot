@@ -75,7 +75,7 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
   useCommands(mini ? [] : [{ id: "compose", label: "Write a message", group: "Message", keys: "compose", run: write }]);
 
   return (
-    <div className={cx("@container/composer mx-auto w-full max-w-3xl", line ? "pt-2 pb-2.5" : float || mini ? "px-3 pt-2 pb-3" : "px-5 pt-2 pb-2")}>
+    <div className={cx("@container/composer mx-auto w-full max-w-3xl", line ? "pt-2 pb-2.5" : float ? "px-3 pt-2 pb-3" : mini ? "px-3 pt-2 pb-2" : "px-5 pt-2 pb-2")}>
       <div className="relative">
         {(send.error || att.error) && <div className="mb-2"><ErrorText error={send.error ?? att.error} /></div>}
         {queue.length > 0 && !starting && !line && <Queue id={id} queue={queue} running={running} onEdit={edit} />}
@@ -134,7 +134,7 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
           </div>
         </div>
       </div>
-      {!line && !mini && <div className="mt-1 flex items-center gap-x-1 px-0.5">{left}<span className="ml-auto" />{children}</div>}
+      {!line && <div className="mt-1 flex items-center gap-x-1 px-0.5">{left}<span className="ml-auto" />{children}</div>}
     </div>
   );
 }
