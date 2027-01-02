@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/sugetek/cot/internal/authz"
+	"github.com/sugetek/cot/internal/carry"
 	"github.com/sugetek/cot/internal/harness"
 	"github.com/sugetek/cot/internal/ident"
 	"github.com/sugetek/cot/internal/runner"
@@ -58,7 +59,7 @@ func checkFolder(p string) (string, error) {
 // is a local cotd.
 func (s *Service) checkPlace(req *StartSessionReq) error {
 	if s.Folders == nil {
-		if req.Folder != "" || req.Worktree {
+		if req.Folder != "" || req.Worktree || req.Base != "" {
 			return invalid("this Cot server cannot open folders of your computer; pick a repository instead")
 		}
 		return nil
@@ -66,9 +67,41 @@ func (s *Service) checkPlace(req *StartSessionReq) error {
 	if len(req.Repos) > 0 || req.Environment != "" || req.Cwd != "" {
 		return invalid("a session on this computer works in a folder, without an environment or picked repositories")
 	}
+	if req.Base != "" && !req.Worktree {
+		return invalid("Cot does not switch the branch of your folder; choose a worktree to start from another one")
+	}
+	if req.Base != "" && !validBranch(req.Base) {
+		return invalid("%q is not a branch name", req.Base)
+	}
 	var err error
 	req.Folder, err = checkFolder(req.Folder)
 	return err
+}
+
+// FolderInfo is what the New session page shows about a folder.
+type FolderInfo struct {
+	Git      bool     `json:"git"`              // it can have a worktree
+	Branch   string   `json:"branch,omitempty"` // checked out there; "" on a detached HEAD
+	Branches []string `json:"branches"`
+}
+
+// Folder looks at a folder that a session may work in.
+func (s *Service) Folder(ctx context.Context, actor *store.User, path string) (*FolderInfo, error) {
+	if err := authz.Can(actor, authz.SandboxCreate, authz.Resource{}); err != nil {
+		return nil, err
+	}
+	if s.Folders == nil {
+		return nil, fmt.Errorf("%w: this Cot server cannot open folders of your computer", store.ErrNotFound)
+	}
+	dir, err := checkFolder(path)
+	if err != nil {
+		return nil, err
+	}
+	now, all, ok, err := carry.Branches(ctx, s.localRun(dir), dir)
+	if err != nil {
+		return nil, err
+	}
+	return &FolderInfo{Git: ok, Branch: now, Branches: all}, nil
 }
 
 // newLocal records a local session's instance, which openFolder then starts.
@@ -153,6 +186,12 @@ func (s *Service) checkLocalAgent(ctx context.Context, x *store.Sandbox, h harne
 // its folder. It leaves their branches alone.
 func (s *Service) localRepos(ctx context.Context, x *store.Sandbox, e *store.Session) error {
 	known, err := s.Store.ListSessionRepos(ctx, e.ID)
+	// StartSession left one that is not ready, with the branch that the
+	// worktree was made from.
+	base := ""
+	if len(known) == 1 && !known[0].Ready {
+		base, known = known[0].BaseBranch, nil
+	}
 	if err != nil || len(known) > 0 {
 		return err
 	}
@@ -162,9 +201,13 @@ func (s *Service) localRepos(ctx context.Context, x *store.Sandbox, e *store.Ses
 	}
 	for i, r := range found {
 		// No base branch: it is the remote's default one, not the branch that
-		// happens to be checked out.
+		// happens to be checked out. Only a worktree can have another one.
+		from := ""
+		if in, err := filepath.Rel(r.Path, x.Folder); err == nil && filepath.IsLocal(in) {
+			from = base
+		}
 		if err := s.Store.PutSessionRepo(ctx, e.ID, store.SessionRepo{Path: r.Path, Position: i, Picked: r.Path == x.Folder,
-			URL: r.Remote, BaseSHA: r.head, Ready: true}); err != nil {
+			URL: r.Remote, BaseBranch: from, BaseSHA: r.head, Ready: true}); err != nil {
 			return err
 		}
 	}

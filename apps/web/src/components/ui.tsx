@@ -203,6 +203,10 @@ export const pillSelectCls = cx(pillBase, "bg-input text-body");
 export const quietSelectCls = cx(pillBase, "bg-transparent text-caption");
 export const quietPillCls = "flex h-7 phone:h-11 max-w-full items-center gap-1.5 rounded-control px-2.5 text-caption text-ink transition-colors duration-150 enabled:hover:bg-fill disabled:opacity-60";
 
+// A button that opens a menu of places to work in: like a secondary button,
+// or filled, like a form field.
+export const placeCls = (inForm?: boolean) => cx("flex h-7.5 phone:h-11 max-w-56 items-center gap-1.5 rounded-control px-2.5 text-label text-ink transition-colors duration-150 enabled:hover:bg-fill aria-expanded:bg-selected", inForm ? "bg-input" : "bg-raised shadow-edge");
+
 export const floatCls = "box box-float text-ink";
 
 // On a phone a floating panel rises from the bottom instead, over a scrim.
@@ -211,8 +215,8 @@ export const PhoneScrim = ({ onClose }: { onClose: () => void }) => <div aria-hi
 
 // A button that opens a floating panel. It closes on Escape, on a click
 // elsewhere and when its content calls close(). The arrow keys move between
-// its buttons; opened from the keyboard, the chosen one, or else the first,
-// has the focus.
+// its buttons. A field marked data-autofocus gets the focus; without one, and
+// opened from the keyboard, the chosen button or else the first.
 export function Popover({ button, label, buttonClass, panelClass, tip, disabled, testId, shortcut, children }: {
   button: ReactNode;
   label?: string;
@@ -240,7 +244,10 @@ export function Popover({ button, label, buttonClass, panelClass, tip, disabled,
   }, [open]);
   const items = () => [...(panel.current?.querySelectorAll<HTMLElement>("button:not(:disabled), a[href]") ?? [])];
   useEffect(() => {
-    if (!open || !byKey.current) return;
+    if (!open) return;
+    const field = panel.current?.querySelector<HTMLElement>("[data-autofocus]");
+    if (field) { field.focus(); return; }
+    if (!byKey.current) return;
     byKey.current = false;
     (panel.current?.querySelector<HTMLElement>("[aria-checked=true]:not(:disabled)") ?? items()[0])?.focus();
   }, [open]);

@@ -230,7 +230,7 @@ func TestWorktree(t *testing.T) {
 	_, local := repos(t)
 	before := do(t, local, "git status --porcelain; git branch --show-current")
 	for i, want := range []string{"cot/a", "cot/a-2"} {
-		r, err := Worktree(ctx, sh, local+"/sub", "cot/a", local+"-a")
+		r, err := Worktree(ctx, sh, local+"/sub", "", "cot/a", local+"-a")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -242,7 +242,48 @@ func TestWorktree(t *testing.T) {
 		t.Errorf("the folder changed: %s", after)
 	}
 	do(t, filepath.Dir(local), "git init -q empty")
-	if _, err := Worktree(ctx, sh, filepath.Dir(local)+"/empty", "cot/a", local+"-e"); err == nil || !strings.Contains(err.Error(), "no commit") {
+	if _, err := Worktree(ctx, sh, filepath.Dir(local)+"/empty", "", "cot/a", local+"-e"); err == nil || !strings.Contains(err.Error(), "no commit") {
 		t.Errorf("an empty repository: %v", err)
+	}
+}
+
+func TestBranchesAndWorktreeFromOne(t *testing.T) {
+	_, local := repos(t)
+	now := do(t, local, "git branch --show-current")
+	do(t, local, "git branch old HEAD; git update-ref refs/remotes/origin/far HEAD; git update-ref refs/remotes/origin/old HEAD; git checkout -q --orphan bare; git rm -rfq .; echo x >only; git add only; git commit -qm bare; git checkout -q "+now)
+	got, all, ok, err := Branches(ctx, sh, local+"/sub")
+	if err != nil || !ok || got != now {
+		t.Fatalf("%q %v %v", got, ok, err)
+	}
+	n := map[string]int{}
+	for _, b := range all {
+		n[b]++
+	}
+	if n["old"] != 1 || n["far"] != 1 || n["bare"] != 1 || n[now] != 1 || n["HEAD"] != 0 {
+		t.Errorf("branches: %v", all)
+	}
+	for from, base := range map[string]string{"bare": "", "far": "far", "old": "old"} {
+		w, err := Worktree(ctx, sh, local, from, "cot/"+from, local+"-"+from)
+		if err != nil || w.Base != base || do(t, w.Worktree, "git rev-parse HEAD") != do(t, local, "git rev-parse "+map[bool]string{true: "origin/far", false: from}[from == "far"]) {
+			t.Errorf("%s: %+v %v", from, w, err)
+		}
+	}
+	for dir, from := range map[string]string{local: "nope", local + "/sub": "bare"} {
+		if _, err := Worktree(ctx, sh, dir, from, "cot/no", local+"-no"); err == nil {
+			t.Errorf("made a worktree of %s from %s", dir, from)
+		}
+	}
+	do(t, filepath.Dir(local), "git init -q none; mkdir plain")
+	if _, err := os.Stat(local + "-no"); err == nil {
+		t.Error("a refused worktree was left behind")
+	}
+	for _, d := range []string{"none", "plain"} {
+		if _, _, ok, err := Branches(ctx, sh, filepath.Dir(local)+"/"+d); ok || err != nil {
+			t.Errorf("%s: %v %v", d, ok, err)
+		}
+	}
+	do(t, local, "git checkout -q --detach")
+	if got, _, ok, _ := Branches(ctx, sh, local); got != "" || !ok {
+		t.Errorf("detached: %q %v", got, ok)
 	}
 }

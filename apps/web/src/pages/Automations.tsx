@@ -676,9 +676,10 @@ export function AutomationEditor() {
               {envs.map((t) => <option key={t}>{t}</option>)}
             </select>
           </Field>
-          <Field label="Repositories">
-            <RepoPicker value={repos} onChange={setRepos} github={!!auth.data?.find((x) => x.id === "gh")?.connection} />
-          </Field>
+          <div className="min-w-0">
+            <p className="mb-1.5 text-label">Repositories</p>
+            <RepoPicker inForm value={repos} onChange={setRepos} github={!!auth.data?.find((x) => x.id === "gh")?.connection} />
+          </div>
         </div>
         <div className="flex flex-wrap gap-4">
           <Field label="Agent">

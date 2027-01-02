@@ -465,22 +465,22 @@ var notPlain = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
 // newWorktree makes a working copy for a new local session. drop removes it
 // again if the session does not start.
-func (s *Service) newWorktree(ctx context.Context, folder, title string) (string, func(), error) {
+func (s *Service) newWorktree(ctx context.Context, folder, from, title string) (carry.Copy, func(), error) {
 	branch := branchName(title, ident.Random(2))
 	dir, err := s.worktreeDir(folder, branch)
 	if err != nil {
-		return "", nil, err
+		return carry.Copy{}, nil, err
 	}
 	run := s.localRun(folder)
-	w, err := carry.Worktree(ctx, run, folder, branch, dir)
+	w, err := carry.Worktree(ctx, run, folder, from, branch, dir)
 	if err != nil {
-		return "", nil, err
+		return carry.Copy{}, nil, err
 	}
 	real, err := filepath.EvalSymlinks(w.Worktree)
 	if err != nil {
-		return "", nil, err
+		return carry.Copy{}, nil, err
 	}
-	return real, func() {
+	return carry.Copy{Worktree: real, Branch: w.Branch, Base: w.Base}, func() {
 		// Without --force: git keeps it if anything was changed.
 		_, err := run(context.WithoutCancel(ctx), "", `cd "$1" && git worktree remove "$(git -C "$2" rev-parse --show-toplevel)" && git branch -q -d "$3"`, folder, real, w.Branch)
 		if err != nil {

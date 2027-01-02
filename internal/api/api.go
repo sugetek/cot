@@ -151,6 +151,9 @@ func (s *Server) Handler() http.Handler {
 		}
 		return map[string]string{"url": s.OpenURL()}, nil
 	}))
+	m.HandleFunc("GET "+v+"/local/folder", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return svc.Folder(r.Context(), u, r.URL.Query().Get("path"))
+	}))
 	// The server that a local cotd's sessions can continue on.
 	m.HandleFunc("GET "+v+"/local/cloud", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return svc.GetCloud(r.Context(), u)

@@ -21,16 +21,18 @@ function useMaintains() {
   return (t: Environment) => !!me.data && (me.data.role === "admin" || t.maintainers.includes(me.data.id));
 }
 
-function NewEnvironmentModal({ onClose }: { onClose: () => void }) {
+// onCreated, if set, goes on with the new environment; else its page opens.
+export function NewEnvironmentModal({ onClose, onCreated }: { onClose: () => void; onCreated?: (name: string) => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [setup, setSetup] = useState("");
   const create = useMutation({
     mutationFn: () => post<Environment>("/environments", { name, setup_script: setup }),
-    onSuccess: (t) => {
-      qc.invalidateQueries({ queryKey: ["environments"] });
-      navigate(environmentLink(t.name));
+    onSuccess: async (t) => {
+      await qc.invalidateQueries({ queryKey: ["environments"] });
+      if (onCreated) onCreated(t.name);
+      else navigate(environmentLink(t.name));
     },
   });
   return (
@@ -257,7 +259,7 @@ function EnvironmentDetail({ name }: { name: string }) {
 function EnvironmentList() {
   const q = useEnvironments();
   const maintains = useMaintains();
-  // The home page links to ?new.
+  // The New session page of the Mac app links to ?new.
   const [params, setParams] = useSearchParams();
   const open = params.has("new");
   const setOpen = (v: boolean) => setParams((p) => { if (v) p.set("new", ""); else p.delete("new"); return p; }, { replace: true });

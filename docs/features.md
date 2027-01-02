@@ -7,7 +7,7 @@ Cot lets you run AI coding agents in isolated Linux sandboxes on your own hardwa
 Users work with **sessions**, not containers. Cot manages the sandbox behind each session automatically:
 
 - **One isolated sandbox per session:** Starting a session clones an isolated Incus container (with nested Docker and Docker Compose) from a cached copy-on-write snapshot. Parallel sessions never collide on files, ports, databases, or background services.
-- **Multi-repository workspaces:** Pick one or more repositories when starting a session—from the environment, your GitHub account, or any HTTPS URL—each with a base branch. Cot clones missing repositories and puts each on a fresh `cot/...` branch.
+- **Multi-repository workspaces:** Pick one or more repositories when starting a session—recently used ones, your GitHub account, or any HTTPS URL—each with a base branch. The menu shows the list of the last time at once, and refreshes it. Cot clones missing repositories and puts each on a fresh `cot/...` branch.
 - **Auto-pause and resume:** Idle sessions pause automatically (default 30 minutes via `--idle-timeout`), freeing CPU and RAM while keeping disk state. Sending a message, opening the terminal, or opening a file resumes the sandbox and reloads the conversation where the agent supports ACP `session/load`.
 - **Per-user running caps:** Each user has a limit on concurrently running sandboxes (default 10). When at the cap, Cot pauses the longest-inactive session automatically to make room.
 - **Unsaved work protection:** Deleting a session checks for uncommitted files, unpushed commits, and stashes across its repositories (also recorded at pause) and asks for confirmation before discarding work.
@@ -20,7 +20,7 @@ Users work with **sessions**, not containers. Cot manages the sandbox behind eac
 Cot also works in folders of your own computer, as you, without sandboxes. The Mac app starts Cot by itself and stops it when you quit. Pick **This Mac** and a folder on the New session page, or use **Open Folder…** (`⌘O`). Without the app, run `cotd --local` in a terminal and open the address it prints, which works once.
 
 - **Your folder as it is:** the agent works on the branch that is checked out. Cot switches no branches, except when you [move a cloud session here](#move-a-cloud-session-to-your-computer), and never deletes the folder; deleting a session removes only its conversation.
-- **Or a separate copy:** a new session can work in a Git worktree of its own, on a new branch from the last commit, in `~/.cot/worktrees`. Deleting the session leaves it there, for `git worktree remove`.
+- **Or a worktree:** with **Worktree** on, a new session works in a Git worktree of its own, on a new branch from the last commit, in `~/.cot/worktrees`. Pick another branch in the folder menu to start from that one; this turns **Worktree** on, because Cot never switches the branch of your folder. Deleting the session leaves it there, for `git worktree remove`.
 - **Your own logins:** Claude Code and Codex use the accounts they are signed in to on the computer. They and their ACP adapters must be installed; the session says what to run if not.
 - **No isolation:** the agent can read your files and use your network, as if you had started it in a terminal. It asks for approval as its permission mode says.
 - **Not available here:** environments, previews (open your dev server in the browser), network secrets, skills managed in Cot, and pull request status.
@@ -29,7 +29,7 @@ Cot also works in folders of your own computer, as you, without sandboxes. The M
 
 Connect your Cot server once in **Settings → Cloud**. The Mac app does that by itself for the server it showed in an earlier version. Its sessions then show in the same list as those of your computer, the latest first: a laptop marks a session on this computer, a cloud one on the server. You read, message, stop and delete both kinds the same way, with changes, files and a terminal, and get notifications for both.
 
-- **New session:** pick **This Mac** and a folder, or **Cloud** with an environment and repositories.
+- **New session:** the first menu has **This Mac** and the environments of your server. Then pick a folder, or repositories.
 - **On the server's own pages:** previews, environments, credentials and automations of the server open in your browser.
 - **When the server cannot be reached,** the sidebar says so, and your local sessions work as before.
 

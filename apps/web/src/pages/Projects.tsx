@@ -252,7 +252,7 @@ function ProjectFields({ f }: { f: ReturnType<typeof useProjectForm> }) {
         <label className="block"><span className="mb-1.5 block text-label">Environment</span>
           <select className={cx(pillSelectCls, "h-8")} value={req.spec.environment} onChange={(e) => setSpec({ environment: e.target.value })}>{envs.map((e) => <option key={e}>{e}</option>)}</select>
         </label>
-        <div className="min-w-0"><p className="mb-1.5 text-label">Repositories</p><div className="flex min-h-8 items-center"><RepoPicker value={req.spec.repos ?? []} onChange={(repos) => setSpec({ repos })} github={github} /></div></div>
+        <div className="min-w-0"><p className="mb-1.5 text-label">Repositories</p><div className="flex min-h-8 items-center"><RepoPicker inForm value={req.spec.repos ?? []} onChange={(repos) => setSpec({ repos })} github={github} /></div></div>
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-5">
         <AgentFields label="Project agent" value={req.spec.coordinator} agents={agents} onChange={(coordinator) => setSpec({ coordinator })} />
