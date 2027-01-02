@@ -2,9 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, NavLink, useParams } from "react-router";
 import { notifications, syncPush, type NotifyChoice } from "../lib/alerts";
-import { devUser, get, post, type GitHubAppStatus } from "../lib/api";
+import { devUser, get, post, put, type AutoMode, type GitHubAppStatus } from "../lib/api";
 import { useLocal } from "../lib/cloud";
 import { useMe, useUIConfig } from "../lib/hooks";
+import { useAutoMode } from "../lib/modes";
 import { setThemeChoice, themeChoice, type ThemeChoice } from "../lib/theme";
 import { Button, Card, cx, ErrorText, inputCls, Kbd, Modal, Page, pillSelectCls, SectionTitle, Spinner, useToast, textLinkCls } from "../components/ui";
 import { runCommand, shortcuts } from "../lib/keys";
@@ -46,6 +47,7 @@ const icons: Record<string, ReactNode> = {
   mcp: icon(<><path d="M6 2.5v3M10 2.5v3M4.5 5.5h7v2.5a3.5 3.5 0 0 1-7 0z" /><path d="M8 11.5v2" /></>),
   environments: icon(<><path d="M8 1.8 13.5 4.8v6.4L8 14.2 2.5 11.2V4.8z" /><path d="M2.5 4.8 8 7.8l5.5-3M8 7.8v6.4" /></>),
   storage: icon(<><ellipse cx="8" cy="4" rx="5" ry="2" /><path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2" /></>),
+  server: icon(<><circle cx="8" cy="8" r="5.8" /><path d="M2.2 8h11.6M8 2.2c3.4 3.4 3.4 8.2 0 11.6M8 2.2c-3.4 3.4-3.4 8.2 0 11.6" /></>),
   users: icon(<><circle cx="6" cy="5.5" r="2.5" /><path d="M1.8 13.5a4.2 4.2 0 0 1 8.4 0M10.5 3.2a2.5 2.5 0 0 1 0 4.6M12 9.6a4.2 4.2 0 0 1 2.2 3.9" /></>),
   runners: icon(<><rect x="2.5" y="3" width="11" height="4" rx="1" /><rect x="2.5" y="9" width="11" height="4" rx="1" /><path d="M5 5h.01M5 11h.01" strokeWidth="2" /></>),
   "github-app": icon(<><circle cx="5" cy="4" r="1.5" /><circle cx="11" cy="4" r="1.5" /><circle cx="5" cy="12" r="1.5" /><path d="M5 5.5v5M11 5.5c0 2.5-6 2-6 5" /></>),
@@ -53,41 +55,44 @@ const icons: Record<string, ReactNode> = {
 };
 
 type Section = { id: string; label: string; page: () => ReactNode };
+type Group = { title?: string; items: Section[] };
 
-function sections(admin: boolean, local: boolean): Section[][] {
+// What counts for everyone on the server is under Team, which only admins get.
+function sections(admin: boolean, local: boolean): Group[] {
   // On the user's own computer there are no sandboxes, and agents use the
   // logins and skills they have there.
-  if (local) return [[
+  if (local) return [{ items: [
     { id: "general", label: "General", page: () => <GeneralSettings /> },
     { id: "cloud", label: "Cloud", page: () => <CloudPage /> },
     { id: "secrets", label: "Secrets", page: () => <SecretsPage /> },
     { id: "mcp", label: "MCP servers", page: () => <McpServersPage /> },
     { id: "audit", label: "Audit log", page: () => <AuditPage /> },
-  ]];
+  ] }];
   return [
-    [
+    { items: [
       { id: "general", label: "General", page: () => <GeneralSettings /> },
       { id: "credentials", label: "Credentials", page: () => <CredentialsPage /> },
       { id: "secrets", label: "Secrets", page: () => <SecretsPage /> },
       { id: "memory", label: "Memory", page: () => <MemoryPage /> },
       { id: "skills", label: "Skills", page: () => <SkillsPage /> },
       { id: "mcp", label: "MCP servers", page: () => <McpServersPage /> },
-    ],
-    [
+    ] },
+    { items: [
       { id: "environments", label: "Environments", page: () => <EnvironmentsPage /> },
       { id: "storage", label: "Storage", page: () => <StoragePage /> },
-    ],
-    ...(admin ? [[
+    ] },
+    ...(admin ? [{ title: "Team", items: [
+      { id: "server", label: "Server", page: () => <ServerSettings /> },
       { id: "users", label: "Users", page: () => <UsersPage /> },
       { id: "runners", label: "Runners", page: () => <RunnersPage /> },
       { id: "github-app", label: "GitHub App", page: () => <GitHubAppPage /> },
       { id: "audit", label: "Audit log", page: () => <AuditPage /> },
-    ]] : []),
+    ] }] : []),
   ];
 }
 
-// For the command palette.
-export const settingsSections = (admin: boolean, local: boolean) => sections(admin, local).flat().map(({ id, label }) => ({ id, label }));
+// For the command palette and the phone.
+export const settingsSections = (admin: boolean, local: boolean) => sections(admin, local).flatMap((g) => g.items.map(({ id, label }) => ({ id, label, group: g.title })));
 
 function BackIcon() {
   return icon(<path d="M13 8H3.5M7.5 3.5 3 8l4.5 4.5" />);
@@ -107,9 +112,10 @@ export function SettingsNav() {
       <nav aria-label="Settings sections" className="min-h-0 flex-1 overflow-y-auto">
         {sections(admin, local).map((g, i) => (
           <div key={i} className={cx("flex flex-col gap-0.5", i > 0 && "mt-2 border-t border-line pt-2")}>
-            {g.map((s) => (
+            {g.title && <h2 className="px-2 pt-1 pb-0.5 text-caption font-medium text-ink-soft">{g.title}</h2>}
+            {g.items.map((s) => (
               <NavLink key={s.id} to={settingsLink(s.id)}
-                className={({ isActive }) => cx("flex h-8 items-center gap-2.5 rounded-control px-2 transition-colors duration-150", isActive ? "rim bg-selected text-ink" : "text-ink-medium hover:bg-fill hover:text-ink")}>
+                className={({ isActive }) => cx("flex h-8 items-center gap-2.5 rounded-control px-2 transition-colors duration-150", isActive ? "bg-selected text-ink" : "text-ink-medium hover:bg-fill hover:text-ink")}>
                 {icons[s.id]}{s.label}
               </NavLink>
             ))}
@@ -126,7 +132,7 @@ export function SettingsPage() {
   const admin = useMe().data?.role === "admin";
   const ui = useUIConfig();
   if (ui.isLoading) return null;
-  const s = sections(admin, !!ui.data?.local).flat().find((s) => s.id === id);
+  const s = sections(admin, !!ui.data?.local).flatMap((g) => g.items).find((s) => s.id === id);
   if (!s) return <Navigate to={settingsLink("general")} replace />;
   return <>{s.page()}</>;
 }
@@ -141,6 +147,37 @@ function Row({ label, hint, children }: { label: string; hint?: ReactNode; child
       </div>
       <div className="min-w-0 max-w-full break-words">{children}</div>
     </div>
+  );
+}
+
+// Who checks what agents without an auto mode of their own ask for in Auto
+// mode, for everyone. Nobody does until an admin chooses, as the messages and
+// commands go to that company, and the admin's key pays.
+function AutoModeRow() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const local = useLocal();
+  const auto = useAutoMode("here");
+  const save = useMutation({
+    mutationFn: (provider: string) => put<AutoMode>("/auto-mode", { provider }),
+    onSuccess: (m) => { qc.setQueryData(["auto-mode"], m); toast(m.provider ? "Decision model is on" : "Decision model is off"); },
+    onError: (e) => toast((e as Error).message, "error"),
+  });
+  if (!auto?.editable) return null;
+  const chosen = auto.providers.find((p) => p.id === auto.provider);
+  const what = "Gives Cursor, Antigravity and OpenCode Auto mode.";
+  const lacking = auto.set_by ? undefined : auto.providers.find((p) => !p.connected && (p === chosen || !auto.providers.some((x) => x.connected)));
+  const add = lacking && (local ? <Link className={textLinkCls} to={settingsLink("secrets")}>Save it as {lacking.key_name}</Link> : <Link className={textLinkCls} to={settingsLink("credentials")}>Add it</Link>);
+  return (
+    <Row label="Decision model" hint={lacking ? <>{what} Needs your {lacking.credential_name}. {add}</>
+      : chosen && !auto.available ? `${auto.set_by}'s ${chosen.credential_name} no longer works for this. Turn it off, then on with yours.`
+      : local ? `${what} Sees messages and commands.`
+      : `For everyone, with ${chosen && auto.set_by ? `${auto.set_by}'s` : "your"} ${(chosen ?? auto.providers[0])?.credential_name}. Sees messages and commands.`}>
+      <select aria-label="Decision model" className={pillSelectCls} disabled={save.isPending} value={save.isPending ? save.variables : auto.provider} onChange={(e) => save.mutate(e.target.value)}>
+        <option value="">Off</option>
+        {auto.providers.map((p) => <option key={p.id} value={p.id} disabled={!p.connected && p !== chosen}>{p.name}</option>)}
+      </select>
+    </Row>
   );
 }
 
@@ -288,10 +325,21 @@ function RunningRow() {
   );
 }
 
+function ServerSettings() {
+  return (
+    <Page title="Server">
+      <Card className="divide-y divide-line">
+        <AutoModeRow />
+        <VersionRow />
+      </Card>
+    </Page>
+  );
+}
+
 export function GeneralSettings() {
   const u = useMe().data;
-  const phone = usePhone();
   const local = useLocal();
+  const phone = usePhone();
   const dev = useUIConfig().data?.dev;
   const ghApp = useQuery({ queryKey: ["github-app"], queryFn: () => get<GitHubAppStatus>("/github-app"), enabled: !local }).data;
   const hasGit = !!(u?.git_name || u?.git_email);
@@ -302,7 +350,7 @@ export function GeneralSettings() {
         <Card className="divide-y divide-line">
           <Row label="Theme" hint="Only in this browser."><ThemeSelect /></Row>
           <NotifySelect />
-          {u?.role === "admin" && <VersionRow />}
+          {local && <><AutoModeRow /><VersionRow /></>}
           {!phone && <Row label="Keyboard shortcuts" hint={<>Hover over a button to see its key, or press <Kbd keys={shortcuts.palette.keys} />.</>}>
             <Button size="sm" onClick={() => runCommand("help")}>Show all</Button>
           </Row>}

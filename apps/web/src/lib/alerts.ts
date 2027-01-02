@@ -120,13 +120,15 @@ export function useNotificationTaps() {
   }, [nav]);
 }
 
-const needs = (s: Session) => (s.status === "waiting_permission" ? "Needs approval" : !s.unread ? "" : s.failure ? "Failed" : "Finished");
+// A project's conversation tells when its threads are finished.
+const needs = (s: Session) => (s.status === "waiting_permission" ? "Needs approval" : s.needs ? "Asks you" : !s.unread ? "" : s.failure ? "Failed" : s.project_role === "thread" ? "" : "Finished");
 
-export function useAlerts(sessions: Session[] | undefined, active?: string) {
+// active is the open session, and beside the other one on the screen.
+export function useAlerts(sessions: Session[] | undefined, active?: string, beside?: string) {
   const nav = useNavigate();
   const visible = useVisible();
   const last = useRef<Map<string, string> | null>(null);
-  const looking = (s: Session) => visible && s.id === active;
+  const looking = (s: Session) => visible && (s.id === active || s.id === beside);
 
   // The list does not show an automation's finished runs, so they do not count.
   const n = sessions?.filter((s) => needs(s) && !(s.automation_id && s.status !== "waiting_permission") && !looking(s)).length ?? 0;
@@ -142,11 +144,12 @@ export function useAlerts(sessions: Session[] | undefined, active?: string) {
     if (!before || choice === "off") return;
     for (const s of sessions) {
       const what = now.get(s.id);
-      if (choice === "needs" && s.status !== "waiting_permission") continue;
+      if (choice === "needs" && s.status !== "waiting_permission" && !s.needs) continue;
       // One that is new here, such as all of a server that just answered, is no news.
       if (!what || !before.has(s.id) || what === before.get(s.id) || looking(s)) continue;
-      const path = `/sessions/${s.id}`;
-      notify(s.title || "New session", s.status === "waiting_permission" && s.step ? `${what}: ${s.step}` : what, s.id, () => nav(path), path);
+      const path = s.project_role === "coordinator" ? `/projects/${s.project_id}` : `/sessions/${s.id}`;
+      const more = s.status === "waiting_permission" ? s.step : s.needs;
+      notify(s.title || "New session", more ? `${what}: ${more}` : what, s.id, () => nav(path), path);
     }
   }, [sessions]); // eslint-disable-line
 }

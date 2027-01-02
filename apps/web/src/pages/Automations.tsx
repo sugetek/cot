@@ -5,11 +5,11 @@ import { defaultEnvironment, del, get, installable, post, put, type AuthStatus, 
 import { days, defaultPick, describe, fromCron, localZone, runTime, startedAt, toCron, type Every, type Pick } from "../lib/schedule";
 import { choosable, OptionSelects } from "../components/Options";
 import { RepoPicker } from "../components/RepoPicker";
-import { Badge, Button, Card, Caution, ConfirmModal, CopyButton, cx, DoneMark, Empty, errorMessage, ErrorText, Field, inputCls, textareaCls, Page, Spinner, switchCls, useToast, FailedMark, LoadError, SectionTitle, textLinkCls, upLinkCls } from "../components/ui";
+import { Badge, Button, Card, Caution, ConfirmModal, CopyButton, cx, DoneMark, Empty, errorMessage, ErrorText, Field, inputCls, textareaCls, NewLink, Page, Spinner, switchCls, useToast, FailedMark, LoadError, SectionTitle, textLinkCls, upLinkCls } from "../components/ui";
 import { plainSetup } from "../lib/sessions";
 import { useDraft } from "../lib/draft";
 import { settingsLink } from "./Settings";
-import { modeChoices } from "../lib/newSession";
+import { askMode, modeName, useModes } from "../lib/modes";
 import { below } from "../phone/Bar";
 import { BoxIcon, RepoIcon, SlidersIcon } from "../components/rows";
 import { MemoryEditor, MemorySwitch, useMemory } from "../components/Memory";
@@ -176,7 +176,7 @@ const FactRow = ({ icon, children }: { icon: ReactNode; children: ReactNode }) =
 function MemoryFact({ a }: { a: Automation }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const q = useMemory(true, a.id);
+  const q = useMemory(true, { automation: a.id });
   const learn = useMutation({
     mutationFn: async (learning: boolean) => {
       await put(`/automations/${a.id}/memory`, { learning });
@@ -195,7 +195,7 @@ function MemoryFact({ a }: { a: Automation }) {
             <MemorySwitch label="Learn from its runs" on={learn.isPending ? learn.variables : q.data.learning === "on"} disabled={learn.isPending} onChange={(on) => learn.mutate(on)}
               hint={a.trigger === "schedule" ? undefined : "What others write to it could then steer later runs."} />
           </div>
-          <MemoryEditor key={a.id} memory={q.data} automation={a.id} />
+          <MemoryEditor key={a.id} memory={q.data} of={{ automation: a.id }} />
         </>
       )}
     </Fact>
@@ -212,7 +212,7 @@ function Facts({ a }: { a: Automation }) {
     const v = spec.config?.[o.id];
     return v === undefined ? [] : [o.options?.flatMap((c) => ("options" in c ? c.options : [c])).find((c) => c.value === v)?.name ?? v];
   });
-  const mode = spec.mode_id && (options?.modes?.availableModes.find((m) => m.id === spec.mode_id)?.name ?? spec.mode_id);
+  const mode = modeName(spec.mode_id);
   const long = spec.prompt.length > 160 || spec.prompt.split("\n").length > 3;
   return (
     <div className="min-w-0">
@@ -318,7 +318,7 @@ export function AutomationsPage() {
   const harnesses = useQuery({ queryKey: ["harnesses"], queryFn: () => get<Harness[]>("/harnesses") });
   return (
     <Page title="Automations" subtitle="Sessions that start on a schedule, or from GitHub or Slack."
-      actions={<Link to="/automations/new" {...below("/automations")} className="inline-flex h-8 phone:h-11 items-center gloss rounded-control bg-action px-3 text-label text-on-action transition-opacity duration-150 hover:opacity-90">New automation</Link>}>
+      actions={<NewLink to="/automations/new" {...below("/automations")} label="New automation" />}>
       {q.isLoading && <Spinner />}
       <LoadError what="The automations" error={q.error} retry={q.refetch} />
       {q.data?.length === 0 && <Empty title="No automations yet.">Add one to update dependencies every night, for example.</Empty>}
@@ -572,7 +572,7 @@ export function AutomationEditor() {
   const [envPick, setEnv] = useState(kept?.env ?? "");
   const [agentPick, setAgent] = useState(kept?.agent ?? "");
   const [repos, setRepos] = useState<RepoPick[]>(kept?.repos ?? []);
-  const [mode, setMode] = useState(kept?.mode ?? "");
+  const [mode, setMode] = useState(kept?.mode || askMode);
   const [config, setConfig] = useState<Record<string, string>>(kept?.config ?? {});
   const [trigger, setTrigger] = useState<Trigger>(kept?.trigger ?? "schedule");
   const [gh, setGh] = useState<GitHubTrigger>(kept?.gh ?? { events: ["issue_comment.created"], phrase: "@cot" });
@@ -591,7 +591,7 @@ export function AutomationEditor() {
   useEffect(() => {
     if (!a || loaded) return;
     setName(a.name); setPrompt(a.spec.prompt); setEnv(a.spec.environment); setAgent(a.spec.harness); setRepos(a.spec.repos ?? []);
-    setMode(a.spec.mode_id ?? ""); setConfig(a.spec.config ?? {}); setZone(a.timezone); setEnabled(a.enabled);
+    setMode(a.spec.mode_id || askMode); setConfig(a.spec.config ?? {}); setZone(a.timezone); setEnabled(a.enabled);
     setTrigger(a.trigger);
     if (a.trigger === "schedule") setPick(fromCron(a.schedule));
     if (a.trigger_config.github) setGh(a.trigger_config.github);
@@ -605,9 +605,8 @@ export function AutomationEditor() {
   const connected = (h: Harness) => h.strategy !== "env_token" || h.optional || !!auth.data?.find((x) => x.id === h.id)?.connection;
   const agent = agents.find((h) => h.id === agentPick) ?? agents.find((h) => h.id === "claude") ?? agents.find(installable) ?? agents[0];
   const options = agent && known.data?.[agent.id];
-  // Mode names that say the agent goes ahead without asking.
-  const modeName = mode ? options?.modes?.availableModes.find((m) => m.id === mode) : options?.modes?.availableModes.find((m) => m.id === options.modes!.currentModeId);
-  const mayAsk = !!options?.modes && !/bypass|yolo|full.?access|never ask|don.?t ask/i.test(`${modeName?.id ?? ""} ${modeName?.name ?? ""}`);
+  const modes = useModes(agent?.id, options?.modes?.availableModes);
+  const mayAsk = mode !== "yolo";
 
   const ready = !agent || connected(agent); // else it waits, paused, until the agent is connected
   const cron = toCron(pick);
@@ -640,7 +639,7 @@ export function AutomationEditor() {
         slack: trigger === "slack" ? { channels: ids(channels), users: ids(users) } : undefined,
         slack_signing_secret: trigger === "slack" && signing ? signing : undefined,
         slack_bot_token: trigger === "slack" && botToken ? botToken : undefined,
-        spec: { environment: env!, harness: agent!.id, repos, prompt, mode_id: mode || undefined,
+        spec: { environment: env!, harness: agent!.id, repos, prompt, mode_id: mode,
           config: Object.fromEntries(choosable(options?.config).filter((o) => config[o.id] !== undefined).map((o) => [o.id, config[o.id]])) },
       };
       return isNew ? post<Automation>("/automations", body) : put<Automation>(`/automations/${id}`, body);
@@ -683,7 +682,7 @@ export function AutomationEditor() {
         </div>
         <div className="flex flex-wrap gap-4">
           <Field label="Agent">
-            <select className={boxCls} value={agent?.id ?? ""} onChange={(e) => { setAgent(e.target.value); setMode(""); setConfig({}); }}>
+            <select className={boxCls} value={agent?.id ?? ""} onChange={(e) => { setAgent(e.target.value); setConfig({}); }}>
               {agents.map((h) => (
                 <option key={h.id} value={h.id}>
                   {h.display_name}{connected(h) ? "" : " (not connected)"}
@@ -691,10 +690,10 @@ export function AutomationEditor() {
               ))}
             </select>
           </Field>
-          {options && (
-            <Field label="Model and mode">
+          {agent && (
+            <Field label={options ? "Model and mode" : "Mode"}>
               <div className="flex flex-wrap gap-2">
-                <OptionSelects boxed config={options.config} values={config} modes={options.modes && modeChoices(options.modes)} mode={mode}
+                <OptionSelects boxed config={options?.config} values={config} modes={modes} mode={mode}
                   onConfig={(oid, v) => setConfig((c) => ({ ...c, [oid]: v }))} onMode={setMode} />
               </div>
             </Field>

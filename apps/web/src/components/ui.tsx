@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router";
 import { createPortal } from "react-dom";
 import { ariaKeys, dialogOpen, keyCaps, keyText, shortcuts, tip as tipProps, useShortcut, type ShortcutId } from "../lib/keys";
 
@@ -17,7 +18,7 @@ export function Button({ variant = "secondary", size = "md", busy, className, ch
     "inline-flex items-center justify-center gap-1.5 rounded-control text-label whitespace-nowrap transition duration-150 enabled:active:scale-[0.97] disabled:opacity-45";
   const sizes = { sm: "h-7 px-2.5 phone:h-11 phone:px-3.5", md: "h-8 px-3 phone:h-11 phone:px-4" };
   const variants = {
-    primary: "gloss bg-action text-on-action enabled:hover:opacity-90",
+    primary: "bg-action text-on-action enabled:hover:opacity-90",
     secondary: "bg-raised font-medium text-ink shadow-edge enabled:hover:bg-fill",
     ghost: "font-normal text-ink-soft enabled:hover:bg-fill enabled:hover:text-ink",
     danger: "bg-danger-text text-on-ink enabled:hover:opacity-88",
@@ -30,11 +31,11 @@ export function Button({ variant = "secondary", size = "md", busy, className, ch
   );
 }
 
-// The round button that sends a message.
-export const sendCls = "grid size-8 phone:size-11 shrink-0 place-items-center rounded-pill bg-action text-on-action transition duration-150 enabled:gloss enabled:hover:opacity-90 enabled:active:scale-[0.94] disabled:bg-fill-hover disabled:text-ink-soft";
+// The button that sends a message.
+export const sendCls = "grid size-8 phone:size-11 shrink-0 place-items-center rounded-control phone:rounded-tile bg-action text-on-action transition duration-150 enabled:hover:opacity-90 enabled:active:scale-[0.94] disabled:bg-fill disabled:text-ink-soft";
 
-// The same place for Stop, while an approval has the button to press.
-export const quietStopCls = "grid size-8 phone:size-11 shrink-0 place-items-center rounded-pill bg-raised text-ink shadow-edge transition duration-150 enabled:hover:bg-fill enabled:active:scale-[0.94] disabled:opacity-45";
+// The same place for Stop: quiet, because nothing needs to be pressed.
+export const stopCls = "grid size-8 phone:size-11 shrink-0 place-items-center rounded-control phone:rounded-tile text-ink transition duration-150 enabled:hover:bg-fill enabled:active:scale-[0.94] disabled:opacity-45";
 
 export function SendIcon() {
   return <svg className="size-3.5" viewBox="0 0 14 14" fill="none" aria-hidden><path d="M7 11.5v-9M3.2 6.2 7 2.4l3.8 3.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
@@ -134,6 +135,17 @@ export const barCls = "flex min-h-13 shrink-0 flex-wrap items-center gap-x-3 gap
 // Where the phone layout's bar takes a page's title and its button.
 export const PageSlots = createContext<{ title: HTMLElement | null; actions: HTMLElement | null } | null>(null);
 
+// Opens the form for another one of what a page lists. In the phone's bar it
+// is a plain plus.
+export function NewLink({ to, state, label }: { to: string; state?: unknown; label: string }) {
+  return (
+    <Link to={to} state={state} aria-label={label} className="inline-flex h-8 items-center justify-center rounded-control bg-action px-3 text-label text-on-action transition-[opacity,background-color] duration-150 hover:opacity-90 phone:size-11 phone:bg-transparent phone:px-0 phone:text-ink-medium phone:active:bg-fill-hover">
+      <span className="phone:hidden">{label}</span>
+      <svg className="hidden size-5.5 phone:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
+    </Link>
+  );
+}
+
 // A page other than a session: it scrolls on the canvas.
 export function Page({ title, up, subtitle, actions, children }: { title: string; up?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   const bar = useContext(PageSlots);
@@ -176,26 +188,25 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
 }
 
 // A switch that stands alone, for a checkbox with role="switch".
-export const switchCls = "relative h-5! w-9! shrink-0 cursor-pointer appearance-none rounded-pill bg-ink-soft/40 transition-colors duration-150 checked:bg-action disabled:opacity-60 before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-on-action before:transition-transform before:duration-150 checked:before:translate-x-4";
+export const switchCls = "relative h-5! w-9! shrink-0 cursor-pointer appearance-none rounded-pill bg-switch-off transition-colors duration-150 checked:bg-switch disabled:opacity-60 before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-on-switch before:transition-transform before:duration-150 checked:before:translate-x-4";
 
-// Form fields have the shape of buttons.
-export const inputCls = "w-full rounded-control bg-raised px-3 py-1.5 phone:min-h-11 text-body text-ink shadow-field";
-export const textareaCls = "block w-full rounded-control bg-raised px-3 py-2 text-body text-ink shadow-field";
+// Form fields: filled, without an edge.
+export const inputCls = "w-full rounded-control bg-input px-3 py-1.5 phone:min-h-11 text-body text-ink";
+export const textareaCls = "block w-full rounded-control bg-input px-3 py-2 text-body text-ink";
 
-// A select that looks like a button.
+// A select.
 // As wide as the chosen option, not the longest one.
 const pillBase = "h-7 phone:h-11 max-w-48 truncate rounded-control px-2.5 [field-sizing:content] text-ink transition-colors duration-150 enabled:hover:bg-fill disabled:opacity-60";
-// Outlined, like a secondary button.
-export const pillSelectCls = cx(pillBase, "bg-raised text-body shadow-field");
+// Filled, like a form field.
+export const pillSelectCls = cx(pillBase, "bg-input text-body");
 // Inside a box that has its own edge, such as the composer: text and a chevron.
 export const quietSelectCls = cx(pillBase, "bg-transparent text-caption");
 export const quietPillCls = "flex h-7 phone:h-11 max-w-full items-center gap-1.5 rounded-control px-2.5 text-caption text-ink transition-colors duration-150 enabled:hover:bg-fill disabled:opacity-60";
 
-const glassCls = "glass glass-float";
-export const floatCls = `${glassCls} text-ink`;
+export const floatCls = "box box-float text-ink";
 
 // On a phone a floating panel rises from the bottom instead, over a scrim.
-export const sheetCls = "phone:fixed! phone:inset-x-0! phone:top-auto! phone:bottom-(--keyboard)! phone:m-0! phone:max-h-[70dvh]! phone:w-full! phone:max-w-none! phone:animate-rise phone:overflow-y-auto! phone:rounded-b-none! phone:p-3! phone:pb-5!";
+export const sheetCls = "phone:fixed! phone:inset-x-0! phone:top-auto! phone:bottom-(--keyboard)! phone:m-0! phone:max-h-[70dvh]! phone:w-full! phone:max-w-none! phone:animate-rise phone:overflow-y-auto! phone:rounded-b-none! phone:p-3! phone:pb-[calc(1.25rem+var(--safe-bottom))]!";
 export const PhoneScrim = ({ onClose }: { onClose: () => void }) => <div aria-hidden className="fixed inset-0 z-30 hidden bg-scrim phone:block" onClick={onClose} />;
 
 // A button that opens a floating panel. It closes on Escape, on a click
@@ -473,7 +484,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
         const r = e.currentTarget.getBoundingClientRect(); // its padding is not the backdrop
         if ((e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) && !changed().length) onClose();
       }}>
-      {/* The dialog itself does not scroll: its glass edge would scroll along. */}
+      {/* The dialog itself does not scroll: its edge would scroll along. */}
       <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-5">
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-title">{title}</h2>
@@ -589,7 +600,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={t.id}
             className={cx(
-              glassCls, "pointer-events-auto flex items-start gap-2 py-2.5 pr-2 pl-4", t.kind === "error" ? "text-danger-text" : "text-ink",
+              "box box-float", "pointer-events-auto flex items-start gap-2 py-2.5 pr-2 pl-4", t.kind === "error" ? "text-danger-text" : "text-ink",
             )}
           >
             <span className="min-w-0 flex-1 py-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{t.text}</span>

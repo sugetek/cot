@@ -9,21 +9,21 @@ import { SharedLink } from "../components/SharedLink";
 import { cx, ErrorText, Inline, sendCls, SendIcon, Spinner, textLinkCls } from "../components/ui";
 import type { Harness } from "../lib/api";
 import { SideContext } from "../lib/cloud";
-import { modeChoices, type NewSession } from "../lib/newSession";
+import { type NewSession } from "../lib/newSession";
 import { baseName } from "../lib/sessions";
 import { FolderPlace, SidePicker } from "../pages/NewSession";
 import { settingsLink } from "../pages/Settings";
 import { iconCls, PlusIcon } from "./Bar";
 import { FileInput } from "./Composer";
 import { sends, useGrow } from "./field";
-import { OptionRows } from "./Options";
+import { ModeRow, OptionRows } from "./Options";
 import { Divider, Row, SelectRow, Sheet } from "./Sheet";
 
 // What the message box of the list grows into: where the agent works, who it
 // is, and what to do.
 export function NewSessionSheet({ n, onClose }: { n: NewSession; onClose: () => void }) {
   const { both, side, setSide, local, unlinked, away, trouble, at, envs, env, setEnv, repos, setRepos,
-    agents, agent, setAgent, connected, options, config, setConfig, mode, setMode, prompt, setPrompt, att, ready, start, submit } = n;
+    agents, agent, setAgent, connected, options, config, setConfig, modes, mode, setMode, prompt, setPrompt, att, ready, start, submit } = n;
   const [sheet, setSheet] = useState<"repos" | "more" | null>(null);
   const first = useFirstRun() && !!agent && !connected(agent);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -32,7 +32,6 @@ export function NewSessionSheet({ n, onClose }: { n: NewSession; onClose: () => 
   const name = (h: Harness) => h.display_name.replace(/ \(test agent, no AI\)$/, " (no AI)");
   const repoNote = repos.length ? `${baseName((repos[0].repo ?? repos[0].path ?? "").replace(/\.git$/, ""))}${repos.length > 1 ? ` +${repos.length - 1}` : ""}` : "None";
   const { model, summary } = optionList(options?.config, config);
-  const modes = options?.modes && modeChoices(options.modes);
   return (
     <SideContext.Provider value={at.cloud ? "cloud" : "here"}>
       <Sheet title="New session" onClose={onClose}>
@@ -49,7 +48,7 @@ export function NewSessionSheet({ n, onClose }: { n: NewSession; onClose: () => 
               </>
             )}
           <Row label="Agent and options" note={agent ? `${name(agent)}${model ? ` · ${summary}` : ""}` : "None"} more onClick={() => setSheet("more")} />
-          <div className="glass mx-1 mt-2 p-1 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft" {...att.drop}>
+          <div className="box mx-1 mt-2 p-1 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-field" {...att.drop}>
             <Attachments list={att.list} onRemove={att.remove} />
             <div className="flex items-end">
               <button type="button" aria-label="Add files" className={cx(iconCls, "rounded-pill!")} onClick={() => files.current?.click()}><PlusIcon /></button>
@@ -80,8 +79,9 @@ export function NewSessionSheet({ n, onClose }: { n: NewSession; onClose: () => 
         {sheet === "more" && (
           <Sheet title="Agent and options" heading onClose={() => setSheet(null)}>
             <SelectRow label="Agent" value={agent?.id} onChange={setAgent} options={agents.map((h) => ({ value: h.id, name: `${name(h)}${connected(h) ? "" : " (not connected)"}`, short: name(h) }))} />
-            {options ? <OptionRows config={options.config} values={config} modes={modes} mode={mode} onConfig={(id, v) => setConfig((c) => ({ ...c, [id]: v }))} onMode={setMode} />
+            {options ? <OptionRows config={options.config} values={config} onConfig={(id, v) => setConfig((c) => ({ ...c, [id]: v }))} />
               : n.optionsKnown && agent && connected(agent) && <><Divider /><p className="px-3 py-2 text-ink-soft">Models load after you start the session.</p></>}
+            {agent && <ModeRow modes={modes} mode={mode} onMode={setMode} />}
           </Sheet>
         )}
       </Sheet>

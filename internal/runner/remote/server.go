@@ -13,7 +13,6 @@ import (
 	"bufio"
 	"context"
 	"crypto/subtle"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,6 +28,7 @@ import (
 
 	"github.com/sugetek/cot/internal/harness"
 	"github.com/sugetek/cot/internal/ident"
+	"github.com/sugetek/cot/internal/proto"
 	"github.com/sugetek/cot/internal/runner"
 )
 
@@ -261,45 +261,6 @@ type attachHeader struct {
 	Req runner.AttachReq `json:"req"`
 }
 
-// Frames of an attached stream.
-const (
-	frameData   = 'd'
-	frameResize = 'r' // JSON runner.WindowSize
-	frameExit   = 'x' // JSON exitFrame
-)
-
-type exitFrame struct {
-	Code  int    `json:"code"`
-	Error string `json:"error,omitempty"`
-}
-
-const maxFrame = 1 << 20
-
-func writeFrame(w io.Writer, typ byte, p []byte) error {
-	var h [5]byte
-	h[0] = typ
-	binary.BigEndian.PutUint32(h[1:], uint32(len(p)))
-	if _, err := w.Write(h[:]); err != nil {
-		return err
-	}
-	_, err := w.Write(p)
-	return err
-}
-
-func readFrame(r io.Reader) (byte, []byte, error) {
-	var h [5]byte
-	if _, err := io.ReadFull(r, h[:]); err != nil {
-		return 0, nil, err
-	}
-	n := binary.BigEndian.Uint32(h[1:])
-	if n > maxFrame {
-		return 0, nil, fmt.Errorf("frame of %d bytes", n)
-	}
-	p := make([]byte, n)
-	_, err := io.ReadFull(r, p)
-	return h[0], p, err
-}
-
 func (s *Server) attach(w http.ResponseWriter, r *http.Request) {
 	var h attachHeader
 	if err := json.Unmarshal([]byte(r.Header.Get("X-Cot-Attach")), &h); err != nil {
@@ -317,21 +278,21 @@ func (s *Server) attach(w http.ResponseWriter, r *http.Request) {
 	resize := make(chan runner.WindowSize, 4)
 	h.Req.Resize = resize
 	in, inW := io.Pipe()
-	out := &frameWriter{w: rw}
+	out := &proto.FrameWriter{W: c}
 	go func() {
 		defer inW.Close()
 		defer cancel()
 		for {
-			typ, p, err := readFrame(rw)
+			typ, p, err := proto.ReadFrame(rw)
 			if err != nil {
 				return
 			}
 			switch typ {
-			case frameData:
+			case proto.FrameData:
 				if _, err := inW.Write(p); err != nil {
 					return
 				}
-			case frameResize:
+			case proto.FrameResize:
 				var ws runner.WindowSize
 				if json.Unmarshal(p, &ws) == nil {
 					select {
@@ -345,37 +306,13 @@ func (s *Server) attach(w http.ResponseWriter, r *http.Request) {
 	code, err := s.R.Attach(ctx, h.Ref, h.Req, struct {
 		io.Reader
 		io.Writer
-	}{in, out})
-	ex := exitFrame{Code: code}
+	}{in, out.Stream(proto.FrameData)})
+	ex := proto.ExecExit{Code: code}
 	if err != nil {
 		ex.Error = err.Error()
 	}
 	b, _ := json.Marshal(ex)
-	_ = out.frame(frameExit, b)
-}
-
-// frameWriter writes data frames, and others, one at a time.
-type frameWriter struct {
-	mu sync.Mutex
-	w  *bufio.ReadWriter
-}
-
-func (f *frameWriter) Write(p []byte) (int, error) {
-	for i := 0; i < len(p); i += maxFrame {
-		if err := f.frame(frameData, p[i:min(len(p), i+maxFrame)]); err != nil {
-			return i, err
-		}
-	}
-	return len(p), nil
-}
-
-func (f *frameWriter) frame(typ byte, p []byte) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if err := writeFrame(f.w, typ, p); err != nil {
-		return err
-	}
-	return f.w.Flush()
+	_ = out.Frame(proto.FrameExit, b)
 }
 
 func (s *Server) agent(w http.ResponseWriter, r *http.Request) {

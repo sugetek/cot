@@ -70,13 +70,13 @@ sudo make e2e             # both
 ## Rules that protect users
 
 - Every use case goes through `authz.Can`. Add new actions to the matrix test in `internal/authz`. Changes that matter for security also write an audit event.
-- Sessions, sandboxes and credentials belong to one user. Admins get no exception; others receive 404, not 403.
+- Sessions, sandboxes and credentials belong to one user. Admins get no exception; others receive 404, not 403. One exception: members of a shared project work in its sessions, as the owner, through `inSession` in `internal/service`. Use that only for what every member may do; terminals, previews, settings and everything that reaches beyond the project stay with the owner.
 - Never log credentials, put them in instance configuration or a command line, or bake them into an environment or snapshot.
 - Sandboxes must not reach the host, each other or the tailnet. Do not loosen the ACL, the nftables guard or port isolation to make something work.
 - The web UI listens on loopback and, through `tsnet`, in the tailnet. Never on the host's other interfaces. Keep its Host, Origin and `X-Cot-Request` checks and the content security policy; load no scripts, styles or fonts from other hosts.
 - Apps in previews are untrusted. Serve them on the preview ports only (`internal/preview`), never on Cot's own origin, and never pass them Cot's or another session's cookies.
 - Only `/hooks/` may reach the internet (Tailscale Funnel or a proxy). Hook requests carry no user: check each one's signature before anything else, and act only as the automation's owner.
-- The memory reaches every later session, so planted words last. Sessions that an automation started never change their user's, only the automation's own if its owner allows that (off for GitHub and Slack triggers), each change by an agent shows in the thread, and nothing from one user's sessions may reach another's.
+- The memory reaches every later session, so planted words last. Sessions that an automation started never change their user's, only the automation's own if its owner allows that (off for GitHub and Slack triggers), each change by an agent shows in the thread, and nothing from one user's sessions may reach another's. A project's memory belongs to the project and its members; the owner's own text stays out of a shared one.
 - Alerts go out only to the push services listed in `internal/webpush`: a browser names the address, so any other host would let a user make `cotd` call it. The address is a secret; keep it out of answers, logs and audit events.
 - The one exception is `--public-listen`, for a TLS proxy in front of a cotd in a cloud. There, only a Google sign-in session cookie identifies the caller: no header, socket or tailnet identity may stand in for it (`auth.WithWebSession`). A Google account signs in only as the user an admin gave its verified email.
 - `cotd --local` listens on loopback only and refuses every flag that would open it to others. There, only the cookie of `auth.Local` identifies a browser. It has no previews: a previewed page may call any port of its session's machine.

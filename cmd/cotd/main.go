@@ -33,6 +33,8 @@ import (
 	"github.com/sugetek/cot/internal/driver/incus"
 	"github.com/sugetek/cot/internal/github"
 	"github.com/sugetek/cot/internal/harness"
+	"github.com/sugetek/cot/internal/judge"
+	"github.com/sugetek/cot/internal/keycheck"
 	"github.com/sugetek/cot/internal/preview"
 	"github.com/sugetek/cot/internal/runner"
 	"github.com/sugetek/cot/internal/runner/hub"
@@ -267,12 +269,16 @@ func run(log *slog.Logger, cfg config) error {
 	if cfg.local {
 		harnesses = service.LocalHarnesses(harnesses)
 	}
+	if u := os.Getenv("COT_GEMINI_API"); u != "" { // only in the end-to-end tests
+		judge.GeminiURL = u
+	}
 	svc := &service.Service{
 		Folders: folders,
 		Store:   st, Runner: runners, Pool: runners, RunnerID: pool.LocalID, Harnesses: harnesses,
 		Audit: &audit.Log{Store: st, Log: log}, Defaults: cfg.defaults, Log: log, NoSandboxes: cfg.noLocal, BaseImage: cfg.baseImage, Version: version,
 		// Overridden only by the end-to-end tests.
 		GitHub: github.Client{BaseURL: os.Getenv("COT_GITHUB_API"), WebURL: os.Getenv("COT_GITHUB_WEB")},
+		Keys:   keycheck.Checker{Gemini: os.Getenv("COT_GEMINI_API")},
 	}
 	if cfg.local {
 		svc.KnownServers = strings.Fields(os.Getenv("COT_SERVERS")) // from the desktop app
@@ -438,6 +444,20 @@ func run(log *slog.Logger, cfg config) error {
 			}
 		}()
 	}
+
+	// Start the threads that wait for room, and tell projects about theirs.
+	go func() {
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			svc.CheckProjects(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
 
 	// Start the automations that are due, at the start of each minute.
 	go func() {

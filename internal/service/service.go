@@ -24,6 +24,7 @@ import (
 	"github.com/sugetek/cot/internal/github"
 	"github.com/sugetek/cot/internal/harness"
 	"github.com/sugetek/cot/internal/ident"
+	"github.com/sugetek/cot/internal/judge"
 	"github.com/sugetek/cot/internal/keycheck"
 	"github.com/sugetek/cot/internal/runner"
 	"github.com/sugetek/cot/internal/runner/pool"
@@ -63,6 +64,7 @@ type Service struct {
 	Log       *slog.Logger
 	GitHub    github.Client
 	Keys      keycheck.Checker // asks OpenAI and Google about their keys
+	Judges    []judge.Provider // replaces judge.Providers() in tests
 	Secrets   seal.Box
 	// Pool, if set, is Runner too and holds the remote runners.
 	Pool *pool.Pool
@@ -101,8 +103,10 @@ type Service struct {
 	// Push sends alerts to browsers in which Cot is not open.
 	Push       webpush.Sender
 	AlertDelay time.Duration // replaces alertDelay in tests
+	ReportWait time.Duration // replaces reportWait in tests
 	pushKeyMu  sync.Mutex
 	prChecks   prChecks
+	reviewing  sync.Map // permission requests that Cot is answering
 	following  sync.Map // store.Follow keys that are being checked
 	// For tests: replace roomWait and unusedFor.
 	RoomWait  time.Duration
@@ -565,6 +569,12 @@ func (s *Service) RemoveUser(ctx context.Context, actor *store.User, id string) 
 	if err := s.Store.DeleteUserAutomations(ctx, id); err != nil {
 		res.Errors = append(res.Errors, fmt.Sprintf("delete automations: %v", err))
 	}
+	if err := s.Store.DeleteUserProjects(ctx, id); err != nil {
+		res.Errors = append(res.Errors, fmt.Sprintf("delete projects: %v", err))
+	}
+	if err := s.Store.LeaveProjects(ctx, id); err != nil {
+		res.Errors = append(res.Errors, fmt.Sprintf("leave projects: %v", err))
+	}
 	if err := s.Store.DeletePersonalMCPServers(ctx, id); err != nil {
 		res.Errors = append(res.Errors, fmt.Sprintf("delete MCP servers: %v", err))
 	}
@@ -1022,7 +1032,7 @@ func (s *Service) SandboxShell(ctx context.Context, actor *store.User, name stri
 	}
 	return func(ctx context.Context, stream io.ReadWriter) (int, error) {
 		defer s.trackAttach(x.ID)()
-		return s.Runner.Attach(ctx, x.DriverRef, ar, stream)
+		return s.attachIn(ctx, x, ar, stream)
 	}, nil
 }
 
@@ -1045,7 +1055,7 @@ func (s *Service) SandboxExec(ctx context.Context, actor *store.User, name strin
 	if x.Folder != "" {
 		ar.Cwd = x.Folder
 	}
-	return s.Runner.Exec(ctx, x.DriverRef, runner.ExecReq{Command: ar.Command, UID: ar.UID, Env: ar.Env, Cwd: ar.Cwd})
+	return s.execIn(ctx, x, runner.ExecReq{Command: ar.Command, UID: ar.UID, Env: ar.Env, Cwd: ar.Cwd})
 }
 
 // ---------------------------------------------------------------------------

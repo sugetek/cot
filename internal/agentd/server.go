@@ -17,6 +17,9 @@ type Server struct {
 	Manager *Manager
 	Token   string // required bearer token; "" refuses every session call
 	Version string
+	// Commands lets cotd run commands and terminals as any user of the
+	// sandbox. Only cot-agent sets it: outside one, the runner does that.
+	Commands bool
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -141,18 +144,25 @@ func (s *Server) Handler() http.Handler {
 		opErr(w, sess.ResolvePermission(req))
 	}))
 	mux.HandleFunc("POST /v1/sessions/{id}/memory", withSession(func(w http.ResponseWriter, r *http.Request, sess *Session) {
-		var req proto.MemoryAnswer
+		var req proto.ToolAnswer
 		if !decode(w, r, &req) {
 			return
 		}
-		opErr(w, sess.AnswerMemory(req))
+		opErr(w, sess.Answer(req))
+	}))
+	mux.HandleFunc("POST /v1/sessions/{id}/answer", withSession(func(w http.ResponseWriter, r *http.Request, sess *Session) {
+		var req proto.ToolAnswer
+		if !decode(w, r, &req) {
+			return
+		}
+		opErr(w, sess.Answer(req))
 	}))
 	mux.HandleFunc("POST /v1/sessions/{id}/mode", withSession(func(w http.ResponseWriter, r *http.Request, sess *Session) {
 		var req proto.ModeReq
 		if !decode(w, r, &req) {
 			return
 		}
-		opErr(w, sess.SetMode(req.ModeID))
+		opErr(w, sess.SetMode(req.ModeIDs))
 	}))
 	mux.HandleFunc("POST /v1/sessions/{id}/config", withSession(func(w http.ResponseWriter, r *http.Request, sess *Session) {
 		var req proto.ConfigReq
@@ -180,6 +190,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/sessions/{id}/events", withSession(s.events))
 	s.toolRoutes(mux)
 	s.portRoutes(mux, auth)
+	if s.Commands {
+		mux.HandleFunc("GET /v1/exec", auth(runCommand))
+	}
 	return mux
 }
 

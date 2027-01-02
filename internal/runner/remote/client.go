@@ -12,12 +12,12 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"sync"
 	"syscall"
 	"time"
 
 	"github.com/sugetek/cot/internal/egress"
 	"github.com/sugetek/cot/internal/harness"
+	"github.com/sugetek/cot/internal/proto"
 	"github.com/sugetek/cot/internal/runner"
 )
 
@@ -307,19 +307,14 @@ func (c *Client) Attach(ctx context.Context, ref string, req runner.AttachReq, s
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
 
-	var wmu sync.Mutex
-	send := func(typ byte, p []byte) error {
-		wmu.Lock()
-		defer wmu.Unlock()
-		return writeFrame(conn, typ, p)
-	}
+	w := &proto.FrameWriter{W: conn}
 	done := make(chan struct{})
 	defer close(done)
 	go func() {
 		buf := make([]byte, 32<<10)
 		for {
 			n, err := stream.Read(buf)
-			if n > 0 && send(frameData, buf[:n]) != nil {
+			if n > 0 && w.Frame(proto.FrameData, buf[:n]) != nil {
 				return
 			}
 			if err != nil {
@@ -338,7 +333,7 @@ func (c *Client) Attach(ctx context.Context, ref string, req runner.AttachReq, s
 						return
 					}
 					b, _ := json.Marshal(ws)
-					if send(frameResize, b) != nil {
+					if w.Frame(proto.FrameResize, b) != nil {
 						return
 					}
 				}
@@ -346,7 +341,7 @@ func (c *Client) Attach(ctx context.Context, ref string, req runner.AttachReq, s
 		}()
 	}
 	for {
-		typ, p, err := readFrame(br)
+		typ, p, err := proto.ReadFrame(br)
 		if err != nil {
 			if ctx.Err() != nil {
 				return -1, ctx.Err()
@@ -354,12 +349,12 @@ func (c *Client) Attach(ctx context.Context, ref string, req runner.AttachReq, s
 			return -1, fmt.Errorf("runner %s: the terminal connection ended: %w", c.Name, err)
 		}
 		switch typ {
-		case frameData:
+		case proto.FrameData:
 			if _, err := stream.Write(p); err != nil {
 				return -1, err
 			}
-		case frameExit:
-			var ex exitFrame
+		case proto.FrameExit:
+			var ex proto.ExecExit
 			if err := json.Unmarshal(p, &ex); err != nil {
 				return -1, err
 			}

@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -59,14 +60,24 @@ type Session struct {
 	thoughtBuf strings.Builder
 	perms      map[string]chan proto.PermissionReq // request id -> answer (no option = cancelled)
 	env        *proto.EnvironmentInfo              // the session's environment, for cot's own tools
-	memory     map[string]chan proto.MemoryAnswer  // calls of the memory tools that wait for cotd; nil without these tools
+	calls      map[string]chan proto.ToolAnswer    // calls of cot's tools that wait for cotd; nil without tools that need it
+	memory     bool                                // whether it has the memory tools
+	project    string                              // its role in a project; "" without project tools
 	toolToken  string                              // authenticates cot's own MCP server
 	loading    bool
 	refuse     bool                // what needs permission: nobody is there to ask (ask.go)
 	images     bool                // the harness accepts images
 	usage      *proto.UsagePayload // latest, not yet stored durably
 	quota      string              // the last quota pools passed on
+	usageCmd   bool                // the agent answers /usage with its limits (usage.go)
+	usageRead  time.Time           // when it was last asked
+	reading    *usageReading       // the one it is answering
+	cancelled  bool                // the turn that waits for the reading was cancelled
 	stopped    bool                // Stop was called: the exit is no error
+	modes      []string            // what the harness offers
+	mode       string              // its current one
+	switching  bool                // cotd switches it: the harness's own report is an echo
+	modeMu     sync.Mutex          // one switch at a time
 
 	conn   *acp.Conn
 	cmd    *exec.Cmd
@@ -394,6 +405,9 @@ func (s *Session) handshake(req proto.StartSessionReq) {
 		"clientCapabilities": map[string]any{
 			"fs":       map[string]bool{"readTextFile": false, "writeTextFile": false},
 			"terminal": false,
+			// Ask harnesses that gate model parameters behind this ACP _meta
+			// flag (such as Cursor) for separate model and effort/config options.
+			"_meta": map[string]any{"parameterizedModelPicker": true},
 		},
 		"clientInfo": map[string]string{"name": "cot", "version": "1"},
 	}, &init)
@@ -460,17 +474,18 @@ func (s *Session) handshake(req proto.StartSessionReq) {
 	s.providerID = sess.SessionID
 	s.mu.Unlock()
 	sess.Config = s.applyConfig(ctx, sess.SessionID, sess.Config, req.Config)
-	var before struct {
-		Current string `json:"currentModeId"`
-	}
-	_ = json.Unmarshal(sess.Modes, &before)
-	sess.Modes = s.applyMode(ctx, sess.SessionID, sess.Modes, req.ModeID)
+	sess.Modes = s.applyMode(ctx, sess.SessionID, sess.Modes, req.ModeIDs)
 	sess.Config = syncMode(sess.Config, sess.Modes)
 	s.emit(proto.KindSessionStarted, proto.SessionStartedPayload{
 		ProviderSessionID: sess.SessionID, AgentName: init.AgentInfo.Name, AgentVersion: init.AgentInfo.Version,
-		Modes: sess.Modes, DefaultModeID: before.Current, Config: sess.Config, Resumed: resumed,
+		Modes: sess.Modes, Config: sess.Config, Resumed: resumed,
 	}, true)
-	s.setState(StateIdle)
+	s.mu.Lock()
+	if s.state != StateEnded {
+		s.state = StateIdle
+	}
+	s.readUsageLocked(false)
+	s.mu.Unlock()
 	if q := init.AgentCapabilities.Quota; len(q) > 0 && string(q) != "null" {
 		go s.readQuota()
 	}
@@ -516,19 +531,14 @@ type configOption struct {
 // returns the resulting options. The model goes first: it decides which other
 // options exist. A choice the harness no longer offers is only reported.
 func (s *Session) applyConfig(ctx context.Context, sid string, cur json.RawMessage, want map[string]string) json.RawMessage {
+	if len(want) == 0 {
+		return cur
+	}
 	parse := func() (opts []configOption) {
 		_ = json.Unmarshal(cur, &opts)
 		return opts
 	}
-	var ids []string
-	for _, o := range parse() {
-		if _, ok := want[o.ID]; ok && o.Category == "model" {
-			ids = append([]string{o.ID}, ids...)
-		} else if ok {
-			ids = append(ids, o.ID)
-		}
-	}
-	for _, id := range ids {
+	apply := func(id string) {
 		for _, o := range parse() {
 			var v string
 			if o.ID != id || json.Unmarshal(o.Current, &v) != nil || v == want[id] {
@@ -541,6 +551,19 @@ func (s *Session) applyConfig(ctx context.Context, sid string, cur json.RawMessa
 				cur = next
 			}
 			break
+		}
+	}
+	done := map[string]bool{}
+	for _, o := range parse() {
+		if _, ok := want[o.ID]; ok && o.Category == "model" {
+			apply(o.ID)
+			done[o.ID] = true
+		}
+	}
+	for _, o := range parse() {
+		if _, ok := want[o.ID]; ok && !done[o.ID] {
+			apply(o.ID)
+			done[o.ID] = true
 		}
 	}
 	return cur
@@ -583,21 +606,58 @@ func (s *Session) callConfig(ctx context.Context, sid, id, value string) (json.R
 	return res.Config, err
 }
 
-func (s *Session) applyMode(ctx context.Context, sid string, cur json.RawMessage, want string) json.RawMessage {
+// applyMode switches a harness that starts to the first of want that it
+// offers, and returns its modes as they are then.
+func (s *Session) applyMode(ctx context.Context, sid string, cur json.RawMessage, want []string) json.RawMessage {
 	var m struct {
 		Current   string            `json:"currentModeId"`
 		Available []json.RawMessage `json:"availableModes"`
 	}
-	if want == "" || json.Unmarshal(cur, &m) != nil || m.Current == want {
+	if json.Unmarshal(cur, &m) != nil || m.Current == "" {
 		return cur
 	}
-	if err := s.conn.Call(ctx, "session/set_mode", map[string]string{"sessionId": sid, "modeId": want}, nil); err != nil {
-		s.emit(proto.KindSystemNotice, proto.TextPayload{Text: fmt.Sprintf("could not switch to mode %s: %v", want, err), Level: "warn"}, true)
-		return cur
+	var ids []string
+	for _, raw := range m.Available {
+		var a struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(raw, &a)
+		ids = append(ids, a.ID)
 	}
-	m.Current = want
-	b, _ := json.Marshal(map[string]any{"currentModeId": m.Current, "availableModes": m.Available})
+	s.mu.Lock()
+	s.modes, s.mode = ids, m.Current
+	s.mu.Unlock()
+	now, err := s.switchMode(ctx, sid, want)
+	if err != nil {
+		s.emit(proto.KindSystemNotice, proto.TextPayload{Text: fmt.Sprintf("could not switch the agent's mode: %v", err), Level: "warn"}, true)
+	}
+	b, _ := json.Marshal(map[string]any{"currentModeId": now, "availableModes": m.Available})
 	return b
+}
+
+// switchMode switches the harness to the first of want that it offers and
+// returns the mode it is in then. That may be another one: Claude Code takes
+// one that asks if the model does not support its auto mode.
+func (s *Session) switchMode(ctx context.Context, sid string, want []string) (string, error) {
+	s.modeMu.Lock()
+	defer s.modeMu.Unlock()
+	s.mu.Lock()
+	was := s.mode
+	i := slices.IndexFunc(want, func(id string) bool { return slices.Contains(s.modes, id) })
+	if i < 0 || want[i] == was {
+		s.mu.Unlock()
+		return was, nil
+	}
+	s.mode, s.switching = want[i], true
+	s.mu.Unlock()
+	err := s.conn.Call(ctx, "session/set_mode", map[string]string{"sessionId": sid, "modeId": want[i]}, nil)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.switching = false
+	if err != nil {
+		s.mode = was
+	}
+	return s.mode, err
 }
 
 // SetConfig changes a harness config option.
@@ -676,17 +736,31 @@ func (s *Session) Prompt(req proto.PromptReq) error {
 		return errors.New("session is still starting")
 	}
 	s.state = StateRunning
-	sid := s.providerID
+	s.cancelled = false
+	sid, reading := s.providerID, s.reading
 	s.mu.Unlock()
 	s.emit(proto.KindTurnStarted, nil, true)
 	go func() {
 		var res struct {
 			StopReason string `json:"stopReason"`
 		}
-		err := s.conn.Call(context.Background(), "session/prompt", map[string]any{
-			"sessionId": sid,
-			"prompt":    blocks,
-		}, &res)
+		cancelled := false
+		if reading != nil {
+			// A second prompt would join the first.
+			<-reading.done
+			s.mu.Lock()
+			cancelled = s.cancelled
+			s.mu.Unlock()
+		}
+		var err error
+		if cancelled {
+			res.StopReason = "cancelled"
+		} else {
+			err = s.conn.Call(context.Background(), "session/prompt", map[string]any{
+				"sessionId": sid,
+				"prompt":    blocks,
+			}, &res)
+		}
 		s.flush()
 		s.storeUsage()
 		// Both at once: cotd may send the next prompt as soon as it knows.
@@ -708,6 +782,7 @@ func (s *Session) Prompt(req proto.PromptReq) error {
 		} else {
 			s.emitLocked(proto.KindTurnCompleted, proto.TurnPayload{StopReason: res.StopReason}, true)
 		}
+		s.readUsageLocked(err != nil) // a failure may be a limit that ran out
 	}()
 	return nil
 }
@@ -716,6 +791,7 @@ func (s *Session) Prompt(req proto.PromptReq) error {
 func (s *Session) Cancel() error {
 	s.mu.Lock()
 	sid := s.providerID
+	s.cancelled = true
 	for id := range s.perms {
 		s.settleLocked(proto.PermissionReq{RequestID: id})
 	}
@@ -755,22 +831,26 @@ func (s *Session) settleLocked(ans proto.PermissionReq) bool {
 	if ans.OptionID == "" {
 		outcome = "cancelled"
 	}
-	s.emitLocked(proto.KindPermissionRes, proto.PermissionResolvedPayload{RequestID: ans.RequestID, OptionID: ans.OptionID, Outcome: outcome}, true)
+	s.emitLocked(proto.KindPermissionRes, proto.PermissionResolvedPayload{RequestID: ans.RequestID, OptionID: ans.OptionID, Outcome: outcome, By: ans.By}, true)
 	ch <- ans
 	return true
 }
 
-// SetMode switches the harness mode.
-func (s *Session) SetMode(modeID string) error {
+// SetMode switches the harness to the first of the modes that it offers.
+func (s *Session) SetMode(ids []string) error {
 	s.mu.Lock()
 	sid := s.providerID
 	s.mu.Unlock()
+	if sid == "" {
+		return errors.New("session is still starting")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := s.conn.Call(ctx, "session/set_mode", map[string]string{"sessionId": sid, "modeId": modeID}, nil); err != nil {
+	now, err := s.switchMode(ctx, sid, ids)
+	if err != nil {
 		return err
 	}
-	s.emit(proto.KindModeChanged, map[string]string{"mode_id": modeID}, true)
+	s.emit(proto.KindModeChanged, proto.ModePayload{ModeID: now, Asked: true}, true)
 	return nil
 }
 
@@ -895,6 +975,11 @@ func (s *Session) onUpdate(raw json.RawMessage) {
 			return
 		}
 		s.mu.Lock()
+		if s.reading != nil {
+			s.reading.text.WriteString(b.Text)
+			s.mu.Unlock()
+			return
+		}
 		if u.SessionUpdate == "agent_message_chunk" {
 			if s.thoughtBuf.Len() > 0 {
 				t := s.thoughtBuf.String()
@@ -926,7 +1011,13 @@ func (s *Session) onUpdate(raw json.RawMessage) {
 	case "plan":
 		s.emit(proto.KindAgentPlan, map[string]json.RawMessage{"entries": u.Entries}, true)
 	case "current_mode_update":
-		s.emit(proto.KindModeChanged, map[string]string{"mode_id": u.CurrentModeID}, true)
+		s.mu.Lock()
+		changed := u.CurrentModeID != s.mode
+		s.mode = u.CurrentModeID
+		if changed && !s.switching {
+			s.emitLocked(proto.KindModeChanged, proto.ModePayload{ModeID: u.CurrentModeID}, true)
+		}
+		s.mu.Unlock()
 	case "session_info_update":
 		// Agents also send this without a title, to report other things.
 		if strings.TrimSpace(u.Title) != "" {
@@ -934,6 +1025,7 @@ func (s *Session) onUpdate(raw json.RawMessage) {
 		}
 	case "available_commands_update":
 		s.emit(proto.KindCommandsUpdated, map[string]json.RawMessage{"commands": u.Commands}, true)
+		s.offerUsage(u.Commands)
 	}
 }
 

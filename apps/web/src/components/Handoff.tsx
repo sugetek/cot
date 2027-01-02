@@ -201,7 +201,7 @@ export function MovedBar({ s }: { s: Session }) {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-2 px-5 pb-5" data-testid="moved">
       <ErrorText error={reopen.error} />
-      <div className="glass flex flex-wrap items-center gap-2 p-3">
+      <div className="box flex flex-wrap items-center gap-2 p-3">
         <p className="min-w-0 flex-1 basis-60">
           This session continued on <span className="font-medium">{s.moved!.name}</span>.
           <span className="block text-caption text-ink-soft">{local ? "To go on here with what happened there, move it to this computer once the server answers." : "To go on here again, continue it in the cloud from there."}</span>

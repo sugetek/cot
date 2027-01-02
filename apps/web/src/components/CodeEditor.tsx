@@ -82,7 +82,7 @@ function picked(state: EditorState): Picked | null {
   return text.trim() ? { text, from: first.number, to: last.number } : null;
 }
 
-export default function CodeEditor({ path, text, phone, onChange, onSave, onPick }: { path: string; text: string; phone?: boolean; onChange: (text: string) => void; onSave: () => void; onPick?: (p: Picked | null) => void }) {
+export default function CodeEditor({ path, text, phone, readOnly, onChange, onSave, onPick }: { path: string; text: string; phone?: boolean; readOnly?: boolean; onChange: (text: string) => void; onSave: () => void; onPick?: (p: Picked | null) => void }) {
   const el = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   const on = useRef({ onChange, onSave, onPick });
@@ -106,7 +106,7 @@ export default function CodeEditor({ path, text, phone, onChange, onSave, onPick
         extensions: [
           Prec.highest(keymap.of([{ key: "Mod-s", preventDefault: true, run: () => { on.current.onSave(); return true; } }])),
           EditorState.lineSeparator.of(end),
-          basicSetup, keymap.of([indentWithTab]), language.of([]), phone ? EditorView.lineWrapping : [], theme, syntaxHighlighting(colors),
+          basicSetup, keymap.of([indentWithTab]), language.of([]), phone ? EditorView.lineWrapping : [], readOnly ? EditorState.readOnly.of(true) : [], theme, syntaxHighlighting(colors),
           EditorView.contentAttributes.of({ "aria-label": `Contents of ${path}` }),
           EditorView.updateListener.of((u) => {
             if (u.docChanged && !u.transactions.some((tr) => tr.annotation(fromOutside))) on.current.onChange(u.state.sliceDoc());
@@ -125,7 +125,7 @@ export default function CodeEditor({ path, text, phone, onChange, onSave, onPick
       () => {}, // plain text then
     );
     return () => { gone = true; v.destroy(); view.current = null; };
-  }, [path, end, phone]);
+  }, [path, end, phone, readOnly]);
 
   // The file changed elsewhere, or the edits were discarded.
   useEffect(() => {

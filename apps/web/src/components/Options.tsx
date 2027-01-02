@@ -7,7 +7,7 @@ import { usageRowCls } from "./rows";
 import { BrandMark } from "./BrandIcon";
 import { blockers, level, meters, resets, useResets } from "./PlanLimits";
 
-const boxedPickerCls = "flex items-center gap-1.5 rounded-control bg-raised px-3 py-1.5 phone:h-11 text-body text-ink shadow-field transition-colors duration-150 enabled:hover:bg-fill";
+const boxedPickerCls = "flex items-center gap-1.5 rounded-control bg-input px-3 py-1.5 phone:h-11 text-body text-ink transition-colors duration-150 enabled:hover:bg-fill";
 
 // Model, effort, mode: whatever the agent offers.
 
@@ -138,7 +138,7 @@ export function OptionSelects({ config, values, modes, mode, disabled, boxed, pa
     ...(part === "mode" ? [] : options).flatMap(({ o, value, choices }) => choices.filter((c) => c.value !== value).map((c) => ({
       id: `${o.id}=${c.value}`, label: `${o === model?.o ? "Model" : o.name}: ${c.name}`, group: "Options", run: () => onConfig(o.id, c.value),
     }))),
-    ...(part === "options" ? [] : modes ?? []).filter((m) => m.id !== mode).map((m) => ({ id: `mode=${m.id}`, label: `Mode: ${m.name}`, group: "Options", run: () => onMode(m.id) })),
+    ...(part === "options" ? [] : modes ?? []).filter((m) => m.id !== mode && !m.off).map((m) => ({ id: `mode=${m.id}`, label: `Mode: ${m.name}`, group: "Options", run: () => onMode(m.id) })),
   ]);
   return (
     <>
@@ -180,7 +180,7 @@ export function OptionSelects({ config, values, modes, mode, disabled, boxed, pa
       )}
       {part !== "options" && modes && modes.length > 0 && (
         <select aria-label="Mode" className={boxed ? inputCls.replace("w-full", "w-auto") : quietSelectCls} disabled={disabled} value={mode} onChange={(e) => onMode(e.target.value)}>
-          {modes.map((m) => <option key={m.id} value={m.id} title={m.description}>{m.name}</option>)}
+          {modes.map((m) => <option key={m.id} value={m.id} title={m.description} disabled={m.off}>{m.name}</option>)}
         </select>
       )}
     </>

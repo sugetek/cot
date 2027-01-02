@@ -358,3 +358,87 @@ func TestUpgradeAutomationSessions(t *testing.T) {
 		}
 	}
 }
+
+// Each agent's own modes become Cot's.
+func TestMigrateModes(t *testing.T) {
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, q := range []string{
+		`CREATE TABLE sessions (id TEXT, harness_id TEXT, mode_id TEXT)`, `CREATE TABLE session_agents (mode_id TEXT)`,
+		`CREATE TABLE automations (spec TEXT)`, `CREATE TABLE projects (spec TEXT)`, `CREATE TABLE users (id TEXT)`,
+		`INSERT INTO sessions VALUES ('1', 'claude', 'auto'), ('2', 'codex', 'agent'), ('3', 'cursor', 'agent'), ('4', 'claude', 'bypassPermissions'), ('5', 'claude', 'acceptEdits')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	specs := map[string][][2]string{
+		"automations": {
+			{`{"harness":"claude","prompt":"x"}`, `{"harness":"claude","mode_id":"auto","prompt":"x"}`},
+			{`{"harness":"codex","mode_id":"agent","prompt":"x"}`, `{"harness":"codex","mode_id":"auto","prompt":"x"}`},
+			{`{"harness":"codex","mode_id":"read-only","prompt":"x"}`, `{"harness":"codex","mode_id":"ask","prompt":"x"}`},
+			{`{"harness":"cursor","prompt":"x"}`, `{"harness":"cursor","prompt":"x"}`},
+		},
+		"projects": {
+			{`{"coordinator":{"harness":"claude"},"threads":{"harness":"codex","config":{}}}`, `{"coordinator":{"harness":"claude","mode_id":"auto"},"threads":{"harness":"codex","mode_id":"auto","config":{}}}`},
+			{`{"coordinator":{"harness":"claude","mode_id":"default"}}`, `{"coordinator":{"harness":"claude","mode_id":"ask"}}`},
+			{`{"coordinator":{"harness":"codex","mode_id":"agent"}}`, `{"coordinator":{"harness":"codex","mode_id":"auto"}}`},
+		},
+	}
+	for table, l := range specs {
+		for _, c := range l {
+			if _, err := db.Exec(`INSERT INTO `+table+` VALUES (?)`, c[0]); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	body, _ := migrations.ReadFile("migrations/0040_permission_modes.sql")
+	if _, err := db.Exec(string(body)); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"1": "auto", "2": "auto", "3": "ask", "4": "yolo", "5": "ask"} {
+		var got string
+		if _ = db.QueryRow(`SELECT mode_id FROM sessions WHERE id = ?`, id).Scan(&got); got != want {
+			t.Errorf("session %s: %s, want %s", id, got, want)
+		}
+	}
+	for table, l := range specs {
+		for _, c := range l {
+			var n int
+			if _ = db.QueryRow(`SELECT count(*) FROM `+table+` WHERE spec = ?`, c[1]).Scan(&n); n != 1 {
+				t.Errorf("%s did not become %s", c[0], c[1])
+			}
+		}
+	}
+}
+
+// Who judges requests is one choice: that of the only user stays.
+func TestMigrateDecisionModel(t *testing.T) {
+	body, _ := migrations.ReadFile("migrations/0041_decision_model.sql")
+	for _, c := range []struct{ users, want string }{
+		{`('ann', 'admin', 'active', 'g')`, "ann"},
+		{`('root', 'admin', 'active', ''), ('ann', 'admin', 'active', 'g'), ('old', 'member', 'removed', 'g')`, "ann"},
+		{`('ann', 'admin', 'active', 'g'), ('bob', 'member', 'active', '')`, ""},
+		{`('root', 'admin', 'active', ''), ('ann', 'member', 'active', 'g')`, ""},
+		{`('ann', 'admin', 'active', '')`, ""},
+	} {
+		db, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "t.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, q := range []string{`CREATE TABLE users (id TEXT PRIMARY KEY, role TEXT, status TEXT, auto_provider TEXT)`, `INSERT INTO users VALUES ` + c.users, string(body)} {
+			if _, err := db.Exec(q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var got string
+		_ = db.QueryRow(`SELECT set_by FROM decision_model`).Scan(&got)
+		if got != c.want {
+			t.Errorf("%s: %q, want %q", c.users, got, c.want)
+		}
+		db.Close()
+	}
+}

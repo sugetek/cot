@@ -4,6 +4,8 @@ import remarkGfm from "remark-gfm";
 import { answersOf, planOf, shortName, type Permission, type PermOption } from "../lib/conversation";
 import { ariaKeys, keyCaps, mac, shortcuts, useShortcut } from "../lib/keys";
 import { Command, commandOf, Diff, EnvChangeBody, markdownParts, ToolBody } from "./Messages";
+import { inOtherChat } from "../lib/conversation";
+import { AutomationBody, ProjectChangeBody } from "./Projects";
 import { useWriting } from "../lib/draft";
 import { Badge, Button, cx, textLinkCls } from "./ui";
 
@@ -43,8 +45,10 @@ function Clip({ lines, className, children }: { lines?: number; className: strin
 
 // The request the agent waits for, above the composer. A plan shown in the
 // side panel leaves only its title here.
-export function Approval({ id, item, onAnswer, busy, planShown, onShowPlan, large }: {
+export function Approval({ id, item, onAnswer, busy, planShown, onShowPlan, large, project, member }: {
   id: string; // of the session
+  project?: string; // the one it belongs to
+  member?: boolean; // the session is someone else's: only they change what outlives it
   item: Permission; onAnswer: (opt: string) => void; busy: boolean; planShown?: boolean; onShowPlan?: () => void;
   large?: boolean; // for fingers: wide answers, without their keys
 }) {
@@ -55,28 +59,33 @@ export function Approval({ id, item, onAnswer, busy, planShown, onShowPlan, larg
   const diffs = item.tool.content?.filter((c) => c.type === "diff") ?? [];
   const hasBody = !!item.tool.content?.length || raw != null;
   const { options, short, lasting, allow, deny } = answersOf(item);
+  const asks = item.project || item.automation;
+  const plainNames = !!item.env || !!asks; // "Apply" says more than "Allow"
+  const notMine = member && plainNames;
   const writing = useWriting(id); // then the keys belong to the message
 
   // Ctrl or Command with Enter or Backspace answers. Not while a message is
   // being written, where the same keys edit, nor right when the request shows up.
   // Not right when it shows up, when the keys may have been meant for something else.
   const since = useMemo(() => performance.now(), [item.requestId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const session = id;
   const by = (id?: string) => (e: KeyboardEvent) => {
     const t = e.target as HTMLElement;
     const field = t.matches("input, select, textarea, [contenteditable]");
     const idle = !field || (t.getAttribute("aria-label") === "Message" && !(t as HTMLTextAreaElement).value);
-    if (!id || !idle || performance.now() - since < 400) return false;
+    if (!id || !idle || inOtherChat(e, session) || performance.now() - since < 400) return false;
     onAnswer(id);
   };
-  useShortcut("allow", by(allow), !busy && !!allow);
-  useShortcut("deny", by(deny), !busy && !!deny);
+  useShortcut("allow", by(allow), !busy && !notMine && !!allow);
+  useShortcut("deny", by(deny), !busy && !notMine && !!deny);
 
   return (
-    <div role="group" aria-label="Approval needed" className="glass p-3" data-testid="permission">
+    <div role="group" aria-label="Approval needed" className="box p-3" data-testid="permission">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         {!large && <Badge status="waiting_permission">Needs approval</Badge>}
         {command !== undefined ? <span className="min-w-0">{typeof raw?.description === "string" && raw.description ? raw.description : "Run this command"}</span>
           : plan ? <span>Review the plan</span>
+          : asks ? <span className="min-w-0">{item.tool.title}</span>
           : item.env ? <span className="min-w-0">Change the environment <span className="font-mono text-code">{item.env.environment}</span></span>
           : <span className="min-w-0 font-mono text-code [overflow-wrap:anywhere]">{item.tool.title || "Tool call"}</span>}
         {plan && !planShown && onShowPlan && (
@@ -89,6 +98,11 @@ export function Approval({ id, item, onAnswer, busy, planShown, onShowPlan, larg
           <Clip className="max-h-96 phone:max-h-[calc(var(--app-height)*0.35)]"><EnvChangeBody change={item.env} /></Clip>
           <p className="mt-2 text-caption text-ink-soft">Applies to every session of this environment.</p>
         </>
+      ) : asks ? (
+        <>
+          {asks.reason && <p className="mt-2 px-1 [overflow-wrap:anywhere]">{asks.reason}</p>}
+          <Clip className="max-h-96 phone:max-h-[calc(var(--app-height)*0.35)]">{item.project ? <ProjectChangeBody project={project} change={item.project} /> : <AutomationBody a={item.automation!} />}</Clip>
+        </>
       ) : plan && planShown ? planTitle && <p className="mt-2 px-1 text-lead">{planTitle}</p>
         : plan ? <div className="markdown mt-2.5 max-h-80 phone:max-h-[calc(var(--app-height)*0.35)] overflow-y-auto px-1"><Markdown remarkPlugins={[remarkGfm]} components={markdownParts}>{plan}</Markdown></div>
         : hasBody && (
@@ -96,16 +110,18 @@ export function Approval({ id, item, onAnswer, busy, planShown, onShowPlan, larg
             {command !== undefined ? <><Command text={command} />{diffs.map((c, i) => <Diff key={i} c={c} />)}</> : <ToolBody tool={item.tool} />}
           </Clip>
         )}
+      {item.why && <p className="mt-2 text-caption text-ink-soft">{item.why}</p>}
       {lasting.map((o) => <p key={o.option_id} className="mt-2 text-caption text-ink-soft [overflow-wrap:anywhere]">{o.name.toLowerCase().startsWith(shortName[o.kind].toLowerCase()) ? o.name : `${shortName[o.kind]}: ${o.name}`}</p>)}
-      {large ? <LargeAnswers options={options} short={!!short && !item.env} allow={allow} deny={deny} busy={busy} onAnswer={onAnswer} />
+      {notMine && <p className="mt-2 text-caption text-ink-soft">Only the project's owner can approve this.</p>}
+      {large ? <LargeAnswers options={options} short={!!short && !plainNames} allow={allow} deny={deny} busy={busy || !!notMine} onAnswer={onAnswer} />
         : <div className="mt-3 flex flex-wrap justify-end gap-2">
         {options.map((o) => {
           const key = o.option_id === allow ? "allow" : o.option_id === deny ? "deny" : undefined;
           return (
-            <Button key={o.option_id} size="sm" variant={o.kind === "allow_once" ? "primary" : "secondary"} disabled={busy} onClick={() => onAnswer(o.option_id)}
+            <Button key={o.option_id} size="sm" variant={o.kind === "allow_once" ? "primary" : "secondary"} disabled={busy || notMine} onClick={() => onAnswer(o.option_id)}
               className={short ? undefined : "h-auto! min-h-7 max-w-full py-1 text-left whitespace-normal!"}
               title={short ? o.name : undefined} aria-keyshortcuts={key && ariaKeys(key)}>
-              {short && !item.env ? shortName[o.kind] : o.name}
+              {short && !plainNames ? shortName[o.kind] : o.name}
               {key && !writing && <span aria-hidden className={keyCls}>{keyCaps(shortcuts[key].keys)[0].join(mac ? "" : " ")}</span>}
             </Button>
           );

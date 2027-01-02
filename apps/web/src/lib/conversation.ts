@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useToast } from "../components/ui";
-import { get, isCloud, post, streamSession, type Command, type SentFile, type Session, type SessionEvent, type Usage } from "./api";
+import { get, isCloud, post, streamSession, type Command, type ProjectUpdate, type SentFile, type Session, type SessionEvent, type Usage } from "./api";
 import { useShared } from "./cloud";
 import { useLost } from "./connection";
+import { askMode, rememberMode, useModes } from "./modes";
 import { attached, loadAttached } from "./attachments";
 
 // A session's conversation, whatever shows it: its events as a list of items,
@@ -24,17 +25,28 @@ export type Tool = {
 export type PermOption = { option_id: string; name: string; kind: string };
 // A change to the session's environment that the agent asks for through Cot's own tool.
 export type EnvChange = { environment: string; setup_script?: string; startup_script?: string; egress_mode?: "open" | "allowlist"; egress_allow?: string[]; reason?: string };
+// A project shows two conversations: a key that is pressed in one is not for
+// the other. The element around each says whose it is.
+export const inOtherChat = (e: Event, session: string) => {
+  const chat = (e.target as Element | null)?.closest?.<HTMLElement>("[data-thread]");
+  return !!chat && chat.dataset.thread !== session;
+};
+
+// What an agent in a project asks its owner for.
+export type ProjectChange = { instructions?: string; repos?: string[]; reason?: string };
+export type NewAutomation = { name: string; task: string; schedule: string; timezone: string; repos?: string[]; reason?: string };
 export type PlanEntry = { content: string; status: string; priority?: string };
 
 export type Item =
-  | { t: "user"; key: string; text: string; images?: string[]; files?: SentFile[] }
+  | { t: "user"; key: string; text: string; from?: string; by?: string; updates?: ProjectUpdate[]; images?: string[]; files?: SentFile[] }
   | { t: "agent"; key: string; text: string }
   | { t: "thought"; key: string; text: string }
   | { t: "plan"; key: string; entries: PlanEntry[] }
   | { t: "tool"; key: string; tool: Tool }
-  | { t: "permission"; key: string; requestId: string; tool: Tool; options: PermOption[]; env?: EnvChange; resolved?: { option_id?: string; outcome: string } }
+  | { t: "permission"; key: string; requestId: string; tool: Tool; options: PermOption[]; env?: EnvChange; project?: ProjectChange; automation?: NewAutomation; reviewing?: boolean; why?: string; resolved?: { option_id?: string; outcome: string } }
   | { t: "notice"; key: string; text: string; level?: string }
-  | { t: "memory"; key: string; old: string; new: string; learned?: boolean; automation?: string }
+  | { t: "memory"; key: string; old: string; new: string; learned?: boolean; automation?: string; project?: string }
+  | { t: "start"; key: string; start: string; title: string; thread?: string; dismissed?: boolean }
   | { t: "turn"; key: string; stop?: string; error?: string }
   | { t: "switched"; key: string; from: string; to: string; reason?: string; limit?: string; resent?: boolean };
 
@@ -121,7 +133,7 @@ function reduce(s: State, e: SessionEvent): State {
       next.live = { ...s.live, thought: s.live.thought + (p.text ?? "") };
       return next;
     case "user.message":
-      push({ t: "user", key, text: p.text, images: p.images, files: p.files });
+      push({ t: "user", key, text: p.text, from: p.from, by: p.by, updates: p.updates, images: p.images, files: p.files });
       next.planKey = undefined;
       return next;
     case "agent.message":
@@ -164,9 +176,17 @@ function reduce(s: State, e: SessionEvent): State {
     case "permission.requested": {
       const call = (p.tool as Tool | undefined)?.tool_call_id ?? "";
       s.perms.set(call, [...(s.perms.get(call) ?? []), items.length]);
-      push({ t: "permission", key, requestId: p.request_id, tool: p.tool ?? {}, options: p.options ?? [], env: p.environment });
+      push({ t: "permission", key, requestId: p.request_id, tool: p.tool ?? {}, options: p.options ?? [], env: p.environment, project: p.project, automation: p.automation, reviewing: !!p.review });
       return next;
     }
+    case "permission.escalated": // Cot leaves it to the user
+      for (const at of s.perms.values()) {
+        for (const i of at) {
+          const it = items[i] as Permission;
+          if (it.requestId === p.request_id) items[i] = { ...it, reviewing: false, why: p.why };
+        }
+      }
+      return next;
     case "permission.resolved":
       for (const at of s.perms.values()) {
         for (const i of at) {
@@ -181,8 +201,15 @@ function reduce(s: State, e: SessionEvent): State {
       push({ t: "switched", key, from: p.from, to: p.to, reason: p.reason, limit: p.limit, resent: p.resent });
       return next;
     case "memory.changed":
-      push({ t: "memory", key, old: p.old ?? "", new: p.new ?? "", learned: p.learned, automation: p.automation_id });
+      push({ t: "memory", key, old: p.old ?? "", new: p.new ?? "", learned: p.learned, automation: p.automation_id, project: p.project_id });
       return next;
+    case "project.thread": {
+      const i = lastIndex(items, (it) => it.t === "start" && it.start === p.start);
+      const it: Item = { t: "start", key: i < 0 ? key : items[i].key, start: p.start, title: p.title, thread: p.thread || undefined, dismissed: p.dismissed };
+      if (i < 0) push(it);
+      else items[i] = it;
+      return next;
+    }
     case "system.notice":
     case "session.files_freed":
       push({ t: "notice", key, text: p.text, level: p.level });
@@ -285,6 +312,7 @@ export function useConversation(id: string) {
         if (kinds.has("agent.quota")) qc.invalidateQueries({ queryKey: isCloud(id) ? ["cloud", "auth"] : ["auth"] });
         if (kinds.has("memory.changed")) qc.invalidateQueries({ queryKey: isCloud(id) ? ["cloud", "memory"] : ["memory"] });
         if (kinds.has("session.changes")) for (const k of ["changes", "tree", "file"]) qc.invalidateQueries({ queryKey: [k, id] });
+        if (["session.status", "project.thread", "permission.resolved", "session.changes"].some((k) => kinds.has(k))) qc.invalidateQueries({ queryKey: ["projects"] });
         if (["session.status", "session.started", "session.mode_changed", "session.config", "session.changes", "session.queue", "session.renamed"].some((k) => kinds.has(k))) {
           qc.invalidateQueries({ queryKey: ["session", id] });
           qc.invalidateQueries({ queryKey: ["sessions"] });
@@ -312,7 +340,7 @@ export function useConversation(id: string) {
   const progress = newest?.t === "notice" && newest.level === "info" ? newest.text : undefined;
   const running = status === "running" || status === "waiting_permission";
   // Only a working agent can take an answer.
-  const pendingPerm = running ? st.items.find((it): it is Permission => it.t === "permission" && !it.resolved) : undefined;
+  const pendingPerm = running ? st.items.find((it): it is Permission => it.t === "permission" && !it.resolved && !it.reviewing) : undefined;
 
   const plan = useMemo<PlanDoc | undefined>(() => {
     for (let i = st.items.length - 1; i >= 0; i--) {
@@ -323,8 +351,8 @@ export function useConversation(id: string) {
   }, [st.items, pendingPerm]);
   const answer = useMutation({
     mutationFn: (v: { request_id: string; option_id: string }) => post(`/sessions/${id}/permission`, v),
-    // An approved change to the environment changed it.
-    onSettled: () => { qc.invalidateQueries({ queryKey: shared.key("environments") }); qc.invalidateQueries({ queryKey: shared.key("environment") }); },
+    // An approved change to the environment changed it, as one to the project did.
+    onSettled: () => { qc.invalidateQueries({ queryKey: ["projects"] }); qc.invalidateQueries({ queryKey: shared.key("environments") }); qc.invalidateQueries({ queryKey: shared.key("environment") }); },
     onError: (e) => toast((e as Error).message, "error"),
   });
   const cancel = useMutation({
@@ -353,7 +381,7 @@ export function useConversation(id: string) {
   });
 
   // The message that did not get an answer: one that still waits, or else the last.
-  const last = useMemo(() => [...st.items].reverse().find((it) => it.t === "user"), [st.items]);
+  const last = useMemo(() => [...st.items].reverse().find((it) => it.t === "user" && !it.from), [st.items]);
   const retry = useMutation({
     mutationFn: async () => {
       if (queue[0] && !st.items.some((it) => it.t === "turn")) return post(`/sessions/${id}/queue/${queue[0].id}/send`);
@@ -367,14 +395,15 @@ export function useConversation(id: string) {
   const hasCompact = !sess.data?.moved && st.commands.some((c) => c.name === "compact");
   const canCompact = hasCompact && !running && status !== "starting";
 
+  const modes = useModes(sess.data?.harness, sess.data?.modes?.availableModes, isCloud(id) ? "cloud" : "here");
   const options = {
     config: sess.data?.config,
     values: setConfig.isPending ? { [setConfig.variables.id]: setConfig.variables.value } : undefined,
-    modes: sess.data?.modes?.availableModes,
-    mode: setMode.isPending ? setMode.variables : sess.data?.mode_id || sess.data?.modes?.currentModeId,
+    modes,
+    mode: setMode.isPending ? setMode.variables : sess.data?.mode_id || askMode,
     disabled: status === "starting" || setConfig.isPending || setMode.isPending,
     onConfig: (id: string, value: string) => setConfig.mutate({ id, value }),
-    onMode: (m: string) => setMode.mutate(m),
+    onMode: (m: string) => { rememberMode(m, isCloud(id) ? "cloud" : "here"); setMode.mutate(m); },
   };
 
   return { st, sess: sess.data, conn, loaded, offline, lost, retry, canRetry, status, queue, unsent, progress, running, pendingPerm, plan, answer, cancel, switchAgent, compact, hasCompact, canCompact, options };

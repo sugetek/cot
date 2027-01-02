@@ -71,9 +71,9 @@ func TestSwitchAgent(t *testing.T) {
 		t.Fatalf("switch event: %s", ev.Payload)
 	}
 	waitStatus(t, e, s.ID, store.SessionIdle)
-	// Each agent has its own modes; the new one starts in its default.
-	if err := e.svc.SetMode(ctx, e.alice, s.ID, "yolo"); err != nil {
-		t.Fatal(err)
+	// The mode is the session's, whichever agent works in it.
+	if got, _ := e.svc.Store.GetSession(ctx, s.ID); got.ModeID != "yolo" {
+		t.Fatalf("mode after the switch: %q", got.ModeID)
 	}
 
 	// A command does not take the summary along.

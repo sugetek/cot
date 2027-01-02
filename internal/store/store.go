@@ -1191,6 +1191,27 @@ func (s *Store) SetFallback(ctx context.Context, userID string, f Fallback) erro
 	return err
 }
 
+// DecisionModel returns who judges requests in everyone's Auto mode, and the
+// admin who chose it; both are "" if nobody does.
+func (s *Store) DecisionModel(ctx context.Context) (provider, setBy string, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT provider, set_by FROM decision_model WHERE id=1`).Scan(&provider, &setBy)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return provider, setBy, err
+}
+
+// SetDecisionModel replaces it; provider "" is nobody.
+func (s *Store) SetDecisionModel(ctx context.Context, provider, setBy string) error {
+	if provider == "" {
+		_, err := s.db.ExecContext(ctx, `DELETE FROM decision_model`)
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO decision_model (id, provider, set_by) VALUES (1,?,?)
+		ON CONFLICT (id) DO UPDATE SET provider=excluded.provider, set_by=excluded.set_by`, provider, setBy)
+	return err
+}
+
 // SetAgentQuota replaces an agent's limits for a user.
 func (s *Store) SetAgentQuota(ctx context.Context, userID, harnessID string, pools json.RawMessage) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO agent_quotas (user_id, harness_id, pools_json, updated_at) VALUES (?,?,?,?)

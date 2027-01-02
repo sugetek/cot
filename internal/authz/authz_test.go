@@ -15,6 +15,7 @@ func TestMatrix(t *testing.T) {
 		relNone       rel = "unrelated"
 		relOwner      rel = "owner"
 		relMaintainer rel = "maintainer"
+		relMember     rel = "member"
 	)
 	allow := func(role, status string, r rel, a Action) bool {
 		if status != store.UserActive {
@@ -26,27 +27,31 @@ func TestMatrix(t *testing.T) {
 			return true
 		case EnvironmentEdit:
 			return admin || r == relMaintainer
-		case SandboxControl, CredentialsManage, AlertsManage, MemoryManage:
+		case SandboxControl, CredentialsManage, AlertsManage, MemoryManage, ProjectManage:
 			return r == relOwner // never admin override
-		case SecretsShared, SkillsShared, MCPShared, UserManage, RunnerManage, GitHubAppManage, AuditRead, SystemUpdate:
+		case ProjectUse:
+			return r == relOwner || r == relMember
+		case SecretsShared, SkillsShared, MCPShared, DecisionModel, UserManage, RunnerManage, GitHubAppManage, AuditRead, SystemUpdate:
 			return admin
 		}
 		return false
 	}
 	actions := []Action{ReadShared, SelfRead, EnvironmentCreate, EnvironmentEdit,
-		SandboxCreate, SandboxControl, CredentialsManage, AlertsManage, MemoryManage, SecretsShared, SkillsShared, MCPShared, UserManage, RunnerManage, GitHubAppManage, AuditRead, SystemUpdate}
+		SandboxCreate, SandboxControl, CredentialsManage, AlertsManage, MemoryManage, ProjectManage, ProjectUse, SecretsShared, SkillsShared, MCPShared, DecisionModel, UserManage, RunnerManage, GitHubAppManage, AuditRead, SystemUpdate}
 	n := 0
 	for _, role := range []string{store.RoleAdmin, store.RoleMember} {
 		for _, status := range []string{store.UserActive, "offboarding", store.UserRemoved} {
-			for _, r := range []rel{relNone, relOwner, relMaintainer} {
+			for _, r := range []rel{relNone, relOwner, relMaintainer, relMember} {
 				for _, a := range actions {
 					u := &store.User{ID: "u", Role: role, Status: status}
-					res := Resource{Owner: "other", Maintainers: []string{"other"}}
+					res := Resource{Owner: "other", Maintainers: []string{"other"}, Members: []string{"other"}}
 					switch r {
 					case relOwner:
 						res.Owner = "u"
 					case relMaintainer:
 						res.Maintainers = []string{"other", "u"}
+					case relMember:
+						res.Members = []string{"other", "u"}
 					}
 					err := Can(u, a, res)
 					want := allow(role, status, r, a)
@@ -76,7 +81,7 @@ func TestEdgeCases(t *testing.T) {
 		t.Error("unknown action allowed")
 	}
 	// Admins can't reach other users' sandboxes or credentials.
-	for _, a := range []Action{SandboxControl, CredentialsManage, AlertsManage, MemoryManage} {
+	for _, a := range []Action{SandboxControl, CredentialsManage, AlertsManage, MemoryManage, ProjectManage, ProjectUse} {
 		if err := Can(u, a, Resource{Owner: "bob"}); err == nil {
 			t.Error(fmt.Sprintf("admin break-glass on %s", a))
 		}

@@ -285,9 +285,16 @@ export type AuthStatus = Harness & {
 export type QuotaMeter = { meterId: string; label?: string; usedPercent?: number; window?: string; resetsAt?: string; status?: string };
 export type QuotaPool = { poolId: string; label?: string; description?: string; state?: string; meters: QuotaMeter[] };
 
-export type Mode = { id: string; name: string; description?: string };
+export type Mode = { id: string; name: string; description?: string; off?: boolean }; // off: it cannot be chosen now
 
-export type QueuedMessage = { id: string; text: string; images?: string[]; files?: SentFile[] };
+// Who checks requests in Auto mode; "" turns it off.
+export type AutoMode = {
+  provider: string; available: boolean; agents?: string[]; // those with their own auto mode
+  editable?: boolean; set_by?: string; // the admin whose key it uses, if another
+  providers: { id: string; name: string; credential: string; credential_name: string; key_name: string; connected: boolean }[];
+};
+
+export type QueuedMessage = { id: string; text: string; from?: string; by?: string; images?: string[]; files?: SentFile[] };
 export type TextFile = { path: string; content: string; version: string }; // version of the content
 export type ImageData = { mime_type: string; data: string }; // base64
 export type FileData = { name: string; data: string }; // base64
@@ -319,7 +326,51 @@ export type Session = {
   forked_from?: string; // the session this one was forked from; it may be deleted
   learning?: "on" | "off"; // whether Cot may learn from it by itself; absent if it never does
   automation_id?: string; // the automation whose run this is, while that exists
+  project_id?: string; // the project it belongs to, while that exists
+  project_role?: "thread" | "coordinator";
+  needs?: string; // what a thread asks the user
+  done_at?: string; // marked as done
+  member?: boolean; // someone else's, in a project they share with the user
   moved?: { name: string; url?: string; session?: string }; // it went on elsewhere; this copy is only for reading
+};
+
+export type AgentPick = { harness: string; mode_id?: string; config?: Record<string, string> };
+export type ProjectSpec = { environment: string; repos?: RepoPick[]; coordinator: AgentPick; threads: AgentPick };
+export type ProjectReq = { name: string; goal: string; instructions: string; spec: ProjectSpec; ask_first: boolean; based_on?: string };
+
+// How a thread stands, as cotd sees it.
+export type ProjectThread = {
+  id: string;
+  title: string;
+  status: Session["status"];
+  group: "needs" | "review" | "working" | "done";
+  why?: string;
+  prs?: ({ repo: string } & PullRequest)[];
+  repos?: string[];
+  active_at: string;
+};
+// A thread that did not start yet: it waits for room, or for the user.
+export type ProjectStart = { id: string; state: "suggested" | "waiting"; title: string; task: string; why?: string };
+// What a thread's last turn came to, as its project's conversation hears it.
+export type ProjectUpdate = { session_id?: string; title: string; kind: "finished" | "failed" | "asks" | "pr" | "start"; text: string; by_user?: boolean };
+export type ProjectFile = { id: string; name: string; session_id?: string; size: number; created_at: string };
+
+export type Project = Omit<ProjectReq, "based_on"> & {
+  id: string;
+  owner_id: string;
+  mine: boolean;
+  state: "active" | "paused" | "archived";
+  session_id?: string; // its conversation
+  members: string[];
+  updated_at: string;
+  needs: number;
+  working: number;
+  status: Session["status"] | "";
+  unread?: boolean;
+  // Only of one project, not in lists.
+  threads?: ProjectThread[];
+  starts?: ProjectStart[];
+  files?: ProjectFile[];
 };
 
 export type SessionEvent = {
@@ -366,13 +417,18 @@ const CLOUD = "cloud-";
 export const cloudID = (id: string) => CLOUD + id;
 export const isCloud = (id: string) => id.startsWith(CLOUD);
 export const serverID = (id: string) => id.slice(CLOUD.length); // as the server knows it
+export const plainID = (id: string) => (isCloud(id) ? serverID(id) : id);
+// Another id from where `like` is, as the page knows it.
+export const sameSide = (like: string, id: string) => (isCloud(like) ? cloudID(id) : id);
 
 const addressOf = (path: string) =>
-  "/api/v1" + (path.startsWith("/cloud/") ? "/local/cloud/api" + path.slice("/cloud".length) : path.replace(/^\/sessions\/cloud-/, "/local/cloud/api/sessions/"));
+  "/api/v1" + (path.startsWith("/cloud/") ? "/local/cloud/api" + path.slice("/cloud".length) : path.replace(/^\/(sessions|projects)\/cloud-/, "/local/cloud/api/$1/"));
 
 function mark(path: string, data: any): any {
-  if (!/^\/cloud\/sessions$|^\/sessions\/cloud-/.test(path)) return data;
-  const one = (s: any) => (s && typeof s.id === "string" && "harness" in s ? { ...s, id: cloudID(s.id), ...(s.forked_from && { forked_from: cloudID(s.forked_from) }) } : s);
+  if (!/^\/cloud\/(sessions|projects)$|^\/(sessions|projects)\/cloud-/.test(path)) return data;
+  const one = (s: any) => (!s || typeof s.id !== "string" ? s
+    : "harness" in s ? { ...s, id: cloudID(s.id), ...(s.forked_from && { forked_from: cloudID(s.forked_from) }), ...(s.project_id && { project_id: cloudID(s.project_id) }) }
+    : "ask_first" in s ? { ...s, id: cloudID(s.id), ...(s.session_id && { session_id: cloudID(s.session_id) }), ...(s.threads && { threads: s.threads.map((t: any) => ({ ...t, id: cloudID(t.id) })) }) } : s);
   return Array.isArray(data) ? data.map(one) : one(data);
 }
 

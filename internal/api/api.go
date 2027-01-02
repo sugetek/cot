@@ -571,6 +571,18 @@ func (s *Server) Handler() http.Handler {
 		}
 		return svc.SetFallback(r.Context(), u, req)
 	}))
+	m.HandleFunc("GET "+v+"/auto-mode", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		return svc.GetAutoMode(r.Context(), u)
+	}))
+	m.HandleFunc("PUT "+v+"/auto-mode", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
+		var req struct {
+			Provider string `json:"provider"`
+		}
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return svc.SetAutoMode(r.Context(), u, req.Provider)
+	}))
 	m.HandleFunc("GET "+v+"/push", s.wrap(func(w http.ResponseWriter, r *http.Request, u *store.User) (any, error) {
 		return svc.GetPush(r.Context(), u)
 	}))
@@ -619,6 +631,7 @@ func (s *Server) Handler() http.Handler {
 		return s.upgrade(w, r, f)
 	}))
 	s.sessionRoutes(m, v)
+	s.projectRoutes(m, v)
 	s.terminalRoutes(m, v)
 	s.githubAppRoutes(m, v)
 	return m

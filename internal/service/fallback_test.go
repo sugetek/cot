@@ -121,7 +121,7 @@ func TestFallbackAfterLimit(t *testing.T) {
 	if json.Unmarshal(sw.Payload, &why); why != (proto.AgentSwitchedPayload{From: "echo", To: "echo2", Reason: "limit", Limit: "5-hour limit"}) {
 		t.Fatalf("switch: %s", sw.Payload)
 	}
-	allow(t, e, s.ID, sw.ID)
+	// The mode stays: nobody is asked.
 	msg, _ := waitEvent(t, e.svc, e.alice, s.ID, sw.ID, proto.KindAgentMessage)
 	if !strings.Contains(string(msg.Payload), "cot-handover") || !strings.Contains(string(msg.Payload), "carry on") {
 		t.Fatalf("Echo Two got: %s", msg.Payload)
@@ -147,7 +147,6 @@ func TestFallbackRetriesFailedTurn(t *testing.T) {
 	if json.Unmarshal(sw.Payload, &why); why != (proto.AgentSwitchedPayload{From: "echo", To: "echo2", Reason: "limit", Limit: "5-hour limit", Resent: true}) {
 		t.Fatalf("switch: %s", sw.Payload)
 	}
-	allow(t, e, s.ID, sw.ID)
 	msg, seen := waitEvent(t, e.svc, e.alice, s.ID, sw.ID, proto.KindAgentMessage)
 	if !strings.Contains(string(msg.Payload), "cot-handover") || !strings.Contains(string(msg.Payload), "use up the limit now") {
 		t.Fatalf("Echo Two got: %s", msg.Payload)
@@ -167,7 +166,7 @@ func TestFallbackRetriesFailedTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n.HarnessID != "echo2" || n.ModeID != "" {
+	if n.HarnessID != "echo2" || n.ModeID != "yolo" {
 		t.Fatalf("new session: %s %q", n.HarnessID, n.ModeID)
 	}
 }

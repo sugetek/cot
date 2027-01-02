@@ -8,10 +8,13 @@ import (
 
 // QueuedMessage is a user message that has not been sent to the agent.
 type QueuedMessage struct {
-	ID       string   `json:"id"`
-	Position int64    `json:"-"`
-	Text     string   `json:"text"`
-	Images   []string `json:"images,omitempty"` // image ids
+	ID       string          `json:"id"`
+	Position int64           `json:"-"`
+	Text     string          `json:"text"`
+	From     string          `json:"from,omitempty"`   // what sent it: "" for a user
+	By       string          `json:"by,omitempty"`     // which user, in a shared project
+	Updates  []ProjectUpdate `json:"-"`                // what it tells a project's conversation; never queued
+	Images   []string        `json:"images,omitempty"` // image ids
 
 	Files []Attachment `json:"files,omitempty"` // without their data
 }
@@ -40,9 +43,9 @@ func (s *Store) Enqueue(ctx context.Context, sessionID string, m QueuedMessage) 
 		if err := tx.lock(ctx, "sessions", sessionID); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO session_queue (id, session_id, position, text, images_json, files_json)
-		VALUES (?1, ?2, CASE WHEN ?3 > 0 THEN ?3 ELSE (SELECT coalesce(max(position), 0) + 1 FROM session_queue WHERE session_id=?2) END, ?4, ?5, ?6)`,
-			m.ID, sessionID, m.Position, m.Text, images, files)
+		_, err := tx.ExecContext(ctx, `INSERT INTO session_queue (id, session_id, position, text, images_json, files_json, sender, author)
+		VALUES (?1, ?2, CASE WHEN ?3 > 0 THEN ?3 ELSE (SELECT coalesce(max(position), 0) + 1 FROM session_queue WHERE session_id=?2) END, ?4, ?5, ?6, ?7, ?8)`,
+			m.ID, sessionID, m.Position, m.Text, images, files, m.From, m.By)
 		return mapErr(err)
 	})
 }
@@ -53,7 +56,7 @@ func scanQueue(rows *sql.Rows) ([]QueuedMessage, error) {
 	for rows.Next() {
 		var m QueuedMessage
 		var images, files string
-		if err := rows.Scan(&m.ID, &m.Position, &m.Text, &images, &files); err != nil {
+		if err := rows.Scan(&m.ID, &m.Position, &m.Text, &images, &files, &m.From, &m.By); err != nil {
 			return nil, err
 		}
 		if images != "" {
@@ -69,7 +72,7 @@ func scanQueue(rows *sql.Rows) ([]QueuedMessage, error) {
 
 // ListQueue lists a session's unsent messages in order.
 func (s *Store) ListQueue(ctx context.Context, sessionID string) ([]QueuedMessage, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, position, text, images_json, files_json FROM session_queue WHERE session_id=? ORDER BY position`, sessionID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, position, text, images_json, files_json, sender, author FROM session_queue WHERE session_id=? ORDER BY position`, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +89,7 @@ func (s *Store) TakeQueued(ctx context.Context, sessionID, id string) (QueuedMes
 		}
 		rows, err := tx.QueryContext(ctx, `DELETE FROM session_queue WHERE id=(
 			SELECT id FROM session_queue WHERE session_id=?1 AND (?2='' OR id=?2) ORDER BY position LIMIT 1)
-			RETURNING id, position, text, images_json, files_json`, sessionID, id)
+			RETURNING id, position, text, images_json, files_json, sender, author`, sessionID, id)
 		if err != nil {
 			return err
 		}

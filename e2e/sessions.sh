@@ -3,7 +3,7 @@
 # alice (the UI knows her by the uid owning the loopback connection). Uses the
 # built-in echo agent, so no AI account is needed, and a fake GitHub.
 # Covers starting, approving, queueing, the terminal, repositories and forks, pull
-# requests, files, previews, pause and resume, memory, learning, skills, MCP servers, automations, secrets, the environment's page and startup script, the web
+# requests, files, previews, pause and resume, memory, learning, projects and sharing them, skills, MCP servers, automations, secrets, the environment's page and startup script, the web
 # guards, and that bob and the admin cannot see alice's sessions.
 #
 # Usage: sudo e2e/sessions.sh   (see e2e/README.md)
@@ -28,13 +28,21 @@ python3 e2e/lib/fake-github.py "$GHPORT" "$GHTOKEN" &
 at_exit "kill $!"
 export COT_GITHUB_API="http://127.0.0.1:$GHPORT"
 
+# So is Google's decision model, which Auto mode asks.
+GMPORT=7798 GMKEY=gemini_e2e_key
+python3 e2e/lib/fake-gemini.py "$GMPORT" "$GMKEY" &
+at_exit "kill $!"
+export COT_GEMINI_API="http://127.0.0.1:$GMPORT"
+
 IDLE=30m
 start_web() {
   start_cotd --web-listen "$WEB" --idle-timeout "$IDLE" --learn-after "${LEARN:-10m}"
   for _ in $(seq 1 50); do curl -s -o /dev/null "http://$WEB/" && break; sleep 0.2; done
 }
 # browse FLOW: runs a browser flow as alice (e2e/browser/flows/FLOW.mjs).
-browse() { runuser -u alice -- env HOME=/home/alice LEARN_SID="${LEARN_SID:-}" node e2e/browser/run.mjs "$1" "http://$WEB" "$ARTIFACTS"; }
+browse_as() { runuser -u "$1" -- env HOME="/home/$1" LEARN_SID="${LEARN_SID:-}" node e2e/browser/run.mjs "$2" "http://$WEB" "$ARTIFACTS"; }
+browse() { browse_as alice "$1"; }
+api_alice() { runuser -u alice -- curl -s "$@"; }
 
 section "starting cotd (web UI on http://$WEB)"
 fresh_environment
@@ -109,6 +117,25 @@ section "browser as alice: start an echo session, approval, terminal"
 if browse create; then ok "UI flow as alice"; else bad "UI flow as alice"; fi
 if browse phone; then ok "the phone layout: start, approve, switch the mode, look around, delete"; else bad "the phone layout: start, approve, switch the mode, look around, delete"; fi
 if browse memory; then ok "memory: what the user and the agent wrote reaches the next session"; else bad "memory: what the user and the agent wrote reaches the next session"; fi
+
+section "a project, and sharing it"
+if browse project; then ok "a project runs a thread, which asks and reports back"; else bad "a project runs a thread, which asks and reports back"; fi
+PID=$(sed -n 's#.*/projects/##p' "$ARTIFACTS/project-url" 2>/dev/null || true)
+project_json() { runuser -u "$1" -- curl -s "http://$WEB/api/v1/projects/$PID"; }
+TID=$(project_json alice | python3 -c 'import json,sys; print(json.load(sys.stdin)["threads"][0]["id"])' 2>/dev/null || true)
+http_is "bob reads a thread of the project that alice shares" 200 bob "http://$WEB/api/v1/sessions/$TID"
+http_is "he cannot open its terminal" 404 bob -X POST -H 'X-Cot-Request: 1' "http://$WEB/api/v1/sessions/$TID/resume"
+http_is "he cannot change the project" 403 bob -X PUT -H 'X-Cot-Request: 1' "http://$WEB/api/v1/projects/$PID" -d '{"name":"x"}'
+http_is "he cannot delete it" 403 bob -X DELETE -H 'X-Cot-Request: 1' "http://$WEB/api/v1/projects/$PID"
+http_is "an admin cannot read it" 404 root "http://$WEB/api/v1/projects/$PID"
+if browse_as bob shared; then ok "bob works in alice's project and leaves it"; else bad "bob works in alice's project and leaves it"; fi
+http_is "then he cannot read the project" 404 bob "http://$WEB/api/v1/projects/$PID"
+http_is "nor its thread" 404 bob "http://$WEB/api/v1/sessions/$TID"
+PSIDS=$(api_alice "http://$WEB/api/v1/sessions" | PID=$PID python3 -c 'import json,os,sys; print(" ".join(s["id"] for s in json.load(sys.stdin) if s.get("project_id")==os.environ["PID"]))')
+http_is "alice deletes the project" 200 alice -X DELETE -H 'X-Cot-Request: 1' "http://$WEB/api/v1/projects/$PID"
+http_is "its thread stays as a session" 200 alice "http://$WEB/api/v1/sessions/$TID"
+for s in $PSIDS; do api_alice -o /dev/null -X DELETE -H 'X-Cot-Request: 1' "http://$WEB/api/v1/sessions/$s?force=true"; done
+for a in $(api_alice "http://$WEB/api/v1/automations" | python3 -c 'import json,sys; print(" ".join(a["id"] for a in json.load(sys.stdin)))'); do api_alice -o /dev/null -X DELETE -H 'X-Cot-Request: 1' "http://$WEB/api/v1/automations/$a"; done
 
 SID=$(sed -n 's#.*/sessions/##p' "$ARTIFACTS/session-url" 2>/dev/null || true)
 section "isolation (session $SID)"
@@ -323,6 +350,17 @@ http_is "alice deletes its session" 200 alice -X DELETE -H 'X-Cot-Request: 1' "h
 if browse learning; then ok "what Cot learned shows in the session and in the settings"; else bad "what Cot learned shows in the session and in the settings"; fi
 if browse paused; then ok "paused session resumes, then is deleted"; else bad "paused session resumes, then is deleted"; fi
 check "deleting the session removed its sandbox" bash -c "! incus info $REF"
+
+# After the other sessions: a changed key restarts the user's idle agents.
+section "Auto mode, with a fake Gemini"
+cot user set-role alice admin >/dev/null
+check "alice, now an admin, connects a Gemini key" bash -c "echo $GMKEY | runuser -u alice -- cot auth set-token gemini"
+if browse auto; then ok "Auto mode allows what is safe and asks about the rest"; else bad "Auto mode allows what is safe and asks about the rest"; fi
+if browse_as bob automember; then ok "alice's choice gives bob Auto mode, without a key of his own"; else bad "alice's choice gives bob Auto mode, without a key of his own"; fi
+http_is "bob cannot change who judges" 403 bob -X PUT -H 'X-Cot-Request: 1' "http://$WEB/api/v1/auto-mode" -d '{"provider":""}'
+runuser -u alice -- cot auth rm gemini >/dev/null
+check "without the key, nobody judges" bash -c "runuser -u alice -- curl -s http://$WEB/api/v1/auto-mode | grep -q '\"available\": *false'"
+cot user set-role alice member >/dev/null
 
 section "secrets and the startup script"
 write() { local u=$1 m=$2 p=$3; shift 3; runuser -u "$u" -- curl -s -o /dev/null -w '%{http_code}' -X "$m" -H 'X-Cot-Request: 1' "http://$WEB/api/v1/$p" "$@"; }

@@ -61,20 +61,21 @@ export const repoNames = (s: Session) => (s.repos?.length ? s.repos : (s.changes
 export const place = (s: Session) => (repoNames(s).length ? baseName(repoNames(s)[0]) : s.cwd && s.cwd !== "/home/dev" ? baseName(s.cwd) : "No repository");
 
 // A session in a folder of this computer has no sandbox to copy.
-export const canFork = (s: Session) => !s.folder && !s.moved && !["error", "destroyed"].includes(s.workspace_status);
+export const canFork = (s: Session) => !s.member && s.project_role !== "coordinator" && !s.folder && !s.moved && !["error", "destroyed"].includes(s.workspace_status);
 
 // A session of the server that can go on on this computer.
-export const canArrive = (s: Session) => isCloud(s.id) && !s.moved && !["error", "destroyed"].includes(s.workspace_status);
+export const canArrive = (s: Session) => isCloud(s.id) && !s.member && !s.project_id && !s.moved && !["error", "destroyed"].includes(s.workspace_status);
 
 // Sessions that work on this computer have a folder; one that moved is in the
 // cloud.
 export const inCloud = (s: Session) => !s.folder || !!s.moved;
 
-// The runs of automations are in their run history, not in the list.
-export const listed = (l: Session[]) => l.filter((s) => !s.automation_id);
+// The runs of automations are in their run history and the sessions of a
+// project in that, not in the list.
+export const listed = (l: Session[]) => l.filter((s) => !s.automation_id && !s.project_id);
 // The page that lists a session. A local Cot has none for the server's
 // automations.
-export const listPage = (s: Session) => (s.automation_id && !isCloud(s.id) ? `/automations/${s.automation_id}` : "/");
+export const listPage = (s: Session) => (s.project_id ? `/projects/${s.project_id}` : s.automation_id && !isCloud(s.id) ? `/automations/${s.automation_id}` : "/");
 
 // A run has no row in the list: the way to the automations tells instead.
 export const useRunWaits = () => !!useSessions().data?.some((s) => s.automation_id && !isCloud(s.id) && s.status === "waiting_permission");

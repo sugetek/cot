@@ -6,6 +6,7 @@ import { shortcuts, useCommands, useDesktopCommand, usePaletteCommands, useShort
 import { canPickFolder, pickFolder, useLocal } from "../lib/cloud";
 import { useMe } from "../lib/hooks";
 import { setThemeChoice } from "../lib/theme";
+import { projectNote, useHasProjects, useProjects } from "../lib/projects";
 import { listed, ordered, repoNames, useSessions } from "../lib/sessions";
 import { settingsLink, settingsSections } from "../pages/Settings";
 import { cx, floatCls, Kbd, Modal, timeAgo, useToast } from "./ui";
@@ -111,7 +112,7 @@ function Help({ onClose }: { onClose: () => void }) {
   );
 }
 
-const order = ["Session", "Message", "Git", "Options", "Go to", "Sessions", "Automations", "Appearance", "Help"];
+const order = ["Session", "Message", "Git", "Options", "Go to", "Projects", "Sessions", "Automations", "Appearance", "Help"];
 
 // Signed in: the shortcuts and commands of every page.
 export function Keyboard() {
@@ -130,6 +131,8 @@ export function Keyboard() {
 
   // The address changes before the page does: quick presses count from it.
   const current = () => /^\/sessions\/([^/]+)/.exec(location.pathname)?.[1];
+  const projects = (useProjects().data ?? []).filter((p) => p.state !== "archived");
+  const hasProjects = useHasProjects();
   const step = (by: number) => {
     if (!sessions.length) return;
     const at = sessions.findIndex((s) => s.id === current());
@@ -164,6 +167,7 @@ export function Keyboard() {
   useCommands([
     { id: "new", label: "New session", group: "Go to", keys: "newSession", run: () => nav("/") },
     ...(local ? [] : [{ id: "automations", label: "Automations", group: "Go to", run: () => nav("/automations") }]),
+    ...(hasProjects ? [{ id: "projects", label: "Projects", group: "Go to", run: () => nav("/projects") }, { id: "new-project", label: "New project", group: "Go to", run: () => nav("/projects/new") }] : []),
     ...(all.some((s) => s.status === "waiting_permission") ? [{ id: "waiting", label: "Next session that needs approval", group: "Go to", keys: "waiting" as const, run: waiting }] : []),
     ...(local && canPickFolder() ? [{ id: "folder", label: "Open folder…", group: "Go to", run: openFolder }] : []),
     ...settingsSections(admin, local).map((s) => ({ id: `settings-${s.id}`, label: `Settings: ${s.label}`, group: "Go to", run: () => nav(settingsLink(s.id)) })),
@@ -173,6 +177,7 @@ export function Keyboard() {
       { id: `automation-${a.id}`, label: a.name, group: "Automations", note: "Automation", asked: true, run: () => nav(`/automations/${a.id}`) },
       { id: `automation-run-${a.id}`, label: `Run now: ${a.name}`, group: "Automations", note: "Automation", asked: true, run: () => runAutomation(a) },
     ]),
+    ...projects.map((p) => ({ id: `project-${p.id}`, label: p.name, group: "Projects", note: projectNote(p) || "Project", run: () => nav(`/projects/${p.id}`) })),
     ...sessions.map((s) => ({ id: `session-${s.id}`, label: s.title || "New session", group: "Sessions", asked: s.id === open,
       note: [s.id === open ? "Open now" : "", repoNames(s).join(", "), timeAgo(s.active_at).replace(" ago", "")].filter(Boolean).join(" · "), run: () => nav(`/sessions/${s.id}`) })),
   ]);

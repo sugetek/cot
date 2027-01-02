@@ -1,12 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import { del, post, type Command, type QueuedMessage } from "../lib/api";
 import { attachedText } from "../lib/attachments";
 import { useComposer } from "../lib/composer";
 import { useGrow } from "../phone/field";
 import { AttachButton, Attachments } from "./Attachments";
 import { Quotes } from "./Quotes";
-import { Button, Chevron, cx, ErrorText, floatCls, IconButton, quietStopCls, sendCls, SendIcon, Spinner, StopIcon, useToast } from "./ui";
+import { Button, Chevron, cx, ErrorText, floatCls, IconButton, sendCls, SendIcon, Spinner, stopCls, StopIcon, useToast } from "./ui";
 import { ariaKeys, tip, useCommands, useShortcut } from "../lib/keys";
 
 // Messages that wait for the agent, or that a stopped turn left behind.
@@ -40,7 +40,7 @@ export function Queue({ id, queue, running, onEdit }: { id: string; queue: Queue
 
 // float: over a side panel that takes the chat's space, in a card with the
 // conversation, or as one line, which leaves out everything but the text.
-export function Composer({ id, status, running, commands, queue, onStop, stopping, left, children, float, onOpen, asks, above = 0, lost, broken, news }: {
+export function Composer({ id, status, running, commands, queue, onStop, stopping, left, children, float, onOpen, above = 0, lost, broken, news, mini, placeholder = "Message the agent (@ file, / command)" }: {
   id: string;
   status?: string;
   running: boolean;
@@ -51,22 +51,31 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
   left?: ReactNode; // beside the attach button
   children?: ReactNode; // options, left of the send button
   float?: "line" | "card";
-  asks?: boolean; // an approval is open: it is what to press
   above?: number; // px: the height of what stands between the box and the thread
   lost?: boolean; // no connection
   broken?: boolean; // nothing can run here any more
   news?: boolean; // the line: an answer came that nobody saw
+  mini?: boolean; // beside another chat
+  placeholder?: string;
   onOpen?: () => void; // from the line to the card
 }) {
   const line = float === "line";
   const { box, text, att, quotes, unquote, send, starting, submit, edit, empty, canStop, options, sel, accept, change, setAt, suggestKey } = useComposer({ id, status, running, commands });
   const write = () => box.current?.focus();
-  useGrow(box, 192, line);
-  useShortcut("compose", write);
-  useCommands([{ id: "compose", label: "Write a message", group: "Message", keys: "compose", run: write }]);
+  useGrow(box, 192);
+  // One line until the text needs more: then it gets the whole width, above
+  // the buttons, and keeps it until the box is empty again.
+  const [long, setLong] = useState(false);
+  useLayoutEffect(() => {
+    if (!text) setLong(false);
+    else if ((box.current?.offsetHeight ?? 0) > 40) setLong(true);
+  }, [text, box]);
+  const tall = !line && (long || att.list.length > 0 || quotes.length > 0);
+  useShortcut("compose", write, !mini);
+  useCommands(mini ? [] : [{ id: "compose", label: "Write a message", group: "Message", keys: "compose", run: write }]);
 
   return (
-    <div className={cx("@container/composer mx-auto w-full max-w-3xl", line ? "pt-2 pb-2.5" : float ? "px-3 pt-2 pb-3" : "px-5 pt-2 pb-4")}>
+    <div className={cx("@container/composer mx-auto w-full max-w-3xl", line ? "pt-2 pb-2.5" : float || mini ? "px-3 pt-2 pb-3" : "px-5 pt-2 pb-2")}>
       <div className="relative">
         {(send.error || att.error) && <div className="mb-2"><ErrorText error={send.error ?? att.error} /></div>}
         {queue.length > 0 && !starting && !line && <Queue id={id} queue={queue} running={running} onEdit={edit} />}
@@ -81,18 +90,19 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
             ))}
           </ul>
         )}
-        <div className={cx("glass has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft", line ? "glass-float flex flex-wrap items-end p-1.5" : "p-2")} {...att.drop}>
+        <div className={cx("box has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-field", "flex flex-wrap items-end gap-x-1 p-1.5", line && "box-float")} {...att.drop}>
           <Attachments list={att.list} onRemove={att.remove} />
           <Quotes quotes={quotes} onRemove={unquote} />
-          {line && <IconButton label={news ? "Open the chat: there is an answer" : "Open the chat"} className="relative mb-0.5" aria-expanded={false} onClick={() => { onOpen?.(); write(); }}><Chevron open={false} className="-rotate-90" />{news && <span aria-hidden data-testid="chat-news" className="absolute top-0.5 right-0.5 size-2 rounded-full bg-live" />}</IconButton>}
+          {line && <IconButton label={news ? "Open the chat: there is an answer" : "Open the chat"} className="relative size-8" aria-expanded={false} onClick={() => { onOpen?.(); write(); }}><Chevron open={false} className="-rotate-90" />{news && <span aria-hidden data-testid="chat-news" className="absolute top-0.5 right-0.5 size-2 rounded-full bg-live" />}</IconButton>}
+          {!line && <AttachButton onFiles={att.add} className={tall ? "order-1" : undefined} />}
           <textarea
             ref={box}
             aria-label="Message"
             aria-keyshortcuts={ariaKeys("compose")}
-            className={cx("resize-none px-2 text-prose outline-none", line ? "min-w-0 flex-1 py-1" : "max-h-60 min-h-14 w-full py-1.5")}
-            rows={Math.min(8, Math.max(1, text.split("\n").length))}
+            className={cx("resize-none px-2 py-1 text-prose outline-none", tall ? "mb-1 w-full" : "min-w-0 flex-1")}
+            rows={1}
             disabled={broken}
-            placeholder={broken ? "This session cannot run any more" : starting ? "Setting up…" : status === "ended" ? "Send a message to continue…" : running ? "Add a message for when the agent is done" : "Message the agent (@ file, / command)"}
+            placeholder={broken ? "This session cannot run any more" : starting ? "Setting up…" : status === "ended" ? "Send a message to continue…" : running ? "Add a message for when the agent is done" : placeholder}
             value={text}
             onChange={(e) => change(e.target.value, e.target.selectionStart)}
             onSelect={(e) => setAt(e.currentTarget.selectionStart)}
@@ -107,13 +117,12 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
               if (e.key === "Escape") e.currentTarget.blur();
             }}
           />
-          <div className={cx("flex gap-1", line ? "items-center" : "items-end")}>
-            {line ? queue.length > 0 && !starting && <Button size="sm" variant="ghost" onClick={onOpen}>{queue.length} waiting</Button>
-              : <div className="flex min-w-0 flex-1 items-center gap-x-1"><AttachButton onFiles={att.add} />{left}<span className="ml-auto" />{children}</div>}
+          <div className="order-2 ml-auto flex items-center gap-1">
+            {line && queue.length > 0 && !starting && <Button size="sm" variant="ghost" onClick={onOpen}>{queue.length} waiting</Button>}
             {canStop ? (
               // The second click of a double click on Send must not stop the turn.
               <button key="stop" type="button" {...(running && tip("Stop the agent", "stop"))} aria-label="Stop" onClick={(e) => { if (e.detail < 2) onStop(); }} disabled={stopping || lost}
-                className={asks ? quietStopCls : sendCls}>
+                className={stopCls}>
                 {stopping ? <Spinner className="size-3.5" /> : <StopIcon />}
               </button>
             ) : (
@@ -125,6 +134,7 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
           </div>
         </div>
       </div>
+      {!line && !mini && <div className="mt-1 flex items-center gap-x-1 px-0.5">{left}<span className="ml-auto" />{children}</div>}
     </div>
   );
 }
