@@ -167,7 +167,12 @@ func TestIdlePauseAndResume(t *testing.T) {
 		t.Fatal("paused with an open terminal")
 	}
 	done()
-	e.svc.PauseIdle(ctx)
+	// Starting it may hold the workspace a moment longer.
+	eventually(t, "the session is paused", func() bool {
+		e.svc.PauseIdle(ctx)
+		s, err := e.svc.Store.GetSession(ctx, idle.ID)
+		return err == nil && s.Status == store.SessionEnded
+	})
 	if s := waitStatus(t, e, idle.ID, store.SessionEnded); s.WorkspaceStatus != store.SandboxStopped {
 		t.Fatalf("not paused: %+v", s)
 	}

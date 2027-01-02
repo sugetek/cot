@@ -5,6 +5,7 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/sugetek/cot/internal/store"
 	"github.com/sugetek/cot/internal/store/pgtest"
@@ -24,6 +25,13 @@ func Open(t testing.TB) *store.Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() {
+		st.Close()
+		// What a test left running in the background may still write to the
+		// database, whose folder is removed next.
+		for end := time.Now().Add(5 * time.Second); st.Connections() > 0 && time.Now().Before(end); {
+			time.Sleep(time.Millisecond)
+		}
+	})
 	return st
 }
