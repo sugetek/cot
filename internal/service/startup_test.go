@@ -24,10 +24,9 @@ func (g *gitEnvironment) notices(id string) string {
 	return b.String()
 }
 
-func TestStartupScript(t *testing.T) {
-	g := newGitEnv(t)
-	ctx := context.Background()
-	shm := t.TempDir() // /dev/shm and /tmp of the sandbox
+// startupFiles gives the sandboxes a folder for /dev/shm and /tmp, and returns it.
+func (g *gitEnvironment) startupFiles() string {
+	shm := g.t.TempDir()
 	run := g.fr.ExecHook
 	g.fr.ExecHook = func(ref string, req runner.ExecReq) (runner.ExecResult, error) {
 		cmd := append([]string{}, req.Command...)
@@ -37,6 +36,13 @@ func TestStartupScript(t *testing.T) {
 		req.Command = cmd
 		return run(ref, req)
 	}
+	return shm
+}
+
+func TestStartupScript(t *testing.T) {
+	g := newGitEnv(t)
+	ctx := context.Background()
+	shm := g.startupFiles()
 	set := func(u *store.User, script string, timeout int) error {
 		req := EnvironmentReq{StartupScript: &script}
 		if timeout != 0 {
@@ -60,7 +66,7 @@ func TestStartupScript(t *testing.T) {
 	if got := g.sh("cat ran"); !strings.HasSuffix(got, "/app 1 43") {
 		t.Fatalf("ran: %q", got)
 	}
-	// Restarting only the agent does not run it again; a new boot does.
+	// Restarting only the agent does not run it again.
 	g.svc.reloadAgents(ctx, g.alice, "echo")
 	restart := func() {
 		t.Helper()
@@ -72,6 +78,32 @@ func TestStartupScript(t *testing.T) {
 	restart()
 	if got := g.sh("wc -l <ran"); got != "1" {
 		t.Fatalf("ran %s times", got)
+	}
+	// Nor does a resume, which finds /dev/shm empty.
+	pause := func() {
+		t.Helper()
+		if err := g.svc.StopSession(ctx, g.alice, s.ID); err != nil {
+			t.Fatal(err)
+		}
+		waitStatus(t, g.env, s.ID, store.SessionEnded)
+		if st := g.sandboxOf(s).Status; st != store.SandboxStopped {
+			t.Fatalf("not paused: %s", st)
+		}
+		_ = os.RemoveAll(shm + "/startup")
+	}
+	pause()
+	restart()
+	if got := g.sh("wc -l <ran"); got != "1" {
+		t.Fatalf("ran %s times after a resume", got)
+	}
+	// One that was stopped halfway runs again.
+	pause()
+	if err := os.Mkdir(shm+"/startup", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	restart()
+	if got := g.sh("wc -l <ran"); got != "2" {
+		t.Fatalf("ran %s times after an interruption", got)
 	}
 
 	// A failing script warns with its output and does not stop the session.

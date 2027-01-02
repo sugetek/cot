@@ -377,6 +377,6 @@ check "secrets are not in instance config" bash -c "! incus config show $REF | g
 check "secrets are not readable in the database" bash -c "! grep -aq hunter2 $DATA/cot.db*"
 check "secrets are not in the daemon's log" bash -c "! grep -q hunter2 $LOG"
 for _ in $(seq 1 60); do [ "$(state)" = Stopped ] && break; sleep 2; done
-if browse restarted; then ok "the startup script runs again after a pause"; else bad "the startup script runs again after a pause"; fi
+if browse restarted; then ok "the startup script does not run again after a pause"; else bad "the startup script does not run again after a pause"; fi
 
 finish

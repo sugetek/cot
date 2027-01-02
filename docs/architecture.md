@@ -248,7 +248,7 @@ OpenCode asks almost nothing by default, so Cot passes it rules that make it ask
 1. `cot-agent` writes each normalized durable event to its local outbox with a monotonic `seq` and streams events over the sandbox Unix socket.
 2. `cotd` runs one event pump per active session that appends durable events to `session_events` in SQLite, acknowledges `seq` back to `cot-agent`, and fans events out to subscribed SSE clients.
 3. Clients reconnect with `?after=<last_id>` (or `Last-Event-ID`) to receive gap-free catch-up followed by live streaming.
-4. On idle timeout (`--idle-timeout`), `cotd` records uncommitted/unpushed Git state, stops the sandbox, and releases compute resources. On the next message or terminal attach, `cotd` restarts the sandbox, re-runs the startup script, and resumes the ACP conversation via `session/load`.
+4. On idle timeout (`--idle-timeout`), `cotd` records uncommitted/unpushed Git state, stops the sandbox, and releases compute resources. On the next message or terminal attach, `cotd` restarts the sandbox and resumes the ACP conversation via `session/load`.
 
 ---
 

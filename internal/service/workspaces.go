@@ -299,6 +299,7 @@ func (s *Service) launchAgent(ctx context.Context, owner *store.User, x *store.S
 	}
 	// A session that ran before and has no sandbox opens again.
 	reopens := x.Status == store.SandboxProvisioning && e.AgentRef != ""
+	newFiles := e.AgentRef == "" || reopens
 	defer func() {
 		if err != nil && reopens {
 			s.unopen(context.WithoutCancel(ctx), x)
@@ -343,7 +344,7 @@ func (s *Service) launchAgent(ctx context.Context, owner *store.User, x *store.S
 				Text: "Some secrets could not be read and are not set: " + strings.Join(bad, ", ") + ". Save them again in Settings → Secrets, or ask an admin to."})
 		}
 		s.installSkills(ctx, owner, x, e)
-		if err := s.runStartup(ctx, owner, x, e); err != nil {
+		if err := s.runStartup(ctx, owner, x, e, newFiles); err != nil {
 			return err
 		}
 	}

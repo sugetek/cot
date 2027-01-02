@@ -14,7 +14,7 @@ import (
 	"github.com/sugetek/cot/internal/proto"
 )
 
-const mcpInstructions = `Cot runs this session in a sandbox made from an environment. Its setup script runs as root on a fresh Debian image when a session first needs the environment, and its result is cached. Its startup script runs at the start of every session. Its network access is open or limited to an allowlist of hosts. To install tools or let the sandbox reach a host for good, read the environment with get_environment and propose a change with propose_environment_change: the user approves it in Cot.`
+const mcpInstructions = `Cot runs this session in a sandbox made from an environment. Its setup script runs as root on a fresh Debian image when a session first needs the environment, and its result is cached. Its startup script runs once in each new session, and not when a paused one resumes. Its network access is open or limited to an allowlist of hosts. To install tools or let the sandbox reach a host for good, read the environment with get_environment and propose a change with propose_environment_change: the user approves it in Cot.`
 
 var mcpTools = []map[string]any{
 	{
@@ -28,13 +28,13 @@ var mcpTools = []map[string]any{
 		"description": "Ask the user to change the environment of this session. Read it with get_environment first. " +
 			"Give only the fields to change, each in full: a script replaces the current one, egress_allow replaces the allowlist. " +
 			"The user sees the change and applies or rejects it in Cot; this call waits for the answer. " +
-			"A new setup script takes effect in sessions started after the change, the startup script when a session starts, network access when its sandbox starts. " +
+			"New scripts take effect in sessions started after the change, network access when its sandbox starts. " +
 			"Keep secrets out of scripts: builds that leave credentials behind are refused.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"setup_script":   map[string]any{"type": "string", "description": "The whole new setup script: bash, run as root on Debian 13 when the environment is built."},
-				"startup_script": map[string]any{"type": "string", "description": "The whole new startup script, run at the start of every session."},
+				"startup_script": map[string]any{"type": "string", "description": "The whole new startup script, run once in each new session, not when a paused one resumes."},
 				"egress_mode":    map[string]any{"type": "string", "enum": []string{"open", "allowlist"}, "description": "open reaches any host; allowlist only the hosts in egress_allow and those always allowed."},
 				"egress_allow":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "The whole new allowlist: host names such as github.com, or *.example.com for its subdomains."},
 				"reason":         map[string]any{"type": "string", "description": "Why the change is needed, in a sentence the user reads before approving."},

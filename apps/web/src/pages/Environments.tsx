@@ -235,7 +235,7 @@ function EnvironmentDetail({ name }: { name: string }) {
         <Section title="Startup">
           <ScriptForm key={`startup-${t.startup_script}`} t={t} which="startup" editable={editable} max={30}
             placeholder={"docker compose up -d\nnpm install"}
-            hint={<>Runs in the repository at each start and resume, with session secrets.</>} />
+            hint={<>Runs once in each new session's repository, with session secrets.</>} />
         </Section>
         <Section title="Network" hint="Changes apply to new sessions, and to paused ones when they resume.">
           <NetworkForm key={`${t.egress_mode}-${t.egress_allow.join(",")}`} t={t} editable={editable} />
