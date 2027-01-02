@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, del, post } from "../lib/api";
 import { hostOf, useCloud, type CloudStatus } from "../lib/cloud";
-import { Button, Card, ErrorText, Field, inputCls, Page, Spinner, textLinkCls } from "../components/ui";
+import { Button, Card, cx, ErrorText, Field, inputCls, Page, Spinner, textLinkCls } from "../components/ui";
 
 // Settings of a local Cot: the server that its sessions can continue on.
 export function CloudPage() {
@@ -71,6 +71,7 @@ export function CloudPage() {
               {st!.outdated && <p className="mt-1 text-caption text-warning-text">{st!.outdated === "server" ? "The server runs an older Cot. Update it, or some things may not work." : "This computer runs an older Cot. Update the app, or some things may not work."}</p>}
             </div>
             {st!.state !== "ready" && <Button size="sm" variant="primary" busy={connect.isPending} onClick={() => connect.mutate(st!.url!)}>{st!.state === "signin" ? "Sign in" : "Try again"}</Button>}
+            <a href={st!.url} target="_blank" rel="noreferrer" className={cx(textLinkCls, "text-label")}>Open in browser</a>
             <Button size="sm" busy={disconnect.isPending} onClick={() => disconnect.mutate()}>Disconnect</Button>
           </Card>
         ) : (

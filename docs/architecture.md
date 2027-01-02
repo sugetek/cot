@@ -131,6 +131,7 @@ On a user's own computer (Linux or macOS), `cotd` runs as that user with the hos
 - **Identity:** macOS does not tell who owns a loopback connection, so the web listener (`127.0.0.1:7790`) accepts only a cookie (`auth.Local`). The browser gets it for a token that works once, printed at start or from `POST /api/v1/local/open` on the Unix socket.
 - **Exposure:** flags for the tailnet, public listeners and hooks are refused, and there are no previews.
 - **One per user:** a second `cotd --local` prints an address that opens the first and ends. The desktop app starts its bundled one with `--until-eof`, so that it also ends when the app crashes.
+- **In the desktop app** this page is the only one. `COT_SERVERS` offers the servers saved by the app in **Settings → Cloud**, and `COT_LINK` connects one on the first start (`AdoptServer`). Only a build without `cotd`, or one whose `cotd` does not start, shows a server's own page.
 
 #### Moving sessions to a server and back (`internal/carry`, `internal/cloud`)
 

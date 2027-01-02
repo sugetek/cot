@@ -11,7 +11,7 @@ Cot runs coding agents on your own Linux machine. Each session gets its own isol
 
 Read before larger changes: [features](docs/features.md), [architecture](docs/architecture.md), and [DESIGN.md](DESIGN.md) for anything visual or any text in the app.
 
-- **Local folders are the exception.** `cotd --local` works in folders of the user's own computer, without sandboxes. The desktop app starts it as "This Mac", and its sessions can continue on a server and come back.
+- **Local folders are the exception.** `cotd --local` works in folders of the user's own computer, without sandboxes. The desktop app starts it, as "This Mac", and its sessions can continue on a server and come back.
 
 ## How it fits together
 
@@ -21,7 +21,7 @@ Read before larger changes: [features](docs/features.md), [architecture](docs/ar
 - `cotd` talks to Incus only through the `runner.Runner` interface. Tests use `internal/runner/fake`.
 - The agent keeps events until `cotd` has stored them. Session history is an append-only event log.
 - `internal/tailnet` joins the tailnet and says who each caller is. `internal/auth` turns that, or a Unix uid, into a user.
-- `apps/desktop` (Tauri) shows the UI of a server. Treat that page as a web site: it may call `notify` and move the window, nothing else. Only the page of the local `cotd` that the app started may also pick a folder and open a server.
+- `apps/desktop` (Tauri) shows the UI of the local `cotd` that it starts, which may call `notify`, move the window and pick a folder. Without one, it shows the UI of a server. Treat that page as a web site: it may notify and move the window, nothing else.
 - `internal/driver/host` and `internal/service/local.go` are the local mode. A folder's path goes through `service.Folders`, never through `runner.Runner`, so that no remote runner gets one.
 - `internal/service/handoff.go`, `cloud.go` and `arrive.go` move sessions between a local cotd and a server; `internal/carry` packs the Git work. The local side always calls the server, never the other way round.
 - A local cotd's page also shows the server's sessions, with ids `cloud-…`. It reaches them only through the list in `internal/api/cloud.go`. A new session request of the UI belongs in that list, or it fails for cloud sessions.
