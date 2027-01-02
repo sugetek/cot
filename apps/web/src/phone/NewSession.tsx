@@ -48,7 +48,7 @@ export function NewSessionSheet({ n, onClose }: { n: NewSession; onClose: () => 
               </>
             )}
           <Row label="Agent and options" note={agent ? `${name(agent)}${model ? ` · ${summary}` : ""}` : "None"} more onClick={() => setSheet("more")} />
-          <div className="glass mx-1 mt-2 p-1 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-ink-soft" {...att.drop}>
+          <div className="box mx-1 mt-2 p-1 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-field" {...att.drop}>
             <Attachments list={att.list} onRemove={att.remove} />
             <div className="flex items-end">
               <button type="button" aria-label="Add files" className={cx(iconCls, "rounded-pill!")} onClick={() => files.current?.click()}><PlusIcon /></button>

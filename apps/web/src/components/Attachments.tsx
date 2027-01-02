@@ -1,16 +1,16 @@
 import { useRef } from "react";
 import { bytes, isFile, sizeText, type Attachment } from "../lib/attachments";
 import { removeCls } from "./Quotes";
-import { CloseIcon, IconButton } from "./ui";
+import { CloseIcon, cx, IconButton } from "./ui";
 import { useCommands } from "../lib/keys";
 
-export function AttachButton({ onFiles }: { onFiles: (f: File[]) => void }) {
+export function AttachButton({ onFiles, className }: { onFiles: (f: File[]) => void; className?: string }) {
   const input = useRef<HTMLInputElement>(null);
   useCommands([{ id: "attach", label: "Attach files…", group: "Message", run: () => input.current?.click() }]);
   return (
     <>
-      <IconButton label="Attach files" tip="Attach, paste or drop files" onClick={() => input.current?.click()}>
-        <svg className="size-4" viewBox="0 0 16 16" fill="none" aria-hidden><path d="m13.3 7.4-5.5 5.5a3.2 3.2 0 0 1-4.5-4.5L8.900 2.800a2.100 2.100 0 0 1 3 3L6.300 11.400a1.050 1.050 0 0 1-1.5-1.5l5.2-5.2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      <IconButton label="Attach files" className={cx("size-8", className)} tip="Attach, paste or drop files" onClick={() => input.current?.click()}>
+        <svg className="size-4" viewBox="0 0 16 16" fill="none" aria-hidden><path d="M8 2.5v11M2.5 8h11" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>
       </IconButton>
       <input ref={input} type="file" hidden multiple data-testid="file-input"
         onChange={(e) => { onFiles([...(e.target.files ?? [])]); e.target.value = ""; }} />

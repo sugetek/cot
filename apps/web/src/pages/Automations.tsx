@@ -318,7 +318,7 @@ export function AutomationsPage() {
   const harnesses = useQuery({ queryKey: ["harnesses"], queryFn: () => get<Harness[]>("/harnesses") });
   return (
     <Page title="Automations" subtitle="Sessions that start on a schedule, or from GitHub or Slack."
-      actions={<Link to="/automations/new" {...below("/automations")} className="inline-flex h-8 phone:h-11 items-center gloss rounded-control bg-action px-3 text-label text-on-action transition-opacity duration-150 hover:opacity-90">New automation</Link>}>
+      actions={<Link to="/automations/new" {...below("/automations")} className="inline-flex h-8 phone:h-11 items-center rounded-control bg-action px-3 text-label text-on-action transition-opacity duration-150 hover:opacity-90">New automation</Link>}>
       {q.isLoading && <Spinner />}
       <LoadError what="The automations" error={q.error} retry={q.refetch} />
       {q.data?.length === 0 && <Empty title="No automations yet.">Add one to update dependencies every night, for example.</Empty>}

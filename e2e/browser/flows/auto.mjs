@@ -15,6 +15,7 @@ export default async function ({ page, url, shot, step }) {
   await shot("60-auto-settings");
   await page.getByRole("link", { name: "Back" }).click();
   await auto.and(page.locator(":enabled")).waitFor({ state: "attached" });
+  await shot("60-auto-new-session");
   step("Auto is off until a provider is chosen");
 
   await page.getByLabel("Agent").selectOption("echo");
@@ -35,6 +36,12 @@ export default async function ({ page, url, shot, step }) {
   await setTheme(page, "dark");
   await shot("61-auto-asks-dark");
   await setTheme(page, "system");
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await card.getByText("It may delete something for good.").waitFor();
+  await shot("61-auto-asks-phone");
+  await page.setViewportSize(size);
+  await card.waitFor();
   // YOLO answers what waits.
   await mode.selectOption("yolo");
   await card.waitFor({ state: "detached", timeout: 30000 });
