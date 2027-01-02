@@ -121,9 +121,10 @@ export function optionList(config?: ConfigOption[], values?: Record<string, stri
 
 // One button for the model and everything else, then the permission mode.
 // boxed: in a form, they look like its other fields.
-export function OptionSelects({ config, values, modes, mode, disabled, boxed, part, onConfig, onMode }: {
+export function OptionSelects({ config, values, modes, mode, disabled, boxed, part, quiet, onConfig, onMode }: {
   part?: "options" | "mode"; // only the one, where they sit apart
   boxed?: boolean;
+  quiet?: boolean; // beside another chat, whose options have the key and the commands
   config?: ConfigOption[];
   values?: Record<string, string>; // overrides current values
   modes?: Mode[];
@@ -134,7 +135,7 @@ export function OptionSelects({ config, values, modes, mode, disabled, boxed, pa
 }) {
   const { options, model, others, summary } = optionList(config, values);
   // Every choice but the current one, model first.
-  useCommands(disabled ? [] : [
+  useCommands(disabled || quiet ? [] : [
     ...(part === "mode" ? [] : options).flatMap(({ o, value, choices }) => choices.filter((c) => c.value !== value).map((c) => ({
       id: `${o.id}=${c.value}`, label: `${o === model?.o ? "Model" : o.name}: ${c.name}`, group: "Options", run: () => onConfig(o.id, c.value),
     }))),
@@ -143,7 +144,7 @@ export function OptionSelects({ config, values, modes, mode, disabled, boxed, pa
   return (
     <>
       {part !== "mode" && options.length > 0 && (
-        <Popover label={`Model and options: ${summary}`} shortcut="model" disabled={disabled} panelClass="bottom-full left-0 mb-2 max-h-[min(26rem,50vh)] w-72 max-w-[calc(100vw-3rem)] overflow-y-auto p-1.5"
+        <Popover label={`Model and options: ${summary}`} shortcut={quiet ? undefined : "model"} disabled={disabled} panelClass="bottom-full left-0 mb-2 max-h-[min(26rem,50vh)] w-72 max-w-[calc(100vw-3rem)] overflow-y-auto p-1.5"
           buttonClass={boxed ? boxedPickerCls : quietPillCls}
           button={<><span className="truncate">{summary}</span><Chevron open={false} className="rotate-90" /></>}>
           {() => (
