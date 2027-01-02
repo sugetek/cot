@@ -66,24 +66,6 @@ function Bar({ m }: { m?: QuotaMeter }) {
   );
 }
 
-// One line per limit: name, bar, percent and when it resets.
-export function PlanMeters({ a, className }: { a: AuthStatus; className?: string }) {
-  const ms = meters(a);
-  if (!ms.length) return null;
-  return (
-    <div className={cx("flex flex-wrap gap-x-5 gap-y-1 text-caption text-ink-soft", className)}>
-      {ms.map((m) => (
-        <span key={m.meterId} className="inline-flex items-center gap-x-2 whitespace-nowrap phone:w-full phone:flex-wrap">
-          {m.label ?? m.meterId}
-          <Bar m={m} />
-          <span className={cx("tabular-nums", tone(m) === "danger" ? "text-danger-text" : tone(m) === "warning" ? "text-warning-text" : "text-ink-medium")}>{Math.round(m.usedPercent!)}%</span>
-          <span className="empty:hidden phone:basis-full">{resets(m.resetsAt)}</span>
-        </span>
-      ))}
-    </div>
-  );
-}
-
 // Next to the composer: the agent's most used plan limit. Hidden until the
 // agent reports its limits; some agents never do. inline: every limit, as rows
 // of the session's details instead.
