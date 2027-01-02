@@ -480,7 +480,7 @@ function HookSetup({ a }: { a: Automation }) {
         <>
           {hook.via_app && (
             <p className="text-ink-soft">
-              Events from {hook.app_account || "your organization"} arrive through the GitHub App. No repository webhook is needed.
+              Events from {hook.app_account || "your organization"} arrive automatically through the GitHub App.
             </p>
           )}
           {hook.via_app ? (

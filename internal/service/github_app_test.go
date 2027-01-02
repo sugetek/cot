@@ -158,9 +158,14 @@ func TestGitHubAppManifestAndTokenFlow(t *testing.T) {
 	}
 
 	// Before install completes, status is configured but not installed.
-	st, err := e.svc.GetGitHubApp(ctx, e.bob)
-	if err != nil || !st.Configured || st.Installed || st.AppID != 101 {
-		t.Fatalf("pre-install status: %+v err=%v", st, err)
+	// Admins see App metadata; regular members see only the shared summary.
+	st, err := e.svc.GetGitHubApp(ctx, e.admin)
+	if err != nil || !st.Configured || st.Installed || st.AppID != 101 || st.InstallURL == "" {
+		t.Fatalf("admin pre-install status: %+v err=%v", st, err)
+	}
+	bobSt, err := e.svc.GetGitHubApp(ctx, e.bob)
+	if err != nil || !bobSt.Configured || bobSt.Installed || bobSt.AppID != 0 || bobSt.InstallURL != "" || bobSt.WebhookURL != "" {
+		t.Fatalf("member pre-install status should redact admin metadata: %+v err=%v", bobSt, err)
 	}
 
 	// Install callback binds installation 555 and mints a token.
@@ -225,6 +230,21 @@ func TestGitHubAppManifestAndTokenFlow(t *testing.T) {
 	proxySecs2 := e.fr.Instances[x.DriverRef].Secrets
 	if len(proxySecs2) != 1 || proxySecs2[0].Placeholder != ph1 || proxySecs2[0].Value != "ghs_inst_2" {
 		t.Fatalf("proxy secrets after rotation: %+v (want placeholder %q, value ghs_inst_2)", proxySecs2, ph1)
+	}
+
+	// On-demand re-mint via GitHubRepos (with <15m left) caches ghs_inst_3 with a fresh 1h expiry;
+	// RefreshGitHubAppTokens must still push ghs_inst_3 to already-running sandboxes.
+	e.svc.ghApp.tokenMu.Lock()
+	e.svc.ghApp.tokenExp = time.Now().Add(10 * time.Minute)
+	e.svc.ghApp.tokenMu.Unlock()
+	tokExp = time.Now().UTC().Add(time.Hour)
+	if repos, err := e.svc.GitHubRepos(ctx, e.bob); err != nil || len(repos) != 1 {
+		t.Fatalf("on-demand re-mint GitHubRepos: %+v err=%v", repos, err)
+	}
+	e.svc.RefreshGitHubAppTokens(ctx)
+	proxySecs3 := e.fr.Instances[x.DriverRef].Secrets
+	if len(proxySecs3) != 1 || proxySecs3[0].Placeholder != ph1 || proxySecs3[0].Value != "ghs_inst_3" {
+		t.Fatalf("proxy secrets after on-demand refresh: %+v (want placeholder %q, value ghs_inst_3)", proxySecs3, ph1)
 	}
 
 	// Alice connects a personal PAT: her calls use her personal token, while bob keeps using the org App.

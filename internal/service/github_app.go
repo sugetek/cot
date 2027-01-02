@@ -43,6 +43,7 @@ type ghManifestPending struct {
 type ghAppState struct {
 	tokenMu     sync.Mutex
 	token       string
+	pushedToken string
 	tokenInstID int64
 	tokenExp    time.Time
 
@@ -53,7 +54,7 @@ type ghAppState struct {
 
 func (g *ghAppState) clearToken() {
 	g.tokenMu.Lock()
-	g.token, g.tokenInstID, g.tokenExp = "", 0, time.Time{}
+	g.token, g.pushedToken, g.tokenInstID, g.tokenExp = "", "", 0, time.Time{}
 	g.tokenMu.Unlock()
 }
 
@@ -154,18 +155,27 @@ func (s *Service) githubAppStatus(app *store.GitHubApp) *GitHubAppStatus {
 }
 
 // GetGitHubApp returns the status of the organization GitHub App.
+// Non-admins receive only the shared connection summary needed by the UI.
 func (s *Service) GetGitHubApp(ctx context.Context, actor *store.User) (*GitHubAppStatus, error) {
 	if err := authz.Can(actor, authz.ReadShared, authz.Resource{}); err != nil {
 		return nil, err
 	}
 	app, err := s.Store.GetGitHubApp(ctx)
 	if errors.Is(err, store.ErrNotFound) {
-		return s.githubAppStatus(nil), nil
-	}
-	if err != nil {
+		app = nil
+	} else if err != nil {
 		return nil, err
 	}
-	return s.githubAppStatus(app), nil
+	st := s.githubAppStatus(app)
+	if actor.Role != store.RoleAdmin {
+		return &GitHubAppStatus{
+			Configured:   st.Configured,
+			Installed:    st.Installed,
+			AccountLogin: st.AccountLogin,
+			BotName:      st.BotName,
+		}, nil
+	}
+	return st, nil
 }
 
 // StartGitHubAppManifest prepares a one-click GitHub App manifest registration.
@@ -553,7 +563,9 @@ func (s *Service) bindGitHubAppInstallation(ctx context.Context, actor *store.Us
 	case len(insts) == 0:
 		app.InstallationID = 0
 		app.UpdatedBy = actor.ID
-		_ = s.Store.PutGitHubApp(ctx, app)
+		if err := s.Store.PutGitHubApp(ctx, app); err != nil {
+			return nil, err
+		}
 		s.ghApp.clearToken()
 		s.refreshGitHubAppSandboxes(ctx)
 		return s.githubAppStatus(app), nil
@@ -652,31 +664,42 @@ func (s *Service) mintGitHubAppToken(ctx context.Context, app *store.GitHubApp) 
 
 // RefreshGitHubAppTokens mints a fresh installation token before expiry and
 // pushes it to the egress proxies of running sandboxes that rely on the App.
+// It also pushes tokens that were re-minted on demand since the last push.
 func (s *Service) RefreshGitHubAppTokens(ctx context.Context) {
 	app, err := s.Store.GetGitHubApp(ctx)
 	if err != nil || app.InstallationID <= 0 {
 		return
 	}
 	s.ghApp.tokenMu.Lock()
-	fresh := s.ghApp.token != "" && s.ghApp.tokenInstID == app.InstallationID && time.Until(s.ghApp.tokenExp) > ghTokenTickLead
+	tok := s.ghApp.token
+	fresh := tok != "" && s.ghApp.tokenInstID == app.InstallationID && time.Until(s.ghApp.tokenExp) > ghTokenTickLead
+	pushed := s.ghApp.pushedToken
 	s.ghApp.tokenMu.Unlock()
-	if fresh {
-		return
+
+	if !fresh {
+		if tok, _, err = s.mintGitHubAppToken(ctx, app); err != nil {
+			s.Log.Warn("refresh GitHub App installation token", "err", err)
+			return
+		}
 	}
-	if _, _, err := s.mintGitHubAppToken(ctx, app); err != nil {
-		s.Log.Warn("refresh GitHub App installation token", "err", err)
-		return
+	if tok != "" && tok != pushed {
+		if s.refreshGitHubAppSandboxes(ctx) {
+			s.ghApp.tokenMu.Lock()
+			if s.ghApp.token == tok {
+				s.ghApp.pushedToken = tok
+			}
+			s.ghApp.tokenMu.Unlock()
+		}
 	}
-	s.refreshGitHubAppSandboxes(ctx)
 }
 
 // refreshGitHubAppSandboxes updates the egress proxy secrets of all running
 // sandboxes whose owners do not have a personal GitHub token.
-func (s *Service) refreshGitHubAppSandboxes(ctx context.Context) {
+func (s *Service) refreshGitHubAppSandboxes(ctx context.Context) bool {
 	sbxs, err := s.Store.ListSandboxes(ctx, "")
 	if err != nil {
 		s.Log.Warn("refresh GitHub App sandboxes", "err", err)
-		return
+		return false
 	}
 	for _, x := range sbxs {
 		if x.Status != store.SandboxRunning || x.Folder != "" {
@@ -688,4 +711,5 @@ func (s *Service) refreshGitHubAppSandboxes(ctx context.Context) {
 		}
 		s.sandboxEnv(ctx, owner, x)
 	}
+	return true
 }

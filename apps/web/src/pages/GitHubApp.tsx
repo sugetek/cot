@@ -46,7 +46,7 @@ function ManualConnect({ onSaved }: { onSaved: () => void }) {
               }} />
           </div>
         </Field>
-        <Field label="Webhook secret" hint="Optional. Enables shared organization webhooks for automations.">
+        <Field label="Webhook secret" hint="Enables shared organization webhooks for automations.">
           <input type="password" autoComplete="off" className={inputCls} value={webhookSecret} onChange={(e) => setWebhookSecret(e.target.value)} />
         </Field>
         <ErrorText error={save.error} />

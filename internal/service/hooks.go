@@ -599,7 +599,10 @@ func (s *Service) GitHubAppHook(ctx context.Context, h http.Header, body []byte)
 		}
 		if instEv.Action == "deleted" && instEv.Installation.ID > 0 && instEv.Installation.ID == app.InstallationID {
 			app.InstallationID = 0
-			_ = s.Store.PutGitHubApp(ctx, app)
+			if err := s.Store.PutGitHubApp(ctx, app); err != nil {
+				s.Log.Error("github-app hook: clear installation", "err", err)
+				return hookReply(http.StatusInternalServerError, "Cot could not update the GitHub App installation")
+			}
 			s.ghApp.clearToken()
 			s.refreshGitHubAppSandboxes(ctx)
 			s.Audit.Record(ctx, "system", "github_app.uninstall", "github_app", fmt.Sprint(app.AppID), map[string]any{"installation_id": instEv.Installation.ID})

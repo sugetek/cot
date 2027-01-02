@@ -182,7 +182,7 @@ An admin can connect one GitHub App for the whole organization so every Cot user
 2. Confirm on GitHub. Cot pre-fills the repository permissions (**Contents** and **Pull requests** read/write, **Issues** read/write, **Checks**, **Actions**, and **Metadata** read) and points the App's webhook to `https://<your address>/hooks/github-app`.
 3. Install the App on your organization (all repositories or selected ones). GitHub returns you to Cot and completes the connection.
 
-Cot keeps the App's private key and webhook secret encrypted with `/etc/cot/secrets.key`, mints short-lived installation tokens automatically, and refreshes them in running sandboxes' egress proxies without restarting sessions. Commits use the App's bot identity unless a user sets their own Git identity or adds an optional personal token in **Settings → Credentials** (which overrides the organization App for that user). GitHub automations receive organization events automatically through `/hooks/github-app`.
+Cot keeps the App's private key and webhook secret encrypted with `/etc/cot/secrets.key`, mints short-lived installation tokens automatically, and refreshes them in running sandboxes' egress proxies without restarting sessions. Every active Cot user shares the repository permissions granted to the installation, so pick **Only select repositories** on GitHub if you want to limit which repositories Cot can reach. Commits use the App's bot identity unless a user sets their own Git identity or adds an optional personal token in **Settings → Credentials** (which overrides the organization App for that user). GitHub automations receive organization events automatically through `/hooks/github-app`.
 
 ### Keep the state in Postgres
 
