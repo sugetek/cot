@@ -59,6 +59,8 @@ type Server struct {
 	// Harnesses resolves harnesses by ID: cotd sends IDs only, so that the
 	// runner uses its own definitions.
 	Harnesses harness.Registry
+	// Version is the runner's release.
+	Version string
 
 	mu   sync.Mutex
 	subs map[chan Event]struct{}
@@ -139,7 +141,12 @@ func (s *Server) call(w http.ResponseWriter, r *http.Request) {
 	}
 	res := make([]any, 0, len(out))
 	for _, v := range out {
-		res = append(res, v.Interface())
+		x := v.Interface()
+		if info, ok := x.(runner.Info); ok {
+			info.Version = s.Version
+			x = info
+		}
+		res = append(res, x)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(res)

@@ -32,6 +32,15 @@ function UsersChoice({ value, onChange }: { value: string[]; onChange: (v: strin
   );
 }
 
+function Command({ text }: { text: string }) {
+  return (
+    <div className="flex items-start gap-2 rounded-tile bg-fill p-3">
+      <code className="min-w-0 flex-1 font-mono text-code-small break-all">{text}</code>
+      <CopyButton text={() => text} />
+    </div>
+  );
+}
+
 function AddRunnerModal({ onClose }: { onClose: () => void }) {
   const shared = useShared();
   const qc = useQueryClient();
@@ -52,10 +61,7 @@ function AddRunnerModal({ onClose }: { onClose: () => void }) {
       <Modal title={`Join ${inv.name}`} onClose={onClose}>
         <div className="space-y-4">
           <p>Run this on the new machine (Debian 12+ or Ubuntu 24.04+) within an hour:</p>
-          <div className="flex items-start gap-2 rounded-tile bg-fill p-3">
-            <code className="min-w-0 flex-1 font-mono text-code-small break-all">{join}</code>
-            <CopyButton text={() => join} />
-          </div>
+          <Command text={join} />
           {!inv.server && <p className="text-caption text-warning-text">Other machines may not reach this address. Change it, or start cotd with --tailscale-hostname or --public-url.</p>}
           <p className="text-ink-soft">The token works once, and Cot does not show it again.</p>
           <div className="flex justify-end"><Button variant="primary" onClick={onClose}>Done</Button></div>
@@ -126,12 +132,19 @@ export function RunnersPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-label">{r.mode === "embedded" ? (shared.cloud ? "The server" : "This machine") : r.name}</span>
                   <Badge status={r.status} tone={r.status === "online" ? "success" : "danger"} />
+                  {r.outdated && <Badge status="outdated" tone="warning" />}
                 </div>
                 <p className="mt-0.5 text-caption text-ink-soft">
-                  {[r.os && `${r.os}/${r.arch}`, r.addr, r.mode === "remote" && (r.users?.length ? `for ${r.users.join(", ")}` : "for everyone"),
+                  {[r.os && `${r.os}/${r.arch}`, r.version, r.addr, r.mode === "remote" && (r.users?.length ? `for ${r.users.join(", ")}` : "for everyone"),
                     r.status !== "online" && r.last_seen_at && `last seen ${timeAgo(r.last_seen_at)}`].filter(Boolean).join(" · ")}
                 </p>
                 {r.status !== "online" && r.error && <p className="mt-1 text-caption text-danger-text">{r.error}</p>}
+                {r.update_command && (
+                  <div className="mt-2 space-y-1.5">
+                    <p className="text-caption text-warning-text">Older than Cot. Run this on the runner:</p>
+                    <Command text={r.update_command} />
+                  </div>
+                )}
               </div>
               {r.mode === "remote" && (
                 <RowMenu label={`More for ${r.name}`} items={[{ label: "Access…", run: () => setAccess(r) }, { label: "Remove…", danger: true, run: () => setRemoving(r) }]} />

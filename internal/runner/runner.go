@@ -113,13 +113,15 @@ type PreflightReport struct {
 
 // Info describes a runner.
 type Info struct {
-	Name      string   `json:"name"`
-	Driver    string   `json:"driver"`
-	OS        string   `json:"os"`
-	Arch      string   `json:"arch"`
-	Labels    []string `json:"labels"`
-	PoolUsed  uint64   `json:"pool_used"`
-	PoolTotal uint64   `json:"pool_total"`
+	Name   string   `json:"name"`
+	Driver string   `json:"driver"`
+	OS     string   `json:"os"`
+	Arch   string   `json:"arch"`
+	Labels []string `json:"labels"`
+	// Version is the release of a remote runner, which adds it itself.
+	Version   string `json:"version,omitempty"`
+	PoolUsed  uint64 `json:"pool_used"`
+	PoolTotal uint64 `json:"pool_total"`
 	// MinFree is the free fraction below which the runner makes no instances.
 	MinFree   float64           `json:"min_free,omitempty"`
 	Preflight PreflightReport   `json:"preflight"`

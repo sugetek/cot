@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -487,13 +488,23 @@ func (a *cli) runner(sub string, args []string) error {
 			return err
 		}
 		return a.print(rs, func(w *tabwriter.Writer) {
-			fmt.Fprintln(w, "NAME\tMODE\tOS/ARCH\tSTATUS\tADDRESS\tUSERS")
+			fmt.Fprintln(w, "NAME\tMODE\tOS/ARCH\tVERSION\tSTATUS\tADDRESS\tUSERS")
 			for _, r := range rs {
 				who := strings.Join(r.Users, ",")
 				if who == "" {
 					who = "everyone"
 				}
-				fmt.Fprintf(w, "%s\t%s\t%s/%s\t%s\t%s\t%s\n", r.Name, r.Mode, r.OS, r.Arch, r.Status, r.Addr, who)
+				version := cmp.Or(r.Version, "?")
+				if r.Outdated {
+					version += " (outdated)"
+				}
+				fmt.Fprintf(w, "%s\t%s\t%s/%s\t%s\t%s\t%s\t%s\n", r.Name, r.Mode, r.OS, r.Arch, version, r.Status, r.Addr, who)
+			}
+			for _, r := range rs {
+				if r.Outdated {
+					// Without tabs, so that it does not widen the columns.
+					fmt.Fprintf(w, "\nUpdate %s. Run this on it:\n  %s\n", r.Name, r.UpdateCommand)
+				}
 			}
 		})
 	case "add":

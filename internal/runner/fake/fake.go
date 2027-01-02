@@ -53,6 +53,8 @@ type Runner struct {
 	// HarnessCommand, if set, replaces the harness command of every session
 	// started in a fake sandbox (the real ones live inside the sandbox), and
 	// HarnessEnv is added to its environment. Sessions run as the test's uid.
+	// AgentVersion is the release the in-process cot-agent says it has.
+	AgentVersion   string
 	HarnessCommand []string
 	HarnessEnv     map[string]string
 	// AttachHook, if set, serves Attach.
@@ -229,7 +231,7 @@ func (r *Runner) DialAgent(ctx context.Context, ref string) (net.Conn, error) {
 			r.mu.Unlock()
 			return nil, err
 		}
-		srv := &http.Server{Handler: (&agentd.Server{Manager: mgr, Token: i.Token}).Handler()}
+		srv := &http.Server{Handler: (&agentd.Server{Manager: mgr, Token: i.Token, Version: r.AgentVersion}).Handler()}
 		go func() { _ = srv.Serve(l) }()
 		i.agent = &fakeAgent{sock: sock, srv: srv, mgr: mgr}
 	}

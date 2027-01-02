@@ -26,7 +26,7 @@ func TestRemoteRunner(t *testing.T) {
 
 	// The machine that will join.
 	far := fake.New()
-	srv := &remote.Server{R: far, Harnesses: harness.Builtin()}
+	srv := &remote.Server{R: far, Harnesses: harness.Builtin(), Version: "v1.2.2"}
 	hs := httptest.NewServer(srv.Handler())
 	defer hs.Close()
 	addr := strings.TrimPrefix(hs.URL, "http://")
@@ -65,6 +65,34 @@ func TestRemoteRunner(t *testing.T) {
 	e.svc.CheckRunners(ctx)
 	if r, _ := e.svc.Store.GetRunner(ctx, "gpu"); r.Status != store.RunnerOnline || r.Arch != "amd64" {
 		t.Fatalf("after the check: %+v", r)
+	}
+	runners := func() (local, gpu *store.Runner) {
+		t.Helper()
+		rs, err := e.svc.ListRunners(ctx, e.alice)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range rs {
+			if r.Name == "gpu" {
+				gpu = r
+			} else {
+				local = r
+			}
+		}
+		return
+	}
+	local, gpu := runners()
+	if local.Version != "v1.2.3" || local.Outdated || gpu.Version != "v1.2.2" || !gpu.Outdated || gpu.UpdateCommand != UpdateCommand("v1.2.3") {
+		t.Fatalf("versions: %+v %+v", local, gpu)
+	}
+	// A runner from before they told their release, then an updated one,
+	// a newer one and a build of one's own.
+	for v, outdated := range map[string]bool{"": true, "v1.2.3": false, "v1.10.0": false, "dev": false} {
+		srv.Version = v
+		e.svc.CheckRunners(ctx)
+		if _, gpu := runners(); gpu.Version != v || gpu.Outdated != outdated {
+			t.Fatalf("runner %q: %+v", v, gpu)
+		}
 	}
 
 	if _, err := e.svc.CreateSandbox(ctx, e.bob, CloneReq{Environment: "train", Runner: "gpu"}); !errors.Is(err, authz.ErrDenied) {

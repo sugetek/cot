@@ -800,3 +800,36 @@ func TestThreadsFollowTheirPullRequests(t *testing.T) {
 		t.Fatalf("updates: %+v", us)
 	}
 }
+
+// A sandbox with an agent from before projects would start a session without
+// the project tools, so Cot refuses and the next try gets a new agent.
+func TestProjectNeedsNewAgent(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	e.echoHarness(t)
+	t.Cleanup(e.svc.Shutdown)
+	e.environment(t, e.alice, "myapp")
+	e.fr.AgentVersion = "v0.7.0"
+	p, err := e.svc.CreateProject(ctx, e.alice, ProjectReq{Name: "Billing", Goal: "Ship billing",
+		Spec: ProjectSpec{Environment: "myapp", Coordinator: AgentPick{Harness: "echo", ModeID: "yolo"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s *store.Session
+	for range 500 {
+		if s, err = e.svc.Store.GetSession(ctx, p.SessionID); err != nil {
+			t.Fatal(err)
+		}
+		if s.Status == store.SessionEnded {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if s.Status != store.SessionEnded || !strings.Contains(s.Failure, "too old for projects (v0.7.0)") {
+		t.Fatalf("started with an old agent: %s %q", s.Status, s.Failure)
+	}
+	x, err := e.svc.Store.GetSandboxByID(ctx, s.SandboxID)
+	if err != nil || x.Status != store.SandboxStopped {
+		t.Fatalf("the sandbox keeps its old agent: %+v %v", x, err)
+	}
+}

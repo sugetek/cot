@@ -75,7 +75,7 @@ To hear from a session while Cot is closed, turn on **Settings → General → N
 
 ## Look after it
 
-- **Upgrade:** an admin sees new releases in Settings → Server, under Version, and **Update** installs one on the machine that runs Cot and restarts it (its log: `journalctl -u cot-update-<version>`). Or run the install command again (`curl -fsSL https://github.com/sugetek/cot/releases/latest/download/install.sh | sudo bash`, with `-s -- --yes` to skip the question). It keeps `/etc/cot/cotd.env`, and on a runner its join. Upgrade the runners too, so that they run the same release as Cot. `cot version` and `cotd --version` say which one is installed; add `-s -- --version v0.1.0` for a given one.
+- **Upgrade:** an admin sees new releases in Settings → Server, under Version, and **Update** installs one on the machine that runs Cot and restarts it (its log: `journalctl -u cot-update-<version>`). Or run the install command again (`curl -fsSL https://github.com/sugetek/cot/releases/latest/download/install.sh | sudo bash`, with `-s -- --yes` to skip the question). It keeps `/etc/cot/cotd.env`, and on a runner its join. Upgrade the runners too, so that they run the same release as Cot: Settings → Runners and `cot runner ls` mark a runner that is behind, with the command to run on it. `cot version` and `cotd --version` say which one is installed; add `-s -- --version v0.1.0` for a given one.
 - **Storage:** **Settings → Storage** shows what takes the space, and Cot removes unused builds and the files of finished, fully pushed sessions by itself when it is nearly full ([details](features.md#sessions--automatic-sandbox-lifecycle)). If that is not enough, run the install command with `-s -- --pool-size 200GiB` to make the storage larger.
 - **Update the Mac app:** updating the server does not update the app. Run the [command of step 4](#4-open-it-on-your-mac) again. It quits Cot, replaces the app and opens it again. The app remembers its servers, and sessions keep running meanwhile.
 - **Uninstall:** the upgrade command with `-s -- --uninstall`. It keeps the data and the sandboxes. To remove the Mac app, move it to the Trash.
@@ -127,7 +127,7 @@ A runner is another Linux machine, such as one with a GPU or more memory. Enviro
    curl -fsSL https://github.com/sugetek/cot/releases/latest/download/install.sh | sudo bash -s -- --runner --server https://cot.<tailnet>.ts.net --token <token>
    ```
 
-Any environment can run on any runner. A runner builds an environment the first time a session needs it there.
+Any environment can run on any runner. A runner builds an environment the first time a session needs it there. A runner also gives sessions its own `cot-agent`, so upgrade it whenever you upgrade Cot. Projects need a runner on v0.8.0 or newer.
 
 The runner keeps one connection open to Cot, authenticated with the secret it got when it joined, and Cot sends its requests over it. A runner outside the tailnet needs an `https://` address of Cot. Your agent logins go to it while one of your sessions runs there, and come back when the session stops. `cot runner rm gpu` removes it. If the machine is gone and the runner is offline, that also makes Cot forget its environments and their sessions.
 

@@ -367,6 +367,11 @@ type Runner struct {
 	// Users may start sessions on it; empty is everyone.
 	Users []string `json:"users"`
 	Error string   `json:"error,omitempty"` // why it is offline
+	// Version is the release of cot-runner there; empty from one too old to say.
+	Version string `json:"version,omitempty"`
+	// Outdated and UpdateCommand are worked out when runners are listed.
+	Outdated      bool   `json:"outdated,omitempty"`
+	UpdateCommand string `json:"update_command,omitempty"`
 }
 
 // Runner modes and statuses.
@@ -393,7 +398,7 @@ func (s *Store) UpsertRunner(ctx context.Context, r *Runner) error {
 	return mapErr(err)
 }
 
-const runnerCols = `id, name, mode, driver, os, arch, labels_json, status, capacity_json, last_seen_at, addr, secret, users_json, error`
+const runnerCols = `id, name, mode, driver, os, arch, labels_json, status, capacity_json, last_seen_at, addr, secret, users_json, error, version`
 
 func scanRunners(rows *sql.Rows) ([]*Runner, error) {
 	defer rows.Close()
@@ -401,7 +406,7 @@ func scanRunners(rows *sql.Rows) ([]*Runner, error) {
 	for rows.Next() {
 		var r Runner
 		var users string
-		if err := rows.Scan(&r.ID, &r.Name, &r.Mode, &r.Driver, &r.OS, &r.Arch, &r.LabelsJSON, &r.Status, &r.Capacity, &r.LastSeenAt, &r.Addr, &r.Secret, &users, &r.Error); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &r.Mode, &r.Driver, &r.OS, &r.Arch, &r.LabelsJSON, &r.Status, &r.Capacity, &r.LastSeenAt, &r.Addr, &r.Secret, &users, &r.Error, &r.Version); err != nil {
 			return nil, err
 		}
 		r.Users = []string{}
@@ -452,8 +457,8 @@ func (s *Store) SetRunnerHealth(ctx context.Context, r *Runner) error {
 	args := []any{r.Status, r.Error, r.ID}
 	if r.Status == RunnerOnline {
 		r.LastSeenAt = now()
-		q = `UPDATE runners SET status=?, error=?, driver=?, os=?, arch=?, labels_json=?, capacity_json=?, last_seen_at=? WHERE id=?`
-		args = []any{r.Status, r.Error, r.Driver, r.OS, r.Arch, r.LabelsJSON, r.Capacity, r.LastSeenAt, r.ID}
+		q = `UPDATE runners SET status=?, error=?, driver=?, os=?, arch=?, labels_json=?, capacity_json=?, version=?, last_seen_at=? WHERE id=?`
+		args = []any{r.Status, r.Error, r.Driver, r.OS, r.Arch, r.LabelsJSON, r.Capacity, r.Version, r.LastSeenAt, r.ID}
 	}
 	_, err := s.db.ExecContext(ctx, q, args...)
 	return err

@@ -29,6 +29,9 @@ export type Runner = {
   addr?: string;
   users: string[] | null;
   error?: string;
+  version?: string;
+  outdated?: boolean; // behind Cot's release
+  update_command?: string; // set when outdated
 };
 
 // An invitation no machine has used yet.
