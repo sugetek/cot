@@ -4,13 +4,19 @@ import { options, sessionMenu } from "../lib.mjs";
 export default async function ({ page, url, shot, step }) {
   await page.goto(url);
   await page.getByLabel("Agent").selectOption("echo");
-  await page.getByRole("button", { name: "+ Add repositories" }).click();
+  await page.getByRole("button", { name: /^Repositories/ }).click();
   const picker = page.getByRole("dialog", { name: "Repositories" });
   await picker.getByLabel("acme/app").check({ timeout: 15000 });
   await picker.getByLabel("acme/web").check();
+  await picker.getByRole("button", { name: "Branch of acme/web: main" }).click();
+  const branches = page.getByRole("dialog", { name: "Branch of acme/web" });
+  await branches.getByRole("radio", { name: "main", exact: true }).waitFor();
   await shot("10-repo-picker");
+  await page.keyboard.press("Escape"); // the branches
+  await branches.waitFor({ state: "detached" });
   await page.keyboard.press("Escape");
-  if ((await page.getByTestId("picked-repo").count()) !== 2) throw new Error("expected two picked repositories");
+  await picker.waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Repositories: acme/app, acme/web" }).getByText("app +1", { exact: true }).waitFor();
   step("picked two GitHub repositories");
   // Known from the first session.
   await options(page).click();
@@ -207,12 +213,12 @@ export default async function ({ page, url, shot, step }) {
   await page.getByText("No uncommitted or unpushed git work found.").waitFor({ timeout: 20000 });
   await page.getByRole("button", { name: "Delete session" }).click();
   await page.getByRole("heading", { name: "What should the agent work on?" }).waitFor({ timeout: 60000 });
-  if ((await page.getByTestId("picked-repo").count()) !== 2) throw new Error("repositories not remembered");
+  await page.getByRole("button", { name: "Repositories: acme/app, acme/web" }).waitFor();
   step("nothing left to lose: deleted");
 
   // A repository that is not there: the list and the thread say that it failed.
-  for (const b of await page.getByTestId("picked-repo").getByRole("button", { name: /^Remove/ }).all().then((l) => l.reverse())) await b.click();
-  await page.getByRole("button", { name: "+ Add repositories" }).click();
+  await page.getByRole("button", { name: /^Repositories/ }).click();
+  for (const name of ["acme/app", "acme/web"]) await picker.getByRole("checkbox", { name }).uncheck();
   await picker.getByLabel("Search repositories").fill("acme/nope");
   await picker.getByLabel("Search repositories").press("Enter");
   await page.keyboard.press("Escape");
@@ -223,7 +229,7 @@ export default async function ({ page, url, shot, step }) {
   await page.getByRole("alert").getByText("acme/nope could not be cloned.").waitFor();
   await shot("16-failed-start");
   await page.getByRole("button", { name: "Start again with other repositories" }).click();
-  await page.getByTestId("picked-repo").getByText("acme/nope").waitFor();
+  await page.getByRole("button", { name: "Repositories: acme/nope" }).waitFor();
   if ((await page.getByLabel("First message").inputValue()) !== "This cannot start") throw new Error("the message was not kept");
   await page.getByLabel("First message").fill("");
   await page.getByTestId("session-list").getByRole("link", { name: /failed/i }).click();

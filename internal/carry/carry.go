@@ -201,28 +201,67 @@ taken() {
 type Copy struct {
 	Worktree string
 	Branch   string
+	Base     string // the branch it was made from, if one was asked for and origin has it
 }
 
 const worktreeScript = `set -e
 cd "$1"
 git rev-parse -q --verify 'HEAD^{commit}' >/dev/null || { echo "this repository has no commit yet; commit something first" >&2; exit 1; }
 prefix=$(git rev-parse --show-prefix)
-branch=$2 dir=$3
-` + worktree + `add_worktree HEAD
-printf 'worktree\t%s\t%s\n' "$dir/$prefix" "$branch"`
+branch=$2 dir=$3 from=HEAD base=
+if [ -n "$4" ]; then
+  if git show-ref -q --verify "refs/remotes/origin/$4"; then base=$4 from=refs/remotes/origin/$4; fi
+  if git show-ref -q --verify "refs/heads/$4"; then from=refs/heads/$4; fi
+  [ "$from" != HEAD ] || { echo "there is no branch $4 here; pick another one" >&2; exit 1; }
+  [ -z "$prefix" ] || git cat-file -e "$from:${prefix%/}" 2>/dev/null || { echo "the branch $4 has no folder ${prefix%/}; pick another branch or folder" >&2; exit 1; }
+fi
+` + worktree + `add_worktree "$from"
+printf 'worktree\t%s\t%s\t%s\n' "$dir/$prefix" "$branch" "$base"`
 
-// Worktree makes a working copy of the repository around dir, from its last
-// commit. It returns the folder in it that corresponds to dir.
-func Worktree(ctx context.Context, run Run, dir, branch, worktree string) (Copy, error) {
-	out, err := run(ctx, "", worktreeScript, dir, branch, worktree)
+// Worktree makes a working copy of the repository around dir, from the branch
+// named from, or from the last commit if it is empty. It returns the folder in
+// it that corresponds to dir.
+func Worktree(ctx context.Context, run Run, dir, from, branch, worktree string) (Copy, error) {
+	out, err := run(ctx, "", worktreeScript, dir, branch, worktree, from)
 	if err != nil {
 		return Copy{}, err
 	}
 	f := strings.Split(strings.TrimSuffix(out, "\n"), "\t")
-	if len(f) != 3 || f[0] != "worktree" {
+	if len(f) != 4 || f[0] != "worktree" {
 		return Copy{}, errOutput
 	}
-	return Copy{Worktree: strings.TrimRight(f[1], "/"), Branch: f[2]}, nil
+	return Copy{Worktree: strings.TrimRight(f[1], "/"), Branch: f[2], Base: f[3]}, nil
+}
+
+const branchesScript = `export GIT_OPTIONAL_LOCKS=0
+cd "$1"
+git rev-parse -q --verify 'HEAD^{commit}' >/dev/null 2>&1 || exit 0
+printf 'head\t%s\n' "$(git symbolic-ref -q --short HEAD)"
+git for-each-ref --sort=-committerdate --format='%(refname)' refs/heads refs/remotes/origin`
+
+// Branches lists the branches that a working copy of the repository around dir
+// can start from, the newest first, and the one that is checked out. ok is
+// false if there is no repository, or none with a commit.
+func Branches(ctx context.Context, run Run, dir string) (now string, all []string, ok bool, err error) {
+	out, err := run(ctx, "", branchesScript, dir)
+	if err != nil {
+		return "", nil, false, err
+	}
+	all = []string{}
+	seen := map[string]bool{"HEAD": true} // origin/HEAD is not a branch
+	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+		// Without a name after it on a detached HEAD.
+		if b, head := strings.CutPrefix(l, "head"); head {
+			now, ok = strings.TrimSpace(b), true
+			continue
+		}
+		b := strings.TrimPrefix(strings.TrimPrefix(l, "refs/heads/"), "refs/remotes/origin/")
+		if b != "" && !seen[b] {
+			all = append(all, b)
+			seen[b] = true
+		}
+	}
+	return now, all, ok, nil
 }
 
 // Summary is what packing a repository would carry and leave.

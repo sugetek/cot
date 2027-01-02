@@ -87,6 +87,8 @@ type StartSessionReq struct {
 	// Worktree gives the session a working copy of its own, made from the
 	// last commit of the folder's repository, instead of the folder itself.
 	Worktree bool `json:"worktree,omitempty"`
+	// Base is the branch that the worktree starts from instead.
+	Base string `json:"base,omitempty"`
 	// Prompt, if set, is sent as soon as the agent is ready.
 	Prompt string        `json:"prompt,omitempty"`
 	Images []proto.Image `json:"images,omitempty"`
@@ -151,11 +153,15 @@ func (s *Service) StartSession(ctx context.Context, actor *store.User, req Start
 	}
 	started := false
 	if req.Worktree {
-		dir, drop, err := s.newWorktree(ctx, req.Folder, req.Title)
+		w, drop, err := s.newWorktree(ctx, req.Folder, req.Base, req.Title)
 		if err != nil {
 			return nil, err
 		}
-		req.Folder = dir
+		req.Folder = w.Worktree
+		if w.Base != "" {
+			// localRepos completes it.
+			repos = []store.SessionRepo{{Path: w.Worktree, Picked: true, BaseBranch: w.Base}}
+		}
 		defer func() {
 			if !started {
 				drop()

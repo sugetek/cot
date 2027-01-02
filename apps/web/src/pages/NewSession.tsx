@@ -1,61 +1,27 @@
-import type { ReactNode } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
 import type { Harness } from "../lib/api";
-import { canPickFolder, pickFolder, SideContext, thisComputer, type Side } from "../lib/cloud";
-import { useNewSession, type NewSession } from "../lib/newSession";
+import { SideContext } from "../lib/cloud";
+import { useNewSession } from "../lib/newSession";
 import { AttachButton, Attachments } from "../components/Attachments";
 import { OptionSelects } from "../components/Options";
+import { FolderPicker, PlacePicker, WorktreeSwitch } from "../components/Places";
 import { RepoPicker } from "../components/RepoPicker";
-import { CloudIcon, LaptopIcon } from "../components/rows";
 import { FirstRun, useFirstRun } from "../components/FirstRun";
 import { StorageFull } from "../components/Storage";
 import { SharedLink } from "../components/SharedLink";
-import { Button, cx, ErrorText, Inline, inputCls, pillSelectCls, quietPillCls, quietSelectCls, sendCls, SendIcon, Spinner, upLinkCls, textLinkCls } from "../components/ui";
+import { cx, ErrorText, Inline, quietPillCls, quietSelectCls, sendCls, SendIcon, Spinner, textLinkCls } from "../components/ui";
 import { tip } from "../lib/keys";
-import { environmentLink } from "./Environments";
+import { NewEnvironmentModal } from "./Environments";
 import { settingsLink } from "./Settings";
-
-// Where a session of a local Cot starts.
-export function SidePicker({ side, onPick }: { side: Side; onPick: (s: Side) => void }) {
-  const option = (v: Side, icon: ReactNode, label: string) => (
-    <button type="button" role="radio" aria-checked={side === v} onClick={() => onPick(v)}
-      className={cx("flex h-7 items-center gap-1.5 rounded-control px-2.5 text-label transition-colors duration-150", side === v ? "bg-selected text-ink" : "text-ink-soft hover:text-ink")}>
-      {icon}{label}
-    </button>
-  );
-  return (
-    <div role="radiogroup" aria-label="Where to work" className="mx-1 flex w-fit gap-0.5 rounded-control p-0.5 shadow-hairline">
-      {option("here", <LaptopIcon />, thisComputer)}
-      {option("cloud", <CloudIcon />, "Cloud")}
-    </div>
-  );
-}
-
-// Where a session on this computer works.
-export function FolderPlace({ n: { folders, folder, setFolder, worktree, setWorktree } }: { n: NewSession }) {
-  return (
-    <div className="space-y-1.5 px-1">
-      <label className="flex items-center gap-2 text-caption text-ink-soft">
-        Folder
-        <input className={inputCls} list="cot-folders" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="~/code/myapp" spellCheck={false} autoCapitalize="off" autoCorrect="off" />
-        {canPickFolder() && <Button type="button" size="sm" className="shrink-0" onClick={async () => { const f = await pickFolder(); if (f) setFolder(f); }}>Browse…</Button>}
-      </label>
-      <datalist id="cot-folders">{folders.map((f) => <option key={f} value={f} />)}</datalist>
-      <label className="flex items-center gap-2 text-caption">
-        <input type="checkbox" checked={worktree} onChange={(e) => setWorktree(e.target.checked)} />
-        <span>Work in a separate copy <span className="text-ink-soft">(a Git worktree from the last commit)</span></span>
-      </label>
-      <p className="text-caption text-ink-soft">The agent can read your files and use your network.</p>
-    </div>
-  );
-}
 
 // The home page: say what you want done; Cot prepares a private sandbox from
 // the environment for it, and installs the agent there if needed.
 export function NewSessionPage() {
   const n = useNewSession();
   const noAgent = useFirstRun();
-  const { both, side, setSide, local, unlinked, away, trouble, at, envs, env, setEnv, repos, setRepos,
+  const [creating, setCreating] = useState(false);
+  const { both, local, unlinked, away, trouble, at, setEnv, repos, setRepos,
     agents, agent, setAgent, connected, options, config, setConfig, modes, mode, setMode, prompt, setPrompt, att, ready, start, submit } = n;
   const agentOption = (h: Harness) => (
     <option key={h.id} value={h.id}>
@@ -78,28 +44,19 @@ export function NewSessionPage() {
                 submit();
               }}
             >
-              {both && <SidePicker side={side} onPick={setSide} />}
               {/* Of the side that is picked: the other one still works. */}
               {!unlinked && !away && <ErrorText error={n.error} />}
-              {/* Where it works: a folder, or the environment and the repositories. */}
-              {local ? (
-                <FolderPlace n={n} />
-              ) : unlinked ? (
+              {/* Where it works: this computer and a folder, or an environment and repositories. */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <PlacePicker n={n} onNew={() => setCreating(true)} />
+                {local ? <><FolderPicker n={n} /><WorktreeSwitch n={n} className="ml-1.5" /></>
+                  : !unlinked && !away && <RepoPicker value={repos} onChange={setRepos} github={n.github} />}
+              </div>
+              {local ? <ErrorText error={n.place.error} /> : unlinked ? (
                 <p className="px-1 text-ink-soft">Cloud sessions run on your Cot server. <Link className="link" to={settingsLink("cloud")}>Connect your server</Link> first.</p>
-              ) : away ? (
+              ) : away && (
                 <p className="px-1 text-warning-text">{trouble} <Link className={textLinkCls} to={settingsLink("cloud")}>Open the cloud settings</Link></p>
-              ) : <div className="relative flex flex-wrap items-center gap-x-3 gap-y-2 px-1">
-                {envs.length > 1 && (
-                  <label className="flex items-center gap-1.5 text-caption text-ink-soft">
-                    Environment
-                    <select className={cx(pillSelectCls, "text-label")} value={env ?? ""} onChange={(e) => setEnv(e.target.value)}>
-                      {envs.map((t) => <option key={t}>{t}</option>)}
-                    </select>
-                  </label>
-                )}
-                {envs.length === 1 && env && <SharedLink to={environmentLink(env)} className={cx(upLinkCls, "text-caption text-ink-soft")}>Environment {env}</SharedLink>}
-                <RepoPicker value={repos} onChange={setRepos} github={n.github} />
-              </div>}
+              )}
               <div className="box p-1.5 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-field" {...att.drop}>
                 <Attachments list={att.list} onRemove={att.remove} />
                 <textarea
@@ -152,6 +109,7 @@ export function NewSessionPage() {
               {!both && <StorageFull className="px-1" />}
               <ErrorText error={start.error ?? att.error} />
             </form>
+            {creating && <NewEnvironmentModal onClose={() => setCreating(false)} onCreated={(name) => { setCreating(false); setEnv(name); }} />}
         </>
       </div>
     </div>

@@ -2,12 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { choosable } from "../components/Options";
-import { defaultEnvironment, installable, isCloud, post, type AuthStatus, type Environment, type Harness, type HarnessOptions, type RepoPick, type Session } from "./api";
+import { defaultEnvironment, get, installable, isCloud, post, type AuthStatus, type Environment, type Harness, type HarnessOptions, type RepoPick, type Session } from "./api";
 import { useCloud, useCloudTrouble, useShared, type Side } from "./cloud";
 import { useDraft } from "./draft";
 import { useUIConfig } from "./hooks";
 import { askMode, lastMode, rememberMode, useModes } from "./modes";
 import { attached, useAttachments } from "./attachments";
+import { rememberRecent } from "./repos";
 
 // Starting a session: what can be picked, what was picked last time, and the
 // request itself. Layouts only draw it.
@@ -17,12 +18,12 @@ const remember = {
   set: (k: string, v: string) => localStorage.setItem(`cot.${k}`, v),
 };
 
-function rememberedRepos(env: string): RepoPick[] {
+function rememberedRepos(env: string): RepoPick[] | undefined {
   try {
-    const v = JSON.parse(remember.get(`repos.${env}`) || "[]");
-    return Array.isArray(v) ? v : [];
+    const v = JSON.parse(remember.get(`repos.${env}`));
+    return Array.isArray(v) ? v : undefined;
   } catch {
-    return [];
+    return undefined;
   }
 }
 
@@ -35,6 +36,13 @@ function rememberedFolders(): string[] {
     return [];
   }
 }
+
+const parts = (folder: string) => folder.replace(/\/+$/, "").replace(/^\/(Users|home)\/[^/]+(?=\/)/, "~").split("/");
+export const folderName = (folder: string) => parts(folder).pop() || folder;
+export const folderParent = (folder: string) => parts(folder).slice(0, -1).join("/") || "/";
+
+// What a folder on this computer has to offer.
+type FolderInfo = { git: boolean; branch?: string; branches: string[] };
 
 // Another session like one there is, to change before it starts.
 export type Again = { side: Side; environment: string; repos: RepoPick[]; harness: string; config?: Record<string, string>; mode?: string; prompt?: string; folder?: string };
@@ -60,15 +68,29 @@ export function useNewSession() {
   const unlinked = both && !local && !linked;
   const trouble = useCloudTrouble();
   const away = both && !local && !!trouble; // the server gives nothing to pick from
+  const noServer = both && !linked;
   const at = useShared(both ? side : "here");
   const asks = !ui.isLoading && !unlinked;
   const [folders] = useState(rememberedFolders);
-  const [folder, setFolder] = useState(again?.folder ?? folders[0] ?? "");
-  const [worktree, setWorktree] = useState(false);
+  const [folder, putFolder] = useState(again?.folder ?? folders[0] ?? "");
+  const [worktree, putWorktree] = useState(false);
+  const [from, setFrom] = useState<string>(); // the branch that the worktree starts from
+  const setFolder = (f: string) => { putFolder(f); setFrom(undefined); };
+  const place = useQuery({ queryKey: ["folder", folder], queryFn: () => get<FolderInfo>(`/local/folder?path=${encodeURIComponent(folder)}`), enabled: local && !!folder, retry: false });
+  // Cot never switches the branch of the user's folder: another one needs a
+  // worktree, and without it the folder stays as it is.
+  const branch = from ?? place.data?.branch;
+  const setBranch = (b: string) => { const other = b !== place.data?.branch; setFrom(other ? b : undefined); if (other) putWorktree(true); };
+  const setWorktree = (on: boolean) => { putWorktree(on); if (!on) setFrom(undefined); };
+  // Also while the folder was not looked at yet: never in the folder itself
+  // when a worktree was asked for.
+  const inWorktree = worktree && place.data?.git !== false;
   // "Open folder" of the desktop app comes here with one.
   const opened = given?.folder;
   useEffect(() => { if (opened) { setSide("here"); setFolder(opened); } }, [opened]);
-  const environments = useQuery({ queryKey: at.key("environments"), queryFn: () => at.get<Environment[]>("/environments"), enabled: asks });
+  // Also while this computer is picked: the menu of places has both.
+  const shared = useShared(both ? "cloud" : "here");
+  const environments = useQuery({ queryKey: shared.key("environments"), queryFn: () => shared.get<Environment[]>("/environments"), enabled: !ui.isLoading && !noServer });
   const harnesses = useQuery({ queryKey: at.key("harnesses"), queryFn: () => at.get<Harness[]>("/harnesses"), enabled: asks });
   const auth = useQuery({ queryKey: at.key("auth"), queryFn: () => at.get<AuthStatus[]>("/auth"), enabled: asks });
   const [prompt, setPrompt] = useDraft("new", "");
@@ -85,7 +107,9 @@ export function useNewSession() {
 
   const [repos, setRepos] = useState<RepoPick[]>([]);
   useEffect(() => {
-    if (env) setRepos(again && (env === again.environment || !envs.includes(again.environment)) ? again.repos : rememberedRepos(env));
+    // What a session on this computer worked on is a folder, not a pick.
+    const same = again && !(both && again.side === "here");
+    if (env) setRepos(same && (env === again.environment || !envs.includes(again.environment)) ? again.repos : (now) => rememberedRepos(env) ?? now);
   }, [env, again]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (again?.prompt) setPrompt(again.prompt); }, [again]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -104,12 +128,12 @@ export function useNewSession() {
   // Not every agent has every mode; the pick stays for one that does.
   const mode = modes.some((m) => m.id === modePick && !m.off) ? modePick : askMode;
 
-  const ready = asks && (local ? !!folder.trim() : !!env) && !!agent && connected(agent);
+  const ready = asks && (local ? !!folder : !!env) && !!agent && connected(agent);
 
   const start = useMutation({
     mutationFn: () =>
       post<Session>(at.cloud ? "/cloud/sessions" : "/sessions", {
-        ...(local ? { folder: folder.trim(), worktree } : { environment: env, repos }),
+        ...(local ? { folder, worktree: inWorktree, base: inWorktree ? from : undefined } : { environment: env, repos }),
         harness: agent!.id,
         prompt: prompt.trim() || undefined,
         ...attached(att.list),
@@ -119,11 +143,12 @@ export function useNewSession() {
     onSuccess: (s) => {
       setPrompt("");
       if (local) {
-        const f = worktree ? folder.trim() : s.folder ?? folder.trim();
+        const f = inWorktree ? folder : s.folder ?? folder;
         remember.set("folders", JSON.stringify([f, ...folders.filter((x) => x !== f)].slice(0, 10)));
       } else {
         remember.set("environment", env!);
         remember.set(`repos.${env}`, JSON.stringify(repos));
+        rememberRecent(repos);
       }
       remember.set("agent", agent!.id);
       rememberMode(modePick, at.cloud ? "cloud" : "here");
@@ -138,12 +163,12 @@ export function useNewSession() {
   const submit = () => ready && !start.isPending && start.mutate();
 
   return {
-    loading: ui.isLoading, both, side, setSide, local, unlinked, away, trouble, at,
-    folders, folder, setFolder, worktree, setWorktree,
-    envs, env, setEnv, repos, setRepos,
+    loading: ui.isLoading, both, side, setSide, local, unlinked, noServer, away, trouble, at,
+    folders, folder, setFolder, place, branch, setBranch, worktree, setWorktree,
+    envs, envsLoading: environments.isLoading, env, setEnv, repos, setRepos,
     agents, agent, setAgent, connected, signedIn: auth.isSuccess, github: !!auth.data?.find((a) => a.id === "gh")?.connection, hasLogin: (id: string) => !!auth.data?.find((a) => a.id === id)?.connection,
     options, optionsKnown: known.isSuccess, config, setConfig, modes, mode, setMode,
     prompt, setPrompt, att, ready, start, submit,
-    error: environments.error ?? harnesses.error ?? auth.error,
+    error: (local ? null : environments.error) ?? harnesses.error ?? auth.error,
   };
 }

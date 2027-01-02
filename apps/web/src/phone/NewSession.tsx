@@ -2,16 +2,17 @@ import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { Attachments } from "../components/Attachments";
 import { optionList } from "../components/Options";
-import { RepoChip, RepoList, pickKey } from "../components/RepoPicker";
+import { FolderList, PlaceList, placeLabel, WorktreeSwitch } from "../components/Places";
+import { RepoList } from "../components/RepoPicker";
 import { FirstRun, useFirstRun } from "../components/FirstRun";
 import { StorageFull } from "../components/Storage";
 import { SharedLink } from "../components/SharedLink";
 import { cx, ErrorText, Inline, sendCls, SendIcon, Spinner, textLinkCls } from "../components/ui";
 import type { Harness } from "../lib/api";
 import { SideContext } from "../lib/cloud";
-import { type NewSession } from "../lib/newSession";
-import { baseName } from "../lib/sessions";
-import { FolderPlace, SidePicker } from "../pages/NewSession";
+import { folderName, type NewSession } from "../lib/newSession";
+import { repoSummary } from "../lib/repos";
+import { NewEnvironmentModal } from "../pages/Environments";
 import { settingsLink } from "../pages/Settings";
 import { iconCls, PlusIcon } from "./Bar";
 import { FileInput } from "./Composer";
@@ -22,31 +23,31 @@ import { Divider, Row, SelectRow, Sheet } from "./Sheet";
 // What the message box of the list grows into: where the agent works, who it
 // is, and what to do.
 export function NewSessionSheet({ n, onClose }: { n: NewSession; onClose: () => void }) {
-  const { both, side, setSide, local, unlinked, away, trouble, at, envs, env, setEnv, repos, setRepos,
+  const { both, local, unlinked, away, trouble, at, setEnv, repos, setRepos,
     agents, agent, setAgent, connected, options, config, setConfig, modes, mode, setMode, prompt, setPrompt, att, ready, start, submit } = n;
-  const [sheet, setSheet] = useState<"repos" | "more" | null>(null);
+  const [sheet, setSheet] = useState<"place" | "folder" | "repos" | "more" | "environment" | null>(null);
   const first = useFirstRun() && !!agent && !connected(agent);
   const box = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
   useGrow(box, 200);
   const name = (h: Harness) => h.display_name.replace(/ \(test agent, no AI\)$/, " (no AI)");
-  const repoNote = repos.length ? `${baseName((repos[0].repo ?? repos[0].path ?? "").replace(/\.git$/, ""))}${repos.length > 1 ? ` +${repos.length - 1}` : ""}` : "None";
   const { model, summary } = optionList(options?.config, config);
   return (
     <SideContext.Provider value={at.cloud ? "cloud" : "here"}>
       <Sheet title="New session" onClose={onClose}>
         <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
-          {both && <div className="px-2 pb-2"><SidePicker side={side} onPick={setSide} /></div>}
           {!unlinked && !away && <ErrorText error={n.error} />}
-          {local ? <div className="px-2 pb-2"><FolderPlace n={n} /></div>
+          <Row label={both ? "Runs on" : "Environment"} note={placeLabel(n)} more onClick={() => setSheet("place")} />
+          {local ? (
+            <>
+              <Row label="Folder" note={n.folder ? folderName(n.folder) : "None"} more onClick={() => setSheet("folder")} />
+              <WorktreeSwitch n={n} className="min-h-12 justify-between px-3 text-prose! text-ink!" />
+              <div className="px-3 empty:hidden"><ErrorText error={n.place.error} /></div>
+            </>
+          )
             : unlinked ? <p className="px-3 pb-2 text-ink-soft">Cloud sessions run on your Cot server. <Link className="link" to={settingsLink("cloud")}>Connect your server</Link> first.</p>
             : away ? <p className="px-3 pb-2 text-warning-text">{trouble} <Link className={textLinkCls} to={settingsLink("cloud")}>Open the cloud settings</Link></p>
-            : (
-              <>
-                <Row label="Repositories" note={repoNote} more onClick={() => setSheet("repos")} />
-                {envs.length > 1 && <SelectRow label="Environment" value={env} options={envs.map((e) => ({ value: e, name: e }))} onChange={setEnv} />}
-              </>
-            )}
+            : <Row label="Repositories" note={repoSummary(repos) || "None"} more onClick={() => setSheet("repos")} />}
           <Row label="Agent and options" note={agent ? `${name(agent)}${model ? ` · ${summary}` : ""}` : "None"} more onClick={() => setSheet("more")} />
           <div className="box mx-1 mt-2 p-1 has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-field" {...att.drop}>
             <Attachments list={att.list} onRemove={att.remove} />
@@ -66,13 +67,11 @@ export function NewSessionSheet({ n, onClose }: { n: NewSession; onClose: () => 
           {!both && <StorageFull className="px-3 pt-2" />}
           <div className="pt-2 empty:hidden"><ErrorText error={start.error ?? att.error} /></div>
         </form>
+        {sheet === "place" && <Sheet title={both ? "Runs on" : "Environment"} heading onClose={() => setSheet(null)}><PlaceList n={n} onPicked={() => setSheet(null)} onNew={() => setSheet("environment")} /></Sheet>}
+        {sheet === "environment" && <NewEnvironmentModal onClose={() => setSheet(null)} onCreated={(e) => { setSheet(null); setEnv(e); }} />}
+        {sheet === "folder" && <Sheet title="Folder" heading onClose={() => setSheet(null)}><FolderList n={n} onPicked={() => setSheet(null)} /></Sheet>}
         {sheet === "repos" && (
           <Sheet title="Repositories" heading onClose={() => setSheet(null)}>
-            {repos.length > 0 && (
-              <div className="flex flex-wrap gap-2 px-3 pb-3">
-                {repos.map((p, i) => <RepoChip key={pickKey(p)} pick={p} first={i === 0} many={repos.length > 1} onChange={(v) => setRepos(repos.map((x) => (x === p ? v : x)))} onRemove={() => setRepos(repos.filter((x) => x !== p))} />)}
-              </div>
-            )}
             <div className="px-3"><RepoList value={repos} onChange={setRepos} github={n.github} listClass="h-[40vh]" /></div>
           </Sheet>
         )}

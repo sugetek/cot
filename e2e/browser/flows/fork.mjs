@@ -4,7 +4,7 @@ import { sessionMenu, terminal } from "../lib.mjs";
 export default async function ({ page, url, shot, step, writeState }) {
   await page.goto(url);
   await page.getByLabel("Agent").selectOption("echo");
-  await page.getByRole("button", { name: "+ Add repositories" }).click();
+  await page.getByRole("button", { name: /^Repositories/ }).click();
   await page.getByRole("dialog", { name: "Repositories" }).getByLabel("acme/app").check({ timeout: 15000 });
   await page.keyboard.press("Escape");
   await page.getByLabel("Mode", { exact: true }).selectOption("ask");

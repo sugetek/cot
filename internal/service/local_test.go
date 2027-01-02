@@ -183,6 +183,9 @@ func TestLocalRefusals(t *testing.T) {
 		"with repos":    {Folder: folder, Repos: []RepoPick{{Repo: "a/b"}}},
 		"with env":      {Folder: folder, Environment: "default"},
 		"another agent": {Folder: folder, Harness: "cursor"},
+		"only a branch": {Folder: folder, Base: "main"},
+		"odd branch":    {Folder: folder, Worktree: true, Base: "-x"},
+		"no branch":     {Folder: folder, Worktree: true, Base: "nope"},
 	} {
 		if req.Harness == "" {
 			req.Harness = "echo"
@@ -205,6 +208,34 @@ func TestLocalRefusals(t *testing.T) {
 	// A server never opens folders.
 	e.svc.Folders = nil
 	if _, err := e.svc.StartSession(ctx, e.alice, StartSessionReq{Harness: "echo", Folder: folder}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("on a server: %v", err)
+	}
+}
+
+func TestWorktreeFromAnotherBranch(t *testing.T) {
+	e, _, folder := localSetup(t)
+	defer e.svc.Shutdown()
+	e.svc.Worktrees = filepath.Join(t.TempDir(), "wt")
+	ctx := context.Background()
+	info, err := e.svc.Folder(ctx, e.alice, folder)
+	if err != nil || !info.Git || info.Branch != "feature" || len(info.Branches) != 2 {
+		t.Fatalf("%+v %v", info, err)
+	}
+	s, err := e.svc.StartSession(ctx, e.alice, StartSessionReq{Harness: "echo", Folder: folder, Worktree: true, Base: "main", Prompt: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitEvent(t, e.svc, e.alice, s.ID, 0, proto.KindUserMessage)
+	rs, err := e.svc.Store.ListSessionRepos(ctx, s.ID)
+	if err != nil || len(rs) != 1 || !rs[0].Ready || rs[0].BaseBranch != "main" || rs[0].BaseSHA != gitIn(t, folder, "rev-parse", "main") {
+		t.Errorf("%+v %v", rs, err)
+	}
+	if on := gitIn(t, folder, "branch", "--show-current"); on != "feature" {
+		t.Errorf("the folder is on %s", on)
+	}
+	// A server does not look into folders.
+	e.svc.Folders = nil
+	if _, err := e.svc.Folder(ctx, e.alice, folder); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("on a server: %v", err)
 	}
 }
