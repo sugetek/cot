@@ -19,8 +19,9 @@ import (
 // session's user; it calls back into this agent with a token of the session.
 // That token only reads the environment and asks: cotd applies a change
 // after the user approves it in the web UI, and only if they may edit it. It
-// also reaches the user's memory (memtool.go) and the session's project
-// (projecttool.go), which cotd keeps.
+// also reaches the user's memory (memtool.go), the session's project
+// (projecttool.go) and the pull requests it follows (followtool.go), which cotd
+// keeps.
 
 // ToolServerName is the name the agent knows cot's MCP server by.
 const ToolServerName = "cot"
@@ -28,7 +29,7 @@ const ToolServerName = "cot"
 const maxProposal = 256 << 10
 
 // toolServer returns cot's MCP server for a session.
-func (m *Manager) toolServer(token string, memory bool, project string) proto.MCPServer {
+func (m *Manager) toolServer(token string, memory bool, project string, follow bool) proto.MCPServer {
 	cmd := m.ToolCommand
 	if len(cmd) == 0 {
 		cmd = []string{"/usr/local/bin/cot-agent", "mcp"}
@@ -44,20 +45,24 @@ func (m *Manager) toolServer(token string, memory bool, project string) proto.MC
 	if project != "" {
 		env = append(env, proto.NameValue{Name: "COT_TOOL_PROJECT", Value: project})
 	}
+	if follow {
+		env = append(env, proto.NameValue{Name: "COT_TOOL_FOLLOW", Value: "1"})
+	}
 	return proto.MCPServer{Name: ToolServerName, Type: "stdio", Command: cmd[0], Args: cmd[1:], Env: env}
 }
 
 // withTools gives a start request cot's MCP server, in place of any of the
-// same name, if the session has an environment, a memory or a project.
+// same name, if the session has an environment, a memory, a project
+// or pull requests to follow.
 func (m *Manager) withTools(s *Session, req *proto.StartSessionReq) {
-	if req.Environment == nil && !req.Memory && req.Project == "" {
+	if req.Environment == nil && !req.Memory && req.Project == "" && !req.Follow {
 		return
 	}
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
 	s.env, s.toolToken = req.Environment, hex.EncodeToString(b)
-	s.calls, s.memory, s.project = map[string]chan proto.ToolAnswer{}, req.Memory, req.Project
-	out := []proto.MCPServer{m.toolServer(s.toolToken, req.Memory, req.Project)}
+	s.calls, s.memory, s.project, s.follow = map[string]chan proto.ToolAnswer{}, req.Memory, req.Project, req.Follow
+	out := []proto.MCPServer{m.toolServer(s.toolToken, req.Memory, req.Project, req.Follow)}
 	for _, x := range req.MCPServers {
 		if x.Name != ToolServerName {
 			out = append(out, x)
@@ -172,6 +177,19 @@ func (s *Server) toolRoutes(mux *http.ServeMux) {
 			return
 		}
 		msg, err := sess.Memory(r.Context(), req)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, 200, map[string]string{"message": msg})
+	}))
+	mux.HandleFunc("POST /v1/tool/follow", session(func(w http.ResponseWriter, r *http.Request, sess *Session) {
+		var req proto.FollowRequest
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		msg, err := sess.Follow(r.Context(), req)
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return

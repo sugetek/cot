@@ -413,6 +413,8 @@ func (s *Service) applyEvent(ctx context.Context, sessionID string, ev proto.Eve
 		s.onMemoryRequest(ctx, sessionID, ev.Payload)
 	case proto.KindProjectRequest:
 		s.onProjectRequest(ctx, sessionID, ev.Payload)
+	case proto.KindFollowRequest:
+		s.onFollowRequest(ctx, sessionID, ev.Payload)
 	case proto.KindUsage:
 		_ = s.Store.UpdateSession(ctx, sessionID, store.SessionUpdate{Usage: ev.Payload})
 	case proto.KindQuota:
@@ -719,7 +721,7 @@ func (s *Service) startAgentSession(ctx context.Context, owner *store.User, x *s
 	mode := modeReq(e, s.startMode(ctx, e, s.Harnesses[e.HarnessID]))
 	req.ModeIDs, req.ModeID = mode.ModeIDs, mode.ModeID
 	req.AdditionalDirs, req.Config, req.MCPServers = dirs, e.Picks, s.sessionMCP(ctx, owner.ID)
-	req.Environment, req.Project = s.environmentInfo(ctx, owner, x), e.ProjectRole
+	req.Environment, req.Project, req.Follow = s.environmentInfo(ctx, owner, x), e.ProjectRole, true
 	if err := s.agentDo(ctx, x, "POST", "/v1/sessions", req, nil); err != nil {
 		return err
 	}

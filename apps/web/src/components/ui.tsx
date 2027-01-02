@@ -422,6 +422,19 @@ export function SectionTitle({ id, children, hint, action, className }: { id?: s
 
 export const menuItemCls = "flex phone:min-h-11 w-full items-center gap-2 rounded-code px-2.5 py-1.5 text-left text-body transition-colors duration-150 hover:bg-fill disabled:opacity-45";
 
+// The mark of a menu item that is on or off, which has role="checkbox".
+export const CheckBox = ({ on }: { on: boolean }) => (
+  <span aria-hidden className={cx("grid size-4 shrink-0 place-items-center rounded-[5px]", on ? "bg-switch text-on-switch" : "shadow-edge")}>
+    {on && <svg className="size-2.5" viewBox="0 0 10 10" fill="none"><path d="M1.5 5.3 4 7.8l4.5-5.3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+  </span>
+);
+
+// Copies a text and says so.
+export function useCopy(what: string) {
+  const toast = useToast();
+  return (text: string) => navigator.clipboard?.writeText(text).then(() => toast(`${what} copied`), () => toast(`Could not copy the ${what.toLowerCase()}`, "error"));
+}
+
 export function CopyButton({ text, label = "Copy", className }: { text: () => string; label?: string; className?: string }) {
   const [done, setDone] = useState(false);
   const toast = useToast();

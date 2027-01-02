@@ -46,6 +46,7 @@ const (
 	KindMemory          = "memory.changed"  // the user's memory changed (MemoryPayload); recorded by cotd
 	KindProjectThread   = "project.thread"  // a thread was started or suggested in its coordinator's session
 	KindProjectRequest  = "project.request" // the agent uses a tool of its project (ProjectRequest); answered with ToolAnswer
+	KindFollowRequest   = "follow.request"  // the agent follows a pull request or stops (FollowRequest); answered with ToolAnswer
 	KindAgentSwitched   = "session.agent"   // another agent took over (AgentSwitchedPayload); recorded by cotd
 )
 
@@ -90,6 +91,8 @@ type StartSessionReq struct {
 	// Project gives the agent cot's tools for its project: those of a
 	// coordinator or of a thread, whichever this names.
 	Project string `json:"project,omitempty"`
+	// Follow gives the agent cot's tool to follow the session's pull requests.
+	Follow bool `json:"follow,omitempty"`
 }
 
 // What a session is in its project.
@@ -103,6 +106,14 @@ type ProjectRequest struct {
 	RequestID string          `json:"request_id"`
 	Op        string          `json:"op"` // the tool's name
 	Args      json.RawMessage `json:"args,omitempty"`
+}
+
+// FollowRequest is a call of cot's tool to follow a pull request. cotd does it.
+type FollowRequest struct {
+	RequestID string `json:"request_id"`
+	On        bool   `json:"on"`
+	Number    int    `json:"number,omitempty"` // 0 for the session's only one
+	Repo      string `json:"repo,omitempty"`   // owner/name; "" for any
 }
 
 // ProjectChange is a change of its project that a coordinator proposes.
@@ -144,8 +155,8 @@ type MemoryRequest struct {
 	Of        string `json:"of,omitempty"` // OfProject or OfUser, in a project
 }
 
-// ToolAnswer is what came of a MemoryRequest or ProjectRequest, in words for
-// the agent.
+// ToolAnswer is what came of a MemoryRequest, ProjectRequest or FollowRequest,
+// in words for the agent.
 type ToolAnswer struct {
 	RequestID string `json:"request_id"`
 	Message   string `json:"message,omitempty"`

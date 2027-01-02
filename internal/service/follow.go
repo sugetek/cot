@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/sugetek/cot/internal/authz"
 	"github.com/sugetek/cot/internal/github"
 	"github.com/sugetek/cot/internal/proto"
 	"github.com/sugetek/cot/internal/store"
@@ -32,12 +33,20 @@ const (
 
 // FollowPR makes a session follow one of its pull requests, or stops it.
 func (s *Service) FollowPR(ctx context.Context, actor *store.User, id, repo string, number int, on bool) error {
+	return s.followPR(ctx, actor, id, repo, number, on, false)
+}
+
+// followPR is FollowPR; byAgent says that the session's agent asked for it.
+func (s *Service) followPR(ctx context.Context, actor *store.User, id, repo string, number int, on, byAgent bool) error {
 	e, _, err := s.ownSession(ctx, actor, id)
 	if err != nil {
 		return err
 	}
 	f := store.Follow{SessionID: id, Repo: repo, Number: number}
 	details := map[string]any{"repo": repo, "number": number}
+	if byAgent {
+		details["by_agent"] = true
+	}
 	if !on {
 		was, err := s.Store.DeleteFollow(ctx, f)
 		if err == nil && was {
@@ -73,6 +82,94 @@ func (s *Service) FollowPR(ctx context.Context, actor *store.User, id, repo stri
 	s.publishQueue(id)
 	go s.checkFollow(context.WithoutCancel(ctx), f)
 	return nil
+}
+
+// onFollowRequest answers in the background: the event pump must go on.
+func (s *Service) onFollowRequest(ctx context.Context, sessionID string, payload json.RawMessage) {
+	var req proto.FollowRequest
+	if json.Unmarshal(payload, &req) == nil && req.RequestID != "" {
+		go s.answerFollow(ctx, sessionID, req)
+	}
+}
+
+func (s *Service) answerFollow(ctx context.Context, sessionID string, req proto.FollowRequest) {
+	e, err := s.Store.GetSession(ctx, sessionID)
+	if err != nil {
+		return
+	}
+	x, err := s.Store.GetSandboxByID(ctx, e.SandboxID)
+	if err != nil {
+		return
+	}
+	ans := proto.ToolAnswer{RequestID: req.RequestID}
+	ans.Message, err = s.agentFollows(ctx, e, req)
+	switch {
+	case err == nil:
+	case errors.Is(err, ErrInvalid), errors.Is(err, authz.ErrDenied):
+		ans.Error = userError(err)
+	default:
+		s.Log.Warn("follow tool", "session", sessionID, "err", err)
+		ans.Error = "Cot could not do this now"
+	}
+	actx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := s.agentDo(actx, x, "POST", "/v1/sessions/"+e.AgentRef+"/answer", ans, nil); err != nil {
+		s.Log.Warn("answer a follow request", "session", sessionID, "err", err)
+	}
+}
+
+// agentFollows does what the agent of e asked for, with its owner's rights and
+// only for the session's own pull requests.
+func (s *Service) agentFollows(ctx context.Context, e *store.Session, req proto.FollowRequest) (string, error) {
+	owner, err := s.Store.GetUser(ctx, e.OwnerUserID)
+	if err != nil {
+		return "", err
+	}
+	var prs []store.Follow
+	if req.On {
+		if _, err := s.needGitHub(ctx, owner); err != nil {
+			return "", err
+		}
+		// The agent may have opened it a moment ago.
+		s.refreshTotals(e.ID)
+		if e, err = s.Store.GetSession(ctx, e.ID); err != nil {
+			return "", err
+		}
+		var t Totals
+		_ = json.Unmarshal(e.Changes, &t)
+		for _, r := range t.Git {
+			if r.GitHub != "" && r.PR != nil && r.PR.Open() {
+				prs = append(prs, store.Follow{Repo: r.GitHub, Number: r.PR.Number})
+			}
+		}
+	} else {
+		prs = e.Follows
+	}
+	var names []string
+	for _, p := range prs {
+		names = append(names, fmt.Sprintf("#%d of %s", p.Number, p.Repo))
+	}
+	fits := slices.DeleteFunc(slices.Clone(prs), func(p store.Follow) bool {
+		return req.Number != 0 && p.Number != req.Number || req.Repo != "" && !strings.EqualFold(p.Repo, req.Repo)
+	})
+	switch {
+	case len(prs) == 0 && req.On:
+		return "", invalid("this session has no open pull request. Push its branch and open one first")
+	case len(prs) == 0:
+		return "This session follows no pull request.", nil
+	case len(fits) == 0:
+		return "", invalid("that is not one of this session's pull requests: %s", strings.Join(names, ", "))
+	case len(fits) > 1:
+		return "", invalid("give the number and repository of one of them: %s", strings.Join(names, ", "))
+	}
+	p := fits[0]
+	if err := s.followPR(ctx, owner, e.ID, p.Repo, p.Number, req.On, true); err != nil {
+		return "", err
+	}
+	if !req.On {
+		return fmt.Sprintf("Stopped following pull request #%d of %s.", p.Number, p.Repo), nil
+	}
+	return fmt.Sprintf("Cot follows pull request #%d of %s. You get a message here when its checks fail, so do not wait for them.", p.Number, p.Repo), nil
 }
 
 // checksErr says which permission a token needs to read checks.

@@ -63,6 +63,7 @@ type Session struct {
 	calls      map[string]chan proto.ToolAnswer    // calls of cot's tools that wait for cotd; nil without tools that need it
 	memory     bool                                // whether it has the memory tools
 	project    string                              // its role in a project; "" without project tools
+	follow     bool                                // whether it has the tool to follow pull requests
 	toolToken  string                              // authenticates cot's own MCP server
 	loading    bool
 	refuse     bool                // what needs permission: nobody is there to ask (ask.go)
