@@ -48,7 +48,7 @@ function ManualConnect({ onSaved }: { onSaved: () => void }) {
               }} />
           </div>
         </Field>
-        <Field label="Webhook secret" hint="Enables shared organization webhooks for automations.">
+        <Field label="Webhook secret" hint="Needed for automations and live pull request updates.">
           <input type="password" autoComplete="off" className={inputCls} value={webhookSecret} onChange={(e) => setWebhookSecret(e.target.value)} />
         </Field>
         <ErrorText error={save.error} />
@@ -206,7 +206,7 @@ export function GitHubAppPage() {
                 <code className="font-mono text-code-small text-ink-soft">{st.bot_name}</code>
               </Row>
             )}
-            <Row label="Webhook" hint="Delivers organization events to matching GitHub automations.">
+            <Row label="Webhook" hint="Updates pull requests and starts matching automations.">
               {st.webhook_enabled ? <Badge status="ok" tone="success">Active</Badge> : <Badge status="unverified" tone="neutral">Off</Badge>}
             </Row>
             {st.webhook_url && (

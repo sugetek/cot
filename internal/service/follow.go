@@ -22,7 +22,8 @@ import (
 // failed, Cot sends it a message, with or without a browser open. It uses the
 // owner's GitHub token and agent plan, so it gives up at some point.
 
-// FollowEvery is how often the pull requests that sessions follow are checked.
+// FollowEvery is how often the pull requests that sessions follow are checked,
+// besides when the GitHub App reports an event (see pulls.go).
 const FollowEvery = 2 * time.Minute
 
 const (
@@ -208,13 +209,29 @@ func (s *Service) CheckFollows(ctx context.Context) {
 }
 
 // checkFollow looks at one pull request, and tells the session if the checks
-// of its newest commit have failed.
+// of its newest commit have failed. If a check of it is running, that one looks
+// again when it is done: what it read may be old by now.
 func (s *Service) checkFollow(ctx context.Context, f store.Follow) {
 	key := store.Follow{SessionID: f.SessionID, Repo: f.Repo, Number: f.Number}
-	if _, busy := s.following.LoadOrStore(key, true); busy {
-		return
+	for {
+		again, busy := s.following.LoadOrStore(key, false)
+		if !busy {
+			break
+		}
+		if again == true || s.following.CompareAndSwap(key, false, true) {
+			return
+		}
 	}
-	defer s.following.Delete(key)
+	for {
+		s.checkFollowOnce(ctx, f)
+		if s.following.CompareAndDelete(key, false) {
+			return
+		}
+		s.following.Store(key, false)
+	}
+}
+
+func (s *Service) checkFollowOnce(ctx context.Context, f store.Follow) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	e, err := s.Store.GetSession(ctx, f.SessionID)

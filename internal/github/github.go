@@ -300,7 +300,38 @@ func (c *Client) checks(ctx context.Context, token, repo, sha string) (Checks, [
 			}
 		}
 	}
+	if len(failed) > 0 && n.Pending == 0 {
+		// A job has no check run before the jobs that it needs are done.
+		if n.Pending, err = c.openSuites(ctx, token, repo, sha); err != nil {
+			return n, nil, err
+		}
+	}
 	return n, failed, nil
+}
+
+// openSuites counts the workflow runs of a commit that go on. Other apps'
+// suites do not count: one that reports nothing stays queued forever.
+func (c *Client) openSuites(ctx context.Context, token, repo, sha string) (int, error) {
+	var res struct {
+		CheckSuites []struct {
+			Status string `json:"status"`
+			App    *struct {
+				Slug string `json:"slug"`
+			} `json:"app"`
+		} `json:"check_suites"`
+	}
+	err := c.do(ctx, token, "GET", "/repos/"+repo+"/commits/"+url.PathEscape(sha)+"/check-suites?per_page=100", nil, &res)
+	var ge *Error
+	if errors.As(err, &ge) && (ge.Status == http.StatusForbidden || ge.Status == http.StatusNotFound) {
+		return 0, nil // the token may not: go by the check runs alone
+	}
+	n := 0
+	for _, x := range res.CheckSuites {
+		if x.Status != "completed" && x.App != nil && x.App.Slug == "github-actions" {
+			n++
+		}
+	}
+	return n, err
 }
 
 // runs reads up to 1000 check runs or workflow runs. path ends with ? or &.

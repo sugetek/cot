@@ -238,6 +238,7 @@ func (s *Service) StartGitHubAppManifest(ctx context.Context, actor *store.User,
 			"issue_comment",
 			"push",
 			"workflow_run",
+			"check_run",
 		},
 	}
 	manifestBytes, err := json.Marshal(manifest)
