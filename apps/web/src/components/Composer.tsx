@@ -99,10 +99,10 @@ export function Composer({ id, status, running, commands, queue, onStop, stoppin
             ref={box}
             aria-label="Message"
             aria-keyshortcuts={ariaKeys("compose")}
-            className={cx("resize-none px-2 py-1 text-prose outline-none", tall ? "mb-1 w-full" : "min-w-0 flex-1")}
+            className={cx("resize-none px-2 py-1 text-prose outline-none placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap", tall ? "mb-1 w-full" : "min-w-0 flex-1")}
             rows={1}
             disabled={broken}
-            placeholder={broken ? "This session cannot run any more" : starting ? "Setting up…" : status === "ended" ? "Send a message to continue…" : running ? "Add a message for when the agent is done" : placeholder}
+            placeholder={broken ? "This session cannot run any more" : starting ? "Setting up…" : status === "ended" ? "Send a message to continue…" : running ? (mini ? "Add a message for later" : "Add a message for when the agent is done") : placeholder}
             value={text}
             onChange={(e) => change(e.target.value, e.target.selectionStart)}
             onSelect={(e) => setAt(e.currentTarget.selectionStart)}
